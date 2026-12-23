@@ -2371,9 +2371,29 @@ The screenshot observations and deterministic replay are kept separate in the [P
   long lines. Sora's analyser copies every line several times and its renderer needs four bytes per
   character of a drawn line. The crash frames are obfuscated and were not decoded, so the exact
   allocation is inferred from the library source.
-- **Fix.** `EditorFileReader` is the one way a file enters the editor. Over 4 MB, or a line over
-  1,000,000 characters: refused with *File is too large to open here*. Binary (a NUL byte in the first
-  8,000, as git does): refused with *This is not a text file*. Over 1,000,000 characters, or a line over
-  50,000: opened without colours. A refusal leaves the open tabs as they were.
+- **Fix.** The file opens; only what cannot be drawn is kept aside. In a line over 50,000 characters,
+  each run of embedded data (base64 and the like) is shown as a short marker,
+  `«CodeC_hidden_…_characters»`; a long line of real code shows its first 20,000 characters, and a file
+  over 4,000,000 characters its beginning. Every save puts the exact text back, so the file on disk and
+  the preview are always complete. Deleting a whole marker deletes that data. A marker that was
+  *changed* cannot be put back, so the save stops with a message instead of writing a broken file.
+  Find and replace do not look inside hidden data. The code is `HiddenText` and `completeText` in
+  `EditorViewModel`; `android:largeHeap` and a preview server that streams files cover the rest.
+- **Still not edited.** Text files over 32 MB, and files that are not text (a NUL byte in the first
+  8,000, as git does). HTML and pictures of that kind open in the preview.
+- **Tried first and rejected by the owner.** Refusing files over 4 MB or with a very long line. A long
+  file must open and run.
 - **Maybe related.** #122 ran out of memory while drawing, which fits one very long line, but that was
   not confirmed.
+
+## 68. A shared ZIP is imported, but CodeC shows another folder
+
+- **Symptom.** *Open with → CodeC* on a ZIP creates the project correctly, but the editor stays in the
+  single-files folder or in the previous project.
+- **Cause.** The editor switched project only when the chosen first file opened. If that file was
+  refused, or the ZIP had no text file at all, nothing switched. The navigation itself was right:
+  `OpenWithZipTest` passed on the old `MainActivity` for ZIPs whose first file did open.
+- **Fix.** Opening a project always lands in it: on its main file, else another text file, else an empty
+  buffer. An import now picks its main file (`index`, `main`, `app`, then any file that runs) instead of
+  the first text file by name. An old *Open with* intent is not imported again when Android recreates
+  the activity.

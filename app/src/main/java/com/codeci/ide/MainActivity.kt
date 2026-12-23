@@ -379,7 +379,10 @@ class MainActivity : ComponentActivity() {
         }
 
         handleStoragePermissionIntent(intent)
-        handleIncomingIntent(intent)
+        // Only a real start: when Android recreates the activity, or it is opened
+        // from Recents, this is the OLD intent and would import the ZIP again.
+        val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) handleIncomingIntent(intent)
 
         setContent {
             val context = LocalContext.current
@@ -1105,12 +1108,19 @@ fun MainApp(
     val incomingImport by IncomingImportBridge.state.collectAsState()
     LaunchedEffect(incomingImport) {
         incomingImport?.let { import ->
-            IncomingImportBridge.clear()
+            // The NavHost sets its graph while it is laid out, after this effect
+            // was launched; navigating before that throws.
+            navController.currentBackStackEntryFlow.first()
             navController.navigate(
                 Screen.Editor.createRoute(import.fileName, import.projectName)
             ) {
                 launchSingleTop = true
+                // An instruction to open THIS project: a restored editor entry
+                // would bring back the previous one.
+                restoreState = false
             }
+            // Last: it changes this effect's key, which cancels it.
+            IncomingImportBridge.clear()
         }
     }
 

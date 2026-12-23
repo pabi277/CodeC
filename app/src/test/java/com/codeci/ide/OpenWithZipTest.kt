@@ -3,6 +3,7 @@ package com.codeci.ide
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import com.codeci.ide.ui.projects.EditorLaunchState
 import com.codeci.ide.ui.projects.IncomingImportBridge
@@ -17,6 +18,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -93,7 +95,14 @@ class OpenWithZipTest {
         val log = AppLogger.logs.value.filter { "Navigat" in it || "mport" in it }.takeLast(8)
         assertEquals("error: landed in the wrong place, log=$log", expected, opened())
         assertEquals(null, IncomingImportBridge.state.value)
+        assertShown(expected.substringAfter('/'))
+        assertEquals("error: the old project is still shown", 0, nodes("old.c"))
     }
+
+    private fun nodes(text: String) =
+        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes(atLeastOneRootRequired = false).size
+
+    private fun assertShown(text: String) = assertTrue("error: '$text' is not on screen", nodes(text) > 0)
 
     @Test
     fun `app closed, nothing opened before`() {
@@ -119,5 +128,33 @@ class OpenWithZipTest {
         assertLandsIn("three/report.html")
         shareReport("four")
         assertLandsIn("four/report.html")
+    }
+
+    @Test
+    fun `a report of several megabytes on one line`() {
+        EditorLaunchState.save(context, "before", "old.c")
+        shareZip("heavy", "report.html" to "<img src=\"data:image/png;base64," + "aB3+/9".repeat(1_000_000) + "\">\n")
+        startApp()
+        assertLandsIn("heavy/report.html")
+    }
+
+    @Test
+    fun `a main file that is not text still opens its project`() {
+        EditorLaunchState.save(context, "before", "old.c")
+        startApp()
+        frames(100)
+        shareZip("mixed", "main.c" to "\u0000\u0001", "notes.txt" to "hello\n")
+        assertLandsIn("mixed/notes.txt")
+    }
+
+    @Test
+    fun `a zip of pictures still opens its project`() {
+        EditorLaunchState.save(context, "before", "old.c")
+        startApp()
+        frames(100)
+        shareZip("holiday-pictures", "beach.png" to "\u0000")
+        frames(200)
+        assertShown("holiday-pictures")
+        assertEquals("error: the old project is still shown", 0, nodes("old.c"))
     }
 }

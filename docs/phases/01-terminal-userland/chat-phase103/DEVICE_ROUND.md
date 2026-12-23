@@ -56,6 +56,6 @@ Artifacts → `CodeC-IDE-debug`.
 
 | # | Do | Expect |
 |---|---|---|
-| 22 | Open the same PagePulse report ZIP with CodeC again. | It opens as a project on a small file. No crash. |
-| 23 | In that project tap `report.html`. | It opens, or a message says it is too large. No crash. A big one that opens has no colours. |
-| 24 | In that project tap a screenshot (`.png`). | *"This is not a text file."* The file that was open stays open. |
+| 22 | Close CodeC fully. Open the PagePulse report ZIP with CodeC. | CodeC opens straight in that project, on `report.html`. No crash. |
+| 23 | Change a word in the page text, then Run. | The page opens complete, with its pictures and your change. Long image data shows as a short `«CodeC_hidden…»` marker in the editor. |
+| 24 | With CodeC open on another project, open any other ZIP with CodeC. | It switches straight to the new project. |

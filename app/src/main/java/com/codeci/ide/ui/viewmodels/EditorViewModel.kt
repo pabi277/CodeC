@@ -1608,8 +1608,12 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         }
     }
 
-    /** Opens [projectName] with an empty buffer: it has no file the editor can show. */
+    /**
+     * Opens [projectName] when it has no file to name, or the named one cannot be
+     * shown: on another text file if there is one, else on an empty buffer.
+     */
     fun openProjectWithoutFile(context: Context, projectName: String) {
+        if (ProjectManager(context).project(projectName) == null) return failOpen(projectName)
         captureContext(context)
         switchContext(context, projectName)
         // switchContext keeps the old buffer for an empty project; that text

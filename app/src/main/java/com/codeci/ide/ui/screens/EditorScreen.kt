@@ -371,6 +371,11 @@ fun EditorScreen(
                 viewModel.openSingleProjectFile(context, projectName, fileName)
             } else {
                 viewModel.openFile(context, projectName, fileName)
+                // A file the editor cannot show must not keep its project shut:
+                // the user would be left in the folder that was open before.
+                if (viewModel.projectName.value != projectName) {
+                    viewModel.openProjectWithoutFile(context, projectName)
+                }
                 ProjectManager(context).project(projectName)?.let(onProjectSelected)
             }
         } else if (projectName != null) {
