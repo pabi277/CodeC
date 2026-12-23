@@ -61,16 +61,22 @@ fun PillNotice(
     val label = when (kind) {
         NoticeKind.FILES_REFRESHED -> R.string.notice_files_refreshed
         NoticeKind.FILE_OPEN_FAILED -> R.string.notice_file_open_failed
+        NoticeKind.FILE_TOO_LARGE -> R.string.notice_file_too_large
+        NoticeKind.FILE_NOT_TEXT -> R.string.notice_file_not_text
         NoticeKind.USERLAND_NOT_READY -> R.string.notice_userland_not_ready
     }
     val glyph = when (kind) {
         NoticeKind.FILES_REFRESHED -> Icons.Default.Refresh
-        NoticeKind.FILE_OPEN_FAILED -> Icons.Default.Info
+        NoticeKind.FILE_OPEN_FAILED,
+        NoticeKind.FILE_TOO_LARGE,
+        NoticeKind.FILE_NOT_TEXT -> Icons.Default.Info
         NoticeKind.USERLAND_NOT_READY -> Icons.Default.Warning
     }
     val tint = when (kind) {
         NoticeKind.FILES_REFRESHED -> CodecPalette.INFO
-        NoticeKind.FILE_OPEN_FAILED -> CodecPalette.DANGER
+        NoticeKind.FILE_OPEN_FAILED,
+        NoticeKind.FILE_TOO_LARGE,
+        NoticeKind.FILE_NOT_TEXT -> CodecPalette.DANGER
         NoticeKind.USERLAND_NOT_READY -> CodecPalette.WARNING
     }
     PressableSurface(

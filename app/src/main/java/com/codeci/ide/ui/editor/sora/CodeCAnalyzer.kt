@@ -8,6 +8,7 @@ import com.codeci.ide.ui.editor.lsp.LspRequestContext
 import com.codeci.ide.ui.utils.LanguageType
 import com.codeci.ide.ui.utils.MultiLanguageSyntaxHighlighter
 import com.codeci.ide.ui.utils.TokenKind
+import io.github.rosemoe.sora.lang.EmptyLanguage
 import io.github.rosemoe.sora.lang.Language
 import io.github.rosemoe.sora.lang.analysis.AnalyzeManager
 import io.github.rosemoe.sora.lang.analysis.SimpleAnalyzeManager
@@ -133,7 +134,9 @@ class CodeCLanguage private constructor(
     private val language: LanguageType,
     private val fileName: String?,
     private val textMate: TextMateLanguage?,
-    private val fallbackAnalyzer: CodeCAnalyzer
+    private val fallbackAnalyzer: AnalyzeManager,
+    /** True for a file too heavy to colour: no analysis runs at all (crash #123). */
+    val isPlain: Boolean = false,
 ) : Language {
 
     override fun getAnalyzeManager(): AnalyzeManager =
@@ -278,6 +281,15 @@ class CodeCLanguage private constructor(
             }
             return CodeCLanguage(language, fileName, textMate, CodeCAnalyzer(language))
         }
+
+        /**
+         * The same language without colours, for a file
+         * [com.codeci.ide.ui.editor.EditorFileLimits.tooHeavyToHighlight] names.
+         * The regex fallback is no cheaper than TextMate on such a file, so
+         * nothing analyses it. Builds instantly; safe on the main thread.
+         */
+        fun createPlain(language: LanguageType, fileName: String? = null): CodeCLanguage =
+            CodeCLanguage(language, fileName, null, EmptyLanguage.EmptyAnalyzeManager(), isPlain = true)
 
         /**
          * Pure indent rule, in SPACES of extra indentation for the line that

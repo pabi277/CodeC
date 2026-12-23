@@ -18,6 +18,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.codeci.ide.ui.editor.AcceptGranularity
 import com.codeci.ide.ui.editor.CaretBlinkPolicy
 import com.codeci.ide.ui.editor.CaretVisibilityPolicy
+import com.codeci.ide.ui.editor.EditorFileLimits
 import com.codeci.ide.ui.editor.EditorViewport
 import com.codeci.ide.ui.editor.GhostState
 import com.codeci.ide.ui.editor.IncrementalEdit
@@ -269,7 +270,18 @@ fun SoraEditorHost(
     // Reactive settings/context.
     // Phase 29 — the context the TextMate registries read assets through.
     val appContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
-    LaunchedEffect(language, fileName) {
+    // Crash #123 — a very large file, or one with a very long line, is shown
+    // without colours: analysing it is what ran the app out of memory.
+    val tooHeavyToHighlight = remember(codeText.text) {
+        EditorFileLimits.tooHeavyToHighlight(codeText.text)
+    }
+    LaunchedEffect(language, fileName, tooHeavyToHighlight) {
+        if (tooHeavyToHighlight) {
+            val plain = CodeCLanguage.createPlain(language, fileName)
+            plain.indentStepSpaces = editor.tabWidth
+            editor.setEditorLanguage(plain)
+            return@LaunchedEffect
+        }
         // Phase 29 — the analyzer is sora TextMate (VS Code grammars). Init
         // + grammar loading (already parsed by the warm-up thread, or parsed
         // here on the very first open of an unwarmed language) happen OFF
@@ -542,6 +554,12 @@ fun SoraEditorHost(
                     // Phase 27.1 — a full replay invalidates ghost anchors;
                     // the effect above repaints from the fresh VM state.
                     ed.setInlayHints(null)
+                    // Crash #123 — the previous file's analyser must be gone
+                    // BEFORE a heavy text arrives, or it starts on that text
+                    // while the effect above is still waiting its turn.
+                    if (tooHeavyToHighlight && (ed.editorLanguage as? CodeCLanguage)?.isPlain != true) {
+                        ed.setEditorLanguage(CodeCLanguage.createPlain(language, fileName))
+                    }
                     // Device round 2026-09-13 (owner: *"when i use app
                     // dedicate keyboard and typing it's blinking the full
                     // code"*): a small programmatic edit must NOT go through

@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.codeci.ide.ui.editor.EditorFileReader
 import com.codeci.ide.ui.utils.AppLogger
 import com.codeci.ide.ui.utils.FileNameUtils
 import java.io.File
@@ -147,12 +148,14 @@ object IncomingImportBridge {
             "c", "h", "cpp", "hpp", "py", "js", "ts", "css", "html", "htm",
             "json", "md", "txt", "sh", "go", "rs", "rb", "php", "lua", "java", "kt", "xml"
         )
-        return root.walkTopDown()
+        val candidates = root.walkTopDown()
             .filter { it.isFile && it.extension.lowercase() in textExt }
             .sortedBy { it.path }
-            .firstOrNull()
-            ?.toRelativeString(root)
-            ?: ""
+            .toList()
+        // One the editor can really show; else the first, so its refusal is explained.
+        val first = candidates.firstOrNull { EditorFileReader.readTextOrNull(it) != null }
+            ?: candidates.firstOrNull()
+        return first?.toRelativeString(root) ?: ""
     }
 
     private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? {

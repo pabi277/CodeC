@@ -1,7 +1,11 @@
 # Phases 103 + 104 — device round (owner)
 
-> **Not run.** Nothing here is pre-ticked. Answer each row ✅ or ❌ with one line; a
-> screenshot helps on a ❌. Branch `arena/36eb93c7-codec` only: builds of the three older
+> **Partly run (owner, 2026-12-23, build 1541).** ✅ long-press ×5 (1), handle drag (4),
+> Copy and paste (6), long command wraps (13), `less` swipe (15), ZIP import (21).
+> ❌ "Open with" on a PagePulse report ZIP crashed with an
+> OutOfMemoryError (#123): fixed after that build, rows 22–24 below are the retest.
+> Every other row is unanswered. Answer each row ✅ or ❌ with one line; a screenshot
+> helps on a ❌. Branch `arena/36eb93c7-codec` only: builds of the three older
 > branches do not contain these fixes.
 
 **Build:** GitHub → Actions → newest green *Build APK* run on `arena/36eb93c7-codec` →
@@ -47,3 +51,11 @@ Artifacts → `CodeC-IDE-debug`.
 |---|---|---|
 | 20 | From a file manager, open an **empty** ZIP with CodeC. | A message says it could not be imported. The app stays open and no empty project appears. |
 | 21 | Open a normal ZIP of code with CodeC. | It opens as a project on its first code file. |
+
+## 5. Large and non-text files (the #123 fix)
+
+| # | Do | Expect |
+|---|---|---|
+| 22 | Open the same PagePulse report ZIP with CodeC again. | It opens as a project on a small file. No crash. |
+| 23 | In that project tap `report.html`. | It opens, or a message says it is too large. No crash. A big one that opens has no colours. |
+| 24 | In that project tap a screenshot (`.png`). | *"This is not a text file."* The file that was open stays open. |

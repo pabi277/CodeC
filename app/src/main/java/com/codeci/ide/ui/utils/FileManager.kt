@@ -69,6 +69,10 @@ class FileManager(private val context: Context) {
         }
     }
 
+    /** The file behind [fileName], or null when the name is unsafe or nothing is there. */
+    fun fileFor(fileName: String): File? =
+        FileNameUtils.resolveSafeFile(getProjectDir(), fileName)?.takeIf { it.isFile }
+
     fun loadFile(fileName: String): String? {
         return try {
             val file = FileNameUtils.resolveSafeFile(getProjectDir(), fileName) ?: return null

@@ -2361,3 +2361,19 @@ The screenshot observations and deterministic replay are kept separate in the [P
   issue and is fixed, but it did not cause this symptom.
 - **Check.** Type past the screen width at the prompt. The line should wrap onto the next row with
   the prompt intact.
+
+## 67. The app crashes with OutOfMemoryError when a big file opens (issue #123)
+
+- **Symptom.** After opening a file or a shared ZIP, CodeC closes. The report shows
+  `java.lang.OutOfMemoryError` on a thread named `AsyncAnalyzer-N`.
+- **Cause.** The editor loaded any file, whatever its size or type. The project in the report was a
+  PagePulse report, whose `report.html` holds its screenshots as base64: up to 12 MB of text on very
+  long lines. Sora's analyser copies every line several times and its renderer needs four bytes per
+  character of a drawn line. The crash frames are obfuscated and were not decoded, so the exact
+  allocation is inferred from the library source.
+- **Fix.** `EditorFileReader` is the one way a file enters the editor. Over 4 MB, or a line over
+  1,000,000 characters: refused with *File is too large to open here*. Binary (a NUL byte in the first
+  8,000, as git does): refused with *This is not a text file*. Over 1,000,000 characters, or a line over
+  50,000: opened without colours. A refusal leaves the open tabs as they were.
+- **Maybe related.** #122 ran out of memory while drawing, which fits one very long line, but that was
+  not confirmed.

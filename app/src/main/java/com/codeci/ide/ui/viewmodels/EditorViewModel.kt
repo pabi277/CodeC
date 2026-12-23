@@ -29,6 +29,8 @@ import com.codeci.ide.ui.editor.TestLineKind
 import com.codeci.ide.ui.editor.TestOutputParser
 import com.codeci.ide.ui.editor.DiagnosticSeverity
 import com.codeci.ide.ui.editor.EditorDiagnostic
+import com.codeci.ide.ui.editor.EditorFileRead
+import com.codeci.ide.ui.editor.EditorFileReader
 import com.codeci.ide.ui.editor.EditorLineOps
 import com.codeci.ide.ui.editor.EditorOpenMode
 import com.codeci.ide.ui.editor.InstallResumePolicy
@@ -346,6 +348,23 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
     private fun failOpen(name: String?) {
         noticeFor(NoticePolicy.openFailureNotice(name))
     }
+
+    /**
+     * The one way a file's text enters a buffer when the user opens it. A file
+     * the editor cannot hold is refused with its own message (crash #123).
+     */
+    private fun readForEditor(file: File, name: String): String? =
+        when (val read = EditorFileReader.read(file)) {
+            is EditorFileRead.Text -> read.text
+            EditorFileRead.Unreadable -> {
+                failOpen(name)
+                null
+            }
+            else -> {
+                noticeFor(NoticePolicy.refusedOpenNotice(read))
+                null
+            }
+        }
 
     /**
      * Phase 57.3 — the tree toolbar's OWN Refresh. It confirms itself with a
@@ -1560,6 +1579,14 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
     private fun openProjectFile(context: Context, projectName: String, relativePath: String) {
         val safe = ProjectPathUtils.sanitizeRelativePath(relativePath) ?: return failOpen(relativePath)
         val info = ProjectManager(context).project(projectName) ?: return failOpen(relativePath)
+        // Read first: a refused file must leave the open session untouched, not
+        // clear its tabs and then stop halfway.
+        val alreadyOpen = _projectName.value == info.name &&
+            (_activeTabPath.value == safe || _openTabs.value.any { it.relativePath == safe })
+        val content = if (alreadyOpen) "" else {
+            val file = ProjectPathUtils.resolveInside(info.root, safe) ?: return failOpen(safe)
+            readForEditor(file, safe) ?: return
+        }
         // Phase 46.2 — arriving here from another mode is a mode flip; the
         // PROJECT side of it is decided before any early return.
         _openMode.value = EditorOpenMode.PROJECT
@@ -1598,9 +1625,6 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             activateTab(existing)
             return
         }
-        val file = ProjectPathUtils.resolveInside(info.root, safe) ?: return failOpen(safe)
-        if (!file.isFile || !file.canRead()) return failOpen(safe)
-        val content = runCatching { file.readText() }.getOrNull() ?: return failOpen(safe)
         // Phase 16: the buffer always lives in LF; the file's native ending is
         // remembered on the tab and re-expanded on save (Spck-style, no reflow).
         val ending = LineEndings.detect(content)
@@ -1649,7 +1673,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         // autosave so un-typed keystrokes land on disk, then read the file's
         // truth from disk (PART_46_2 exit 6; the money test).
         flushAutoSave()
-        val content = runCatching { file.readText() }.getOrNull() ?: return failOpen(safe)
+        val content = readForEditor(file, safe) ?: return
         val ending = LineEndings.detect(content)
         val normalized = LineEndings.normalizeToLf(content)
         resetCaretForOpen()
@@ -1680,13 +1704,14 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
 
     private fun openScratchFile(context: Context, name: String) {
         val safe = FileNameUtils.sanitizeFileName(name) ?: return failOpen(name)
-        _openMode.value = EditorOpenMode.SCRATCH
         if (_activeTabPath.value == null && _fileName.value == safe && _projectName.value == null) {
+            _openMode.value = EditorOpenMode.SCRATCH
             resetCaretForOpen()
             return
         }
-        val fm = FileManager(context)
-        val content = fm.loadFile(safe) ?: return failOpen(safe)
+        val file = FileManager(context).fileFor(safe) ?: return failOpen(safe)
+        val content = readForEditor(file, safe) ?: return
+        _openMode.value = EditorOpenMode.SCRATCH
         stashActiveTabBuffer(_codeText.value)
         resetCaretForOpen()
         _projectName.value = null
@@ -1720,7 +1745,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             .take(MAX_OPEN_TABS - currentTabs.size)
         if (candidates.isEmpty()) return
         val loaded = candidates.mapNotNull { leaf ->
-            val content = runCatching { leaf.file.readText() }.getOrNull() ?: return@mapNotNull null
+            val content = EditorFileReader.readTextOrNull(leaf.file) ?: return@mapNotNull null
             val ending = LineEndings.detect(content)
             val normalized = LineEndings.normalizeToLf(content)
             EditorTab(leaf.relativePath, TextFieldValue(normalized), normalized, ending)
@@ -2742,7 +2767,9 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             check(canDiscardFile(root, path)) { "New editor edits were kept. Reload the file manually after saving them elsewhere." }
             val file = ProjectPathUtils.resolveInside(root, path)
             check(file?.isFile == true) { "Could not reload the restored file. Reopen it before editing." }
-            val content = file!!.readText()
+            val content = checkNotNull(EditorFileReader.readTextOrNull(file!!)) {
+                "Could not reload the restored file. Reopen it before editing."
+            }
             val ending = LineEndings.detect(content)
             val normalized = LineEndings.normalizeToLf(content)
             val restored = EditorTab(path, TextFieldValue(normalized), normalized, ending)
@@ -2769,7 +2796,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             val info = ProjectManager(context).project(project) ?: return
             val file = ProjectPathUtils.resolveInside(info.root, path) ?: return
             if (!file.isFile || !file.canRead()) return
-            val content = runCatching { file.readText() }.getOrNull() ?: return
+            val content = EditorFileReader.readTextOrNull(file) ?: return
             val ending = LineEndings.detect(content)
             val normalized = LineEndings.normalizeToLf(content)
             val tab = EditorTab(path, TextFieldValue(normalized), normalized, ending)
@@ -2781,7 +2808,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             _isDirty.value = false
         } else {
             val fm = FileManager(context)
-            val content = fm.loadFile(_fileName.value) ?: return
+            val content = fm.fileFor(_fileName.value)?.let(EditorFileReader::readTextOrNull) ?: return
             scratchSavedText = content
             resetCaretForOpen()
             _codeText.value = TextFieldValue(content)
@@ -2860,7 +2887,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         for (path in updatedPaths) {
             val file = ProjectPathUtils.resolveInside(info.root, path) ?: continue
             if (!file.isFile || !file.canRead()) continue
-            val raw = runCatching { file.readText() }.getOrNull() ?: continue
+            val raw = EditorFileReader.readTextOrNull(file) ?: continue
             val ending = LineEndings.detect(raw)
             val normalized = LineEndings.normalizeToLf(raw)
             expandAncestors(path.substringBeforeLast('/', ""))
@@ -2950,7 +2977,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val reloaded = _openTabs.value.mapNotNull { tab ->
             val file = ProjectPathUtils.resolveInside(root, tab.relativePath)
             if (file == null || !file.isFile || !file.canRead()) return@mapNotNull null
-            val content = runCatching { file.readText() }.getOrNull() ?: return@mapNotNull null
+            val content = EditorFileReader.readTextOrNull(file) ?: return@mapNotNull null
             val ending = LineEndings.detect(content)
             val normalized = LineEndings.normalizeToLf(content)
             EditorTab(tab.relativePath, TextFieldValue(normalized), normalized, ending)

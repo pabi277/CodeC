@@ -1,5 +1,6 @@
 package com.codeci.ide
 
+import com.codeci.ide.ui.editor.EditorFileLimits
 import com.codeci.ide.ui.projects.IncomingImportBridge
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -51,6 +52,18 @@ class IncomingImportTest {
         val e = failure { IncomingImportBridge.importZipFrom(root, "demo.zip") { ByteArrayInputStream(zip()) } }
         assertTrue("got $e", e is Exception)
         assertEquals(emptyList<String>(), projects())
+    }
+
+    // Crash #123: a PagePulse report has its screenshots inlined on one huge line.
+    @Test
+    fun `a zip opens a file the editor can hold`() {
+        val heavy = "<img src=" + "A".repeat(EditorFileLimits.MAX_LINE_CHARS + 1)
+        val mixed = zip("a-report.html" to heavy, "w360.png" to "\u0000", "z-notes.md" to "# hi")
+        val import = IncomingImportBridge.importZipFrom(root, "r.zip") { ByteArrayInputStream(mixed) }
+        assertEquals("z-notes.md", import?.fileName)
+        val only = zip("report.html" to heavy)
+        val refused = IncomingImportBridge.importZipFrom(root, "s.zip") { ByteArrayInputStream(only) }
+        assertEquals("still offered, so the editor can say why", "report.html", refused?.fileName)
     }
 
     @Test

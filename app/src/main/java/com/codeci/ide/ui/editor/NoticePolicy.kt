@@ -34,6 +34,12 @@ enum class NoticeKind {
     /** A file the user tapped could not be opened. */
     FILE_OPEN_FAILED,
 
+    /** A file (or one of its lines) is larger than the editor can hold. */
+    FILE_TOO_LARGE,
+
+    /** An image, a program or an archive: not something to edit as text. */
+    FILE_NOT_TEXT,
+
     /**
      * Phase 58.2 — a RUN ▶ needed a download and the one-time Linux setup is
      * not in a state where that download can be trusted yet.
@@ -64,6 +70,14 @@ object NoticePolicy {
      */
     fun openFailureNotice(fileName: String?): NoticeKind? =
         if (fileName.isNullOrBlank()) null else NoticeKind.FILE_OPEN_FAILED
+
+    /** Why a readable file was still not opened (crash #123). `null` when it was. */
+    fun refusedOpenNotice(read: EditorFileRead): NoticeKind? = when (read) {
+        is EditorFileRead.Text -> null
+        EditorFileRead.TooLarge -> NoticeKind.FILE_TOO_LARGE
+        EditorFileRead.NotText -> NoticeKind.FILE_NOT_TEXT
+        EditorFileRead.Unreadable -> NoticeKind.FILE_OPEN_FAILED
+    }
 
     /**
      * Phase 58.2 — the one warning of the whole userland story.
