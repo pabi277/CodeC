@@ -50,11 +50,15 @@ Read on 2026-12-23:
 
 - PyPI has Android wheels for Python 3.14 of **numpy 2.6.0rc1 only**. pandas, matplotlib, pillow, scipy,
   scikit-learn, lxml, cryptography, cffi, pyyaml and psutil have none.
-- CodeC's Python uses the same extension suffix and platform tag as those wheels, so they should load.
-  **Not proven on a phone.**
+- **Those wheels load in CodeC.** The owner's arm64 phone installed `numpy==2.6.0rc1` with pip and ran it
+  (`2.6.0rc1 10`), so CodeC's Python takes standard Android wheels and needs no numpy package of its own.
 - `packages/python-numpy` exists at the pinned ref (2.4.4, needs `libopenblas`). There is **no** pandas
   recipe there. Two ways: write one, or build a pandas wheel with `cibuildwheel` against the official
   numpy wheel. The second one follows upstream; decide it in the chunk's brief.
+- **The wheel route is now the recommended one.** `pandas-dev/pandas#63405` built Android wheels of the 2.3
+  line with `cibuildwheel` (closed unmerged in May 2026: the maintainers lean against supporting Android, so
+  do not wait for them). What it needed has been merged since: `cibuildwheel#2695`, `meson-python#824`,
+  `numpy#30412`. Its author saw smoke tests pass and some full-suite failures. pandas 3.1.2 is not tried.
 
 ## Standing laws honoured
 

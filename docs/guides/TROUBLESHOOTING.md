@@ -2426,8 +2426,9 @@ The screenshot observations and deterministic replay are kept separate in the [P
   next, and compiling numpy on a phone with Python 3.14 is reported to fail in Termux too.
 - **Do.** Add `--only-binary=:all:`. Pip then installs a ready-made file or says at once that there is
   none. Packages in pure Python (`requests`, `flask`) are not affected.
-- **numpy.** The first Android build is 2.6.0rc1: `pip install --only-binary=:all: numpy` picks it. Not
-  tried on a phone yet.
+- **numpy works: `pip install numpy==2.6.0rc1`** (owner's phone, 2026-12-23, arm64: installed from the
+  ready-made file, imported, `np.arange(5).sum()` gave 10). Plain `pip install numpy` still takes 2.5.5,
+  which has no Android file, until a stable numpy with one is released.
 - **pandas.** Needs a package built by CodeC: see
   [Phase 108](../phases/02-packages-toolchains/chat-phase108/README.md).
 - **`pip install --upgrade pip` is forbidden.** That is intended: `pkg upgrade` updates pip.
