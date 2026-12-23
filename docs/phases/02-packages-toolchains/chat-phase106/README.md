@@ -63,6 +63,10 @@ manifest. Before Phase 108 publishes its first chunk this has to have happened, 
 - *A manifest of nothing but opening brackets overflowed the stack* and would have closed the app.
   `SnippetJson` now stops at 64 levels. Reproduced first, then fixed.
 
+**From the device round:** pip advertised its own upgrade, and `python-pip` refuses that. The recipe's
+setup script turns the notice off, and CodeC strips setup scripts. The shell now sets
+`PIP_DISABLE_PIP_VERSION_CHECK=1`.
+
 **Open:** the CSS and JSON language servers (Part 106.2, last section).
 
 **Not claimed:** the exit condition. It needs the owner's phone.

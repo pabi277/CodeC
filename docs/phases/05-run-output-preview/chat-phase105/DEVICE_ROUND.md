@@ -1,6 +1,9 @@
 # Phases 105 + 106 — device round (owner)
 
-> **Status:** not run yet. Nothing below is claimed to work on a phone. Report by row number.
+> **Section 1 (105), rows 1–16: ✅ passed** (owner, 2026-12-23: *"105 all pass"*).
+> **Section 2 (106), rows 17–29: not reported yet.** Report by row number. With the results came a
+> `pip install pandas` that fails: not a row here, answered in
+> [TROUBLESHOOTING §70](../../../guides/TROUBLESHOOTING.md).
 
 **Build:** GitHub → Actions → newest green *Build APK* run on `arena/0d5bbd40-codec` →
 Artifacts → `CodeC-IDE-debug`.

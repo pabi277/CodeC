@@ -312,6 +312,8 @@ class ShellEnvironmentTest {
         // Phase 39.1 — CPython 3.8+ honours this to keep __pycache__ out of
         // the project tree; older interpreters ignore it and 39.2 covers them.
         assertTrue(env.containsKey("PYTHONPYCACHEPREFIX"))
+        // `pip install --upgrade pip` is refused by python-pip, so pip must not suggest it.
+        assertEquals("1", env["PIP_DISABLE_PIP_VERSION_CHECK"])
         assertTrue(env.getValue("PYTHONPYCACHEPREFIX").replace('\\', '/').contains("CodeC/temp"))
     }
 

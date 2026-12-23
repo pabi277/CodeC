@@ -2067,6 +2067,10 @@ HELP
             val pycache = File(File(filesDir, "CodeC/temp/runs"), "pycache")
             runCatching { pycache.mkdirs() }
             put("PYTHONPYCACHEPREFIX", pycache.absolutePath)
+            // python-pip refuses to replace itself, so pip must not advertise its own
+            // upgrade. The recipe's postinst turns that notice off; CodeC packages
+            // ship without maintainer scripts.
+            put("PIP_DISABLE_PIP_VERSION_CHECK", "1")
         }
     }
 

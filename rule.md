@@ -244,7 +244,7 @@ Every update updates the docs **in the same commit**:
 
 ## 9. State snapshot (latest update: 2026-12-23)
 
-- **Phases 105 + 106: 🚧 IMPLEMENTED 2026-12-23 on `arena/0d5bbd40-codec`, device pass required, not merged.** Tap a `file:line` to open it, send path or selection to the Terminal, Select URL (105); package cards from the repository manifest, install sets, ✓ only after the program ran (106). Checklist: [`DEVICE_ROUND.md`](docs/phases/05-run-output-preview/chat-phase105/DEVICE_ROUND.md). 107 and 108 wait for his command; next free phase number 109.
+- **Phase 105 ✅ device-accepted, Phase 106 🚧 implemented with device rows 17–29 open (2026-12-23), both on `arena/0d5bbd40-codec`, not merged.** Tap a `file:line` to open it, send path or selection to the Terminal, Select URL (105); package cards from the repository manifest, install sets, ✓ only after the program ran (106). Checklist: [`DEVICE_ROUND.md`](docs/phases/05-run-output-preview/chat-phase105/DEVICE_ROUND.md). 107 and 108 wait for his command; next free phase number 109.
 
 - **Phases 103 + 104: ✅ CLOSED and merged to `main` 2026-12-23** on the owner's device acceptance of build 1546 and his merge command. Terminal selection and scrolling, shell and session truth, the shared-ZIP fixes (#121 and the landing), and long files (#123). Built from three parallel branches that stay unmerged. Next: Phase 105, only on "Start Phase 105"; next free phase number 109. Record: [`chat-phase103/README.md`](docs/phases/01-terminal-userland/chat-phase103/README.md).
 

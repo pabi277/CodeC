@@ -42,6 +42,20 @@ comes after 108, because it is the most time-consuming work; 108 itself touches 
 | [108.3](PART_108_3_K3_NETWORK_SSH.md) | K3 network·ssh | 14 | named |
 | [108.4](PART_108_4_K4_CENSUS_PENDING.md) … [108.15](PART_108_15_K15_CENSUS_PENDING.md) | K4–K15 | — | census pending |
 
+## Asked for by the owner's device round (2026-12-23), not commanded
+
+**`pandas`, and `numpy` under it.** `pip install pandas` cannot work on the phone today: there is no
+ready-made Android build for Python 3.14, so pip compiles pandas, then numpy, then `ninja`, then `cmake`.
+Read on 2026-12-23:
+
+- PyPI has Android wheels for Python 3.14 of **numpy 2.6.0rc1 only**. pandas, matplotlib, pillow, scipy,
+  scikit-learn, lxml, cryptography, cffi, pyyaml and psutil have none.
+- CodeC's Python uses the same extension suffix and platform tag as those wheels, so they should load.
+  **Not proven on a phone.**
+- `packages/python-numpy` exists at the pinned ref (2.4.4, needs `libopenblas`). There is **no** pandas
+  recipe there. Two ways: write one, or build a pandas wheel with `cibuildwheel` against the official
+  numpy wheel. The second one follows upstream; decide it in the chunk's brief.
+
 ## Standing laws honoured
 
 Repository-only: bootstrap archives byte-identical; no app release per chunk. Per-chunk owner

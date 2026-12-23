@@ -2414,3 +2414,20 @@ The screenshot observations and deterministic replay are kept separate in the [P
   changes nothing.
 - **Known.** The CSS and JSON language servers stay NOT VERIFIED. Their npm package is broken
   ("Cannot find module"), and RETRY does not help.
+
+## 70. `pip install pandas` (or numpy, pillow, lxml …) fails with pages of build errors
+
+- **Symptom.** Pip downloads a `.tar.gz`, says *Installing build dependencies*, and ends with *Could not
+  find a make program* or *Failed to build 'numpy'*.
+- **Cause.** These packages contain compiled code, and their authors publish no ready-made file for
+  Android with this Python version. Pip then tries to compile everything on the phone, including the build
+  tools `cmake` and `ninja`, which CodeC does not have.
+- **Not a fix.** Installing `make` and `clang` only moves the error: `cmake` itself would be compiled
+  next, and compiling numpy on a phone with Python 3.14 is reported to fail in Termux too.
+- **Do.** Add `--only-binary=:all:`. Pip then installs a ready-made file or says at once that there is
+  none. Packages in pure Python (`requests`, `flask`) are not affected.
+- **numpy.** The first Android build is 2.6.0rc1: `pip install --only-binary=:all: numpy` picks it. Not
+  tried on a phone yet.
+- **pandas.** Needs a package built by CodeC: see
+  [Phase 108](../phases/02-packages-toolchains/chat-phase108/README.md).
+- **`pip install --upgrade pip` is forbidden.** That is intended: `pkg upgrade` updates pip.

@@ -1,6 +1,6 @@
 # Phase 105 — Editor ⇄ terminal connection
 
-**Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged.
+**Status:** ✅ ACCEPTED on the device (owner, 2026-12-23: *"105 all pass"*), on `arena/0d5bbd40-codec`, not merged.
 **Owner command:** *"Ok you complete from 105 & 106 phase"*. Device rows for 105 and 106:
 [`DEVICE_ROUND.md`](DEVICE_ROUND.md). **Owner rows:** *"a powerful terminal directly connected with editor
 just like i want"* (2026-10-14) — the differentiator of the 103–108 series. Series roadmap:
@@ -51,4 +51,4 @@ Commit `a49fa44d` (21 files under `app/`); Build APK ✅ green `51350962257`. Si
 `UrlScanTest`, `SelectUrlWiringTest`. No new dependency, permission, DataStore key or setting. What was
 decided on the way, and where the brief was changed, is in each part's *As built*.
 
-**Not claimed:** the exit condition. It needs the owner's phone.
+**Exit condition:** met. The owner ran rows 1–16 on his phone and reported *"105 all pass"*.
