@@ -10,21 +10,38 @@ import android.os.VibratorManager
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.translate
@@ -40,25 +58,37 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.key as eventKey
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.codeci.ide.R
+import com.codeci.ide.ui.terminal.AltScroll
 import com.codeci.ide.ui.terminal.CellFlags
 import com.codeci.ide.ui.terminal.CellMetrics
+import com.codeci.ide.ui.terminal.SelCell
+import com.codeci.ide.ui.terminal.SelHandle
+import com.codeci.ide.ui.terminal.SelectionLook
+import com.codeci.ide.ui.terminal.SelectionModel
+import com.codeci.ide.ui.terminal.TermSelection
+import com.codeci.ide.ui.terminal.absoluteLine
 import com.codeci.ide.ui.terminal.GlyphSpans
 import com.codeci.ide.ui.terminal.MouseEncoding
 import com.codeci.ide.ui.terminal.MouseModes
+import com.codeci.ide.ui.terminal.PtyWinSize
 import com.codeci.ide.ui.terminal.ScrollMath
 import com.codeci.ide.ui.terminal.StyleRun
 import com.codeci.ide.ui.terminal.TerminalLine
@@ -68,8 +98,6 @@ import com.codeci.ide.ui.theme.DraculaTerminalTheme
 import com.codeci.ide.ui.theme.TerminalThemeColors
 import com.codeci.ide.ui.viewmodels.TerminalViewModel
 import kotlinx.coroutines.delay
-import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -81,7 +109,6 @@ import kotlin.math.roundToInt
 private val DefaultBg = Color(0xFF121212)
 private const val DefaultFgRgb = 0xE5E5E5
 private val CursorColor = Color(0xFF55FF55)
-private val SelectionColor = Color(0x6680CBC4)
 
 data class GridSelection(
     val x1: Int,
@@ -146,7 +173,7 @@ fun TerminalEmulatorView(
     fontFamily: String = "Monospace",
     theme: TerminalThemeColors = DraculaTerminalTheme,
     onInput: (String) -> Unit,
-    onResize: (cols: Int, rows: Int) -> Unit,
+    onResize: (cols: Int, rows: Int, widthPx: Int, heightPx: Int) -> Unit,
     onFontScale: (Float) -> Unit,
     onPaste: () -> Unit,
     onCopyText: (String) -> Unit,
@@ -154,6 +181,8 @@ fun TerminalEmulatorView(
     modifier: Modifier = Modifier,
     bellTrigger: Long = 0L,
     onSelectionChanged: (String?) -> Unit = {},
+    /** A long-press just selected something; the screen answers with its tick. */
+    onSelectionStarted: () -> Unit = {},
     onUrlClick: (String) -> Unit = {},
     /** Phase 19.5: raw mouse-reporting bytes for the running program. */
     onMouseEvent: (String) -> Unit = {},
@@ -243,13 +272,27 @@ fun TerminalEmulatorView(
     // Termux mTopRow: 0 = live screen, negative = scrolled into transcript.
     var topRow by remember { mutableIntStateOf(0) }
     var wheelRemainder by remember { mutableFloatStateOf(0f) }
+    // Phase 104.3 — sub-row remainder for the alternate-screen wheel and fling.
+    var altScrollRemainder by remember { mutableFloatStateOf(0f) }
     // Phase 19.2 round 3: sub-row scroll remainder (px) for pixel-smooth
     // scrolling — the grid translates by this fraction of a row.
     var scrollSubPx by remember { mutableFloatStateOf(0f) }
-    var selection by remember { mutableStateOf<GridSelection?>(null) }
+    var selection by remember { mutableStateOf<TermSelection?>(null) }
+    // Overflow (⋮) menu of the selection toolbar.
     var menu by remember { mutableStateOf(false) }
-    var menuOffset by remember { mutableStateOf(IntOffset.Zero) }
-    var selecting by remember { mutableStateOf(false) }
+    // Phase 103.1 — the handle under the finger, and the finger's view point.
+    var handleGrab by remember { mutableStateOf<SelHandle?>(null) }
+    var handlePoint by remember { mutableStateOf(Offset.Zero) }
+    // The knob the finger went down on. It keeps that finger even after the two
+    // ends swap roles, so it has to stay composed until the lift.
+    var heldKnob by remember { mutableStateOf<SelHandle?>(null) }
+    // The word of a long-press whose finger is still down: sliding extends it.
+    var pressedWord by remember { mutableStateOf<TermSelection?>(null) }
+    // Phase 103.2 — the planned fling, and a scroll pulse that shows the thumb.
+    var fling by remember { mutableStateOf<ScrollMath.Fling?>(null) }
+    var scrollEpoch by remember { mutableIntStateOf(0) }
+    var thumbShown by remember { mutableStateOf(false) }
+    val animatorScale = remember { animatorDurationScale(context) }
 
     var flashAlpha by remember { mutableFloatStateOf(0f) }
 
@@ -275,15 +318,106 @@ fun TerminalEmulatorView(
         }
     }
 
+    // The band is made from the theme's text colour: the stored one is close to
+    // invisible on three of the four themes (see SelectionLook).
+    val selectionBand = remember(theme) {
+        SelectionLook.band(theme.backgroundRgb, theme.foregroundRgb, theme.backgroundRgb)
+    }
+
     val minTop = -snapshot.scrollbackCount
     if (topRow < minTop) topRow = minTop
     if (topRow > 0) topRow = 0
 
-    // Update active selection state for parent toolbar copy
-    LaunchedEffect(selection, snapshot.generation) {
-        val selectedText = selection?.let { snapshot.selectedText(it) }?.takeIf { it.isNotEmpty() }
+    // Parent toolbar copy reads the live selection text. Copy law: the parent
+    // gets the selection or null, never a whole-transcript fallback.
+    val selectedText = remember(selection, snapshot.generation) {
+        selection?.let { SelectionModel.extract(it, snapshot) }?.takeIf { it.isNotEmpty() }
+    }
+    LaunchedEffect(selectedText) {
         onSelectionChanged(selectedText)
     }
+
+    // Another tab, or a full-screen program, is another buffer: a selection, a
+    // scroll position or a fling from the previous one means nothing there.
+    LaunchedEffect(resizeKey, snapshot.altScreen) {
+        selection = null
+        handleGrab = null
+        pressedWord = null
+        fling = null
+        topRow = 0
+        scrollSubPx = 0f
+    }
+
+    // Selected lines that leave the history (or a cleared buffer) leave the
+    // selection too, so Copy never offers text that no longer exists.
+    LaunchedEffect(snapshot.generation) {
+        selection = selection?.let {
+            SelectionModel.clamp(it, snapshot.historyBase, snapshot.absRowOf(snapshot.rows - 1), snapshot.cols)
+        }
+    }
+
+    // Phase 103.2 — the fling. One plan at a time: a touch sets `fling` to
+    // null (see the scroll gesture's onDown), which ends this loop at its
+    // next frame. Frame-clock paced, so it is one step per display frame.
+    LaunchedEffect(fling) {
+        val plan = fling ?: return@LaunchedEffect
+        var startNanos = -1L
+        var appliedPx = 0f
+        while (fling === plan) {
+            val frameNanos = withFrameNanos { it }
+            if (startNanos < 0L) startNanos = frameNanos
+            val elapsedMs = (frameNanos - startNanos) / 1_000_000L
+            val travelled = ScrollMath.flingOffset(plan, elapsedMs)
+            val snap = latestSnapshot
+            var atRail = false
+            if (AltScroll.active(snap.altScreen, snap.mouseMode)) {
+                // Phase 104.3 — alternate screen: the fling becomes
+                // ↑/↓ keys, as the wheel does. There is no local scrollback here.
+                val steps = AltScroll.steps(travelled - appliedPx, altScrollRemainder, cellH.toFloat())
+                altScrollRemainder = steps.remainderPx
+                repeat(kotlin.math.abs(steps.rows)) {
+                    onMouseEvent(cursorSequence(if (steps.rows > 0) 'B' else 'A'))
+                }
+                appliedPx = travelled
+            } else {
+                val r = ScrollMath.step(
+                    subRowPx = scrollSubPx,
+                    deltaPx = travelled - appliedPx,
+                    cellH = cellH.toFloat(),
+                    topRow = topRow,
+                    minTop = -snap.scrollbackCount
+                )
+                appliedPx = travelled
+                scrollSubPx = r.subRowPx
+                topRow = r.topRow
+                scrollEpoch++
+                // Stop at the rail the fling is heading for: no overshoot, no idle frames.
+                atRail = (plan.totalPx > 0f && r.topRow == 0) ||
+                    (plan.totalPx < 0f && r.topRow == -snap.scrollbackCount)
+            }
+            if (elapsedMs >= plan.durationMs || atRail) break
+        }
+        val rested = ScrollMath.rest(topRow, scrollSubPx, -latestSnapshot.scrollbackCount)
+        topRow = rested.topRow
+        scrollSubPx = rested.subRowPx
+        if (fling === plan) fling = null
+    }
+
+    // Phase 103.2 — the scrollbar thumb is visible while scrolling, then fades.
+    LaunchedEffect(scrollEpoch) {
+        if (scrollEpoch == 0) return@LaunchedEffect
+        thumbShown = true
+        delay(900)
+        thumbShown = false
+    }
+    // The view takes no motion spec of its own: it stays off the design-system
+    // motion tokens (TerminalChromeTest), and spec constructors live in the
+    // theme motion file (MotionWiringTest).
+    // The platform default spring fades the thumb; reduced motion (animator
+    // scale 0) shows the target at once.
+    val thumbTarget = if (thumbShown) 1f else 0f
+    val thumbFade by animateFloatAsState(targetValue = thumbTarget, label = "terminalScrollThumb")
+    val thumbAlpha = if (animatorScale > 0f) thumbFade else thumbTarget
 
     // Phase 19.2 round 3: REMOVED the "jump to live on every update" effect —
     // it reset topRow=0 on every output frame, so while output streamed the
@@ -299,10 +433,10 @@ fun TerminalEmulatorView(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 // Enter is delivered via the IME TextField as \n → \r. Handling
                 // it here as well duplicated the command (main defined twice).
-                if (event.key == Key.Enter || event.key == Key.NumPadEnter) {
+                if (event.eventKey == Key.Enter || event.eventKey == Key.NumPadEnter) {
                     return@onPreviewKeyEvent false
                 }
-                handleHardwareKey(event.key, event.isCtrlPressed, onInput, cursorSequence)
+                handleHardwareKey(event.eventKey, event.isCtrlPressed, onInput, cursorSequence)
             }
     ) {
         val ptyCols = CellMetrics.columnsForWidth(with(density) { maxWidth.toPx() }, settledCellW)
@@ -311,17 +445,121 @@ fun TerminalEmulatorView(
         // session* changes even if the view's own size did not — otherwise a
         // freshly created session keeps the emulator-default 80x24 grid and
         // the cursor drifts (the exact bug class Phase 6.1 closed).
-        LaunchedEffect(ptyCols, ptyRows, resizeKey) { onResize(ptyCols, ptyRows) }
+        LaunchedEffect(ptyCols, ptyRows, settledCellW, settledCellH, resizeKey) {
+            onResize(
+                ptyCols,
+                ptyRows,
+                PtyWinSize.pixelExtent(ptyCols, settledCellW),
+                PtyWinSize.pixelExtent(ptyRows, settledCellH),
+            )
+        }
 
         val cols = CellMetrics.columnsForWidth(with(density) { maxWidth.toPx() }, cellW)
         val rows = CellMetrics.rowsForHeight(with(density) { maxHeight.toPx() }, cellH)
+
+        // Phase 103.1 — the handle drag. The finger's point is kept in VIEW
+        // pixels and mapped to a buffer cell on every move and every
+        // auto-scroll frame, so the selection follows the finger while the
+        // content scrolls under it.
+        val viewWPx = with(density) { maxWidth.toPx() }
+        val viewHPx = with(density) { maxHeight.toPx() }
+        val knobPx = with(density) { KnobSize.toPx() }
+        val toolbarGap = with(density) { 8.dp.toPx() }
+        val thumbWidthPx = with(density) { 4.dp.toPx() }
+        val thumbMinPx = with(density) { 32.dp.toPx() }
+        var toolbarSize by remember { mutableStateOf(IntSize.Zero) }
+        val dragging = handleGrab != null
+
+        fun rowTopPx(screenRow: Int): Float = screenRow * cellH - scrollSubPx
+
+        // A width change (or a reflow, which re-lays the history) makes any
+        // buffer-absolute selection point at other text: drop it.
+        LaunchedEffect(cols) {
+            selection = null
+            handleGrab = null
+            pressedWord = null
+        }
+
+        val applyHandleDrag: () -> Unit = {
+            val grab = handleGrab
+            val current = selection
+            if (grab != null && current != null) {
+                val snap = latestSnapshot
+                val p = handlePoint
+                val cell = SelectionModel.cellAt(
+                    x = p.x,
+                    y = p.y,
+                    cellW = cellW,
+                    cellH = cellH,
+                    scrollSubPx = scrollSubPx,
+                    cols = cols,
+                    rows = rows,
+                    topRow = topRow,
+                    historyBase = snap.historyBase,
+                    scrollbackCount = snap.scrollbackCount
+                )
+                val moved = pressedWord?.let { SelectionModel.extend(it, cell) }
+                    ?: SelectionModel.drag(current, grab, cell)
+                selection = moved
+                handleGrab = moved.active ?: grab
+            }
+        }
+
+        // Edge auto-scroll while a handle is held in the top/bottom band.
+        LaunchedEffect(dragging) {
+            while (handleGrab != null) {
+                withFrameNanos { }
+                val step = SelectionModel.edgeScrollPx(handlePoint.y, viewHPx, cellH)
+                if (step != 0f && handleGrab != null) {
+                    val snap = latestSnapshot
+                    val r = ScrollMath.step(
+                        subRowPx = scrollSubPx,
+                        deltaPx = step,
+                        cellH = cellH.toFloat(),
+                        topRow = topRow,
+                        minTop = -snap.scrollbackCount
+                    )
+                    scrollSubPx = r.subRowPx
+                    topRow = r.topRow
+                    scrollEpoch++
+                    applyHandleDrag()
+                }
+            }
+        }
+
+        // Word selection, shared by the long-press and the double-tap.
+        val selectWordAt: (Offset) -> Boolean = { pos ->
+            val snap = latestSnapshot
+            val row = ((pos.y + scrollSubPx) / cellH).toInt().coerceIn(0, rows - 1)
+            val col = (pos.x / cellW).toInt().coerceIn(0, cols - 1)
+            val abs = snap.absRowOf(topRow + row)
+            val line = snap.absoluteLine(abs)
+            val (wStart, wEnd) = if (line != null) {
+                findWordBoundaries(line.text, col)
+            } else col to col
+            selection = SelectionModel.begin(abs, wStart, wEnd, snap.altScreen)
+            menu = false
+            selection != null
+        }
+        // A program that owns the mouse, or the whole screen, gets every tap at
+        // once: waiting for a second tap would only delay its clicks.
+        val doubleTapSelects = !snapshot.altScreen &&
+            snapshot.mouseMode and MouseModes.CAPTURE_MASK == 0
+        // True while the finger on the glass is the one that stopped a fling.
+        val stoppedFling = remember { booleanArrayOf(false) }
+
+        val sel = selection
+        val selectionVisible = sel != null && !snapshot.altScreen
 
         Box(modifier = Modifier.fillMaxSize()) {
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(cellW, cellH, cols, rows) {
+                    .pointerInput(cellW, cellH, cols, rows, doubleTapSelects) {
                         detectTapGestures(
+                            onDoubleTap = if (doubleTapSelects) {
+                                { pos -> selectWordAt(pos) }
+                            } else null,
                             onTap = { pos ->
                                 val snap = latestSnapshot
                                 // Content is translated by -scrollSubPx (see
@@ -336,6 +574,13 @@ fun TerminalEmulatorView(
                                     MouseEncoding.release(0, col + 1, row + 1, sgr)?.let(onMouseEvent)
                                     return@detectTapGestures
                                 }
+                                // A tap that only stopped a fling, or only puts a
+                                // selection away, does nothing else.
+                                if (stoppedFling[0]) return@detectTapGestures
+                                if (selection != null) {
+                                    selection = null
+                                    return@detectTapGestures
+                                }
                                 val line = snap.lineAt(topRow + row)
                                 val url = if (line != null) {
                                     findUrlAt(line.text, col)
@@ -344,36 +589,50 @@ fun TerminalEmulatorView(
                                 if (url != null) {
                                     onUrlClick(url)
                                 } else {
-                                    selecting = false
-                                    selection = null
                                     keyView?.showIme()
                                 }
                             },
                             onLongPress = { pos ->
-                                val snap = latestSnapshot
-                                val row = ((pos.y + scrollSubPx) / cellH).toInt().coerceIn(0, rows - 1)
-                                val col = (pos.x / cellW).toInt().coerceIn(0, cols - 1)
-                                val y = topRow + row
-                                val line = snap.lineAt(y)
-                                val (wStart, wEnd) = if (line != null) {
-                                    findWordBoundaries(line.text, col)
-                                } else col to col
-                                selection = GridSelection(wStart, y, wEnd, y)
-                                selecting = true
-                                menuOffset = IntOffset(pos.x.roundToInt(), pos.y.roundToInt())
-                                menu = true
+                                // Phase 103.1: long-press selects the word under the
+                                // finger; sliding on extends it, and after the lift
+                                // the handles and toolbar take over.
+                                if (selectWordAt(pos)) {
+                                    pressedWord = selection
+                                    onSelectionStarted()
+                                }
                             }
                         )
                     }
                     .pointerInput(cellW, cellH, cols, rows) {
-                        detectScrollOrSelect(
-                            cellW = cellW,
-                            cellH = cellH,
-                            cols = cols,
-                            rows = rows,
-                            selecting = { selecting },
+                        detectScrollGesture(
+                            onDown = {
+                                // A touch stops a fling in progress.
+                                stoppedFling[0] = fling != null
+                                fling = null
+                                pressedWord = null
+                            },
+                            extending = { pressedWord != null },
+                            onExtend = { pos ->
+                                handleGrab = handleGrab ?: SelHandle.END
+                                handlePoint = pos
+                                applyHandleDrag()
+                            },
+                            onEnd = {
+                                // Runs on lift AND when the gesture is torn down (the
+                                // keyboard resizing the grid), so nothing stays held.
+                                if (pressedWord != null) {
+                                    pressedWord = null
+                                    handleGrab = null
+                                }
+                                // A pinch or a cancelled drag has no release, but it
+                                // must not leave the grid resting between two rows.
+                                val rested = ScrollMath.rest(topRow, scrollSubPx, -latestSnapshot.scrollbackCount)
+                                topRow = rested.topRow
+                                scrollSubPx = rested.subRowPx
+                            },
                             onScroll = { dy, x, y ->
                                 val snap = latestSnapshot
+                                scrollEpoch++
                                 if (snap.mouseMode and MouseModes.CAPTURE_MASK != 0) {
                                     // Termux-style touch mapping: while the app
                                     // reports the mouse, swipes act as the
@@ -391,6 +650,14 @@ fun TerminalEmulatorView(
                                             MouseEncoding.wheel(dir, col + 1, row + 1, sgr)?.let(onMouseEvent)
                                         }
                                     }
+                                } else if (AltScroll.active(snap.altScreen, snap.mouseMode)) {
+                                    // Phase 104.3 — alternate screen: the
+                                    // swipe becomes ↑/↓ keys (less, man, and similar).
+                                    val steps = AltScroll.steps(dy, altScrollRemainder, cellH.toFloat())
+                                    altScrollRemainder = steps.remainderPx
+                                    repeat(kotlin.math.abs(steps.rows)) {
+                                        onMouseEvent(cursorSequence(if (steps.rows > 0) 'B' else 'A'))
+                                    }
                                 } else {
                                     // Phase 19.2 round 3: pixel-smooth local
                                     // scrolling — whole rows change topRow,
@@ -407,13 +674,19 @@ fun TerminalEmulatorView(
                                     topRow = r.topRow
                                 }
                             },
-                            onSelectMove = { col, row ->
+                            onRelease = { velocityPxPerS ->
                                 val snap = latestSnapshot
-                                val cur = selection ?: return@detectScrollOrSelect
-                                selection = cur.copy(
-                                    x2 = col.coerceIn(0, cols - 1),
-                                    y2 = (topRow + row).coerceIn(-snap.scrollbackCount, snap.rows - 1)
-                                )
+                                if (snap.mouseMode and MouseModes.CAPTURE_MASK == 0) {
+                                    // Phase 103.2: the finger has left the glass —
+                                    // the sub-row remainder is discarded (whole-row
+                                    // rest, Termux), then the release speed flings.
+                                    // Web convention: a finger moving up is a
+                                    // positive, view-newer velocity.
+                                    val rested = ScrollMath.rest(topRow, scrollSubPx, -snap.scrollbackCount)
+                                    topRow = rested.topRow
+                                    scrollSubPx = rested.subRowPx
+                                    ScrollMath.planFling(-velocityPxPerS, animatorScale)?.let { fling = it }
+                                }
                             }
                         )
                     }
@@ -450,10 +723,28 @@ fun TerminalEmulatorView(
                             boldPaint = boldPaint,
                             cursorX = if (isCursorRow) snapshot.cursorX else -1,
                             selection = selection,
-                            extY = extY,
+                            band = selectionBand,
+                            absRow = snapshot.absRowOf(extY),
                             cols = cols,
                             theme = theme,
                             batch = glyphBatch
+                        )
+                    }
+                }
+                // Phase 103.2 — proportional scrollbar thumb, fading after a scroll.
+                if (thumbAlpha > 0f) {
+                    val thumb = ScrollMath.thumb(
+                        trackPx = size.height,
+                        scrollbackCount = snapshot.scrollbackCount,
+                        rows = rows,
+                        topRow = topRow,
+                        minLengthPx = thumbMinPx
+                    )
+                    if (thumb != null) {
+                        drawRect(
+                            color = theme.cursor.copy(alpha = 0.45f * thumbAlpha),
+                            topLeft = Offset(size.width - thumbWidthPx, thumb.offsetPx),
+                            size = Size(thumbWidthPx, thumb.lengthPx)
                         )
                     }
                 }
@@ -467,81 +758,143 @@ fun TerminalEmulatorView(
                 )
             }
 
-            DropdownMenu(
-                expanded = menu,
-                onDismissRequest = { menu = false }
-            ) {
-                val selectedText = selection?.let { snapshot.selectedText(it) }
-                val selectedUrl = selectedText?.let { findUrlAt(it, 0) }
-
-                if (selectedUrl != null) {
-                    DropdownMenuItem(
-                        text = { Text("Open URL") },
-                        onClick = {
-                            menu = false
-                            onUrlClick(selectedUrl)
-                        }
-                    )
-                }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.terminal_copy)) },
-                    onClick = {
-                        menu = false
-                        val text = selectedText ?: snapshot.transcriptText()
-                        onCopyText(text)
-                    }
+            if (sel != null && selectionVisible) {
+                val startRow = SelectionModel.screenRowOf(
+                    sel.start.row, snapshot.historyBase, snapshot.scrollbackCount, topRow
                 )
-                DropdownMenuItem(
-                    text = { Text("Select All") },
-                    onClick = {
-                        menu = false
-                        selection = GridSelection(
-                            0, -snapshot.scrollbackCount,
-                            cols - 1, snapshot.rows - 1
+                val endRow = SelectionModel.screenRowOf(
+                    sel.end.row, snapshot.historyBase, snapshot.scrollbackCount, topRow
+                )
+                val startAnchorX = SelectionModel.handleAnchorX(SelHandle.START, sel.start, cellW)
+                val endAnchorX = SelectionModel.handleAnchorX(SelHandle.END, sel.end, cellW)
+                // Each handle's grab point sits inside the cell it marks, so the
+                // first move of a drag never jumps the selection by a cell.
+                val startPoint = Offset(startAnchorX, rowTopPx(startRow) + cellH / 2f)
+                val endPoint = Offset(endAnchorX, rowTopPx(endRow) + cellH / 2f)
+                for (knob in SelHandle.entries) {
+                    val knobRow = if (knob == SelHandle.START) startRow else endRow
+                    val onScreen = knobRow in 0 until rows
+                    // Auto-scroll can carry the held knob's row out of view; the
+                    // knob stays composed (undrawn) because it owns the finger.
+                    if (!onScreen && heldKnob != knob) continue
+                    val anchorX = if (knob == SelHandle.START) startAnchorX else endAnchorX
+                    key(knob) {
+                        SelectionKnob(
+                            anchorX = anchorX,
+                            rowBottom = (rowTopPx(knobRow) + cellH).coerceIn(0f, (viewHPx - knobPx).coerceAtLeast(0f)),
+                            hangsRight = SelectionModel.handleHangsRight(knob, anchorX, knobPx, viewWPx),
+                            visible = onScreen,
+                            color = theme.cursor,
+                            onDragStart = {
+                                heldKnob = knob
+                                handleGrab = knob
+                                handlePoint = if (knob == SelHandle.START) startPoint else endPoint
+                            },
+                            onDrag = { dx, dy ->
+                                handlePoint = Offset(handlePoint.x + dx, handlePoint.y + dy)
+                                applyHandleDrag()
+                            },
+                            onDragEnd = {
+                                heldKnob = null
+                                handleGrab = null
+                            }
                         )
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Copy All") },
-                    onClick = {
-                        menu = false
-                        onCopyText(snapshot.transcriptText())
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text("Share") },
-                    onClick = {
-                        menu = false
-                        val text = selectedText ?: snapshot.transcriptText()
-                        runCatching {
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, text)
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+
+                // Floating toolbar: above the selection, or below it when there
+                // is no room above. Hidden while a handle is being dragged.
+                if (!dragging && pressedWord == null) {
+                    val above = rowTopPx(startRow) - toolbarSize.height - toolbarGap
+                    val below = rowTopPx(endRow) + cellH + knobPx + toolbarGap
+                    val rawY = if (above >= 0f) above else below
+                    val tx = (startAnchorX - toolbarSize.width / 2f)
+                        .coerceIn(0f, (viewWPx - toolbarSize.width).coerceAtLeast(0f))
+                    val ty = rawY.coerceIn(0f, (viewHPx - toolbarSize.height).coerceAtLeast(0f))
+                    Row(
+                        modifier = Modifier
+                            .offset { IntOffset(tx.roundToInt(), ty.roundToInt()) }
+                            .onSizeChanged { toolbarSize = it }
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp))
+                            // A narrow screen or a large font scrolls the bar
+                            // instead of pushing its last buttons off the edge.
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TerminalSelectionAction(
+                            label = stringResource(R.string.terminal_copy),
+                            enabled = selectedText != null
+                        ) {
+                            // Copy law: writes the selection, or nothing.
+                            selectedText?.let(onCopyText)
+                            selection = null
+                        }
+                        TerminalSelectionAction(label = stringResource(R.string.terminal_select_all)) {
+                            selection = SelectionModel.selectAll(snapshot)
+                        }
+                        TerminalSelectionAction(label = stringResource(R.string.terminal_paste)) {
+                            selection = null
+                            onPaste()
+                        }
+                        Box {
+                            TerminalSelectionAction(label = stringResource(R.string.terminal_more)) { menu = true }
+                            DropdownMenu(
+                                expanded = menu,
+                                onDismissRequest = { menu = false }
+                            ) {
+                                val selectedUrl = selectedText?.let { findUrlAt(it, 0) }
+                                if (selectedUrl != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.terminal_open_url)) },
+                                        onClick = {
+                                            menu = false
+                                            onUrlClick(selectedUrl)
+                                        }
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.terminal_copy_all)) },
+                                    onClick = {
+                                        menu = false
+                                        onCopyText(snapshot.transcriptText())
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.terminal_share)) },
+                                    onClick = {
+                                        menu = false
+                                        val text = selectedText ?: snapshot.transcriptText()
+                                        runCatching {
+                                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, text)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                            context.startActivity(
+                                                Intent.createChooser(intent, "Share terminal text")
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.terminal_reset)) },
+                                    onClick = {
+                                        menu = false
+                                        onReset()
+                                    }
+                                )
                             }
-                            context.startActivity(
-                                Intent.createChooser(intent, "Share terminal text")
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                        }
+                        TerminalSelectionAction(
+                            label = "✕",
+                            description = stringResource(R.string.terminal_clear_selection)
+                        ) {
+                            selection = null
                         }
                     }
-                )
-                DropdownMenuItem(
-                    text = { Text("Reset") },
-                    onClick = {
-                        menu = false
-                        onReset()
-                    }
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.terminal_paste)) },
-                    onClick = {
-                        menu = false
-                        selecting = false
-                        selection = null
-                        onPaste()
-                    }
-                )
+                }
             }
         }
 
@@ -551,7 +904,6 @@ fun TerminalEmulatorView(
                 if (keyView !== view) keyView = view
                 view.onInput = { text ->
                     if (text.isNotEmpty()) {
-                        selecting = false
                         selection = null
                         topRow = 0
                         onInput(text)
@@ -577,8 +929,9 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLine(
     paint: android.graphics.Paint,
     boldPaint: android.graphics.Paint,
     cursorX: Int,
-    selection: GridSelection?,
-    extY: Int,
+    selection: TermSelection?,
+    band: SelectionLook.Band,
+    absRow: Long,
     cols: Int,
     theme: TerminalThemeColors,
     batch: StringBuilder
@@ -589,7 +942,19 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLine(
     } else {
         line.runs
     }
-    val sel = selection?.normalized()
+    // Phase 103.1: the selection is stored in buffer-absolute rows, so this
+    // row's span is the same text no matter how far the output has scrolled.
+    // The band goes UNDER the glyphs, which keep their own colours.
+    val span = selection?.let { SelectionModel.spanOnRow(it, absRow, cols) }
+    fun drawBand(from: Int, until: Int, look: SelectionLook.Band) {
+        if (from >= until) return
+        drawRect(
+            color = packedColor(look.rgb).copy(alpha = look.alpha),
+            topLeft = Offset(CellMetrics.columnX(from, cellW).toFloat(), CellMetrics.rowY(y, cellH).toFloat()),
+            size = Size((until - from) * cellW.toFloat(), cellH.toFloat())
+        )
+    }
+    if (span != null) drawBand(span.first, span.last + 1, band)
     for (run in runs) {
         val start = run.start.coerceIn(0, cols)
         val end = run.end.coerceIn(start, cols)
@@ -607,6 +972,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLine(
                 topLeft = Offset(CellMetrics.columnX(start, cellW).toFloat(), CellMetrics.rowY(y, cellH).toFloat()),
                 size = Size(((end - start) * cellW).toFloat(), cellH.toFloat())
             )
+            // These cells painted over the band; give them one that shows on them.
+            if (span != null) {
+                drawBand(
+                    maxOf(start, span.first),
+                    minOf(end, span.last + 1),
+                    SelectionLook.band(drawBg, theme.foregroundRgb, theme.backgroundRgb)
+                )
+            }
         }
         if (invisible) continue
         val sliceEnd = end.coerceAtMost(text.length)
@@ -697,31 +1070,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLine(
             flushBatch()
         }
     }
-    if (sel != null && extY in minOf(sel.y1, sel.y2)..maxOf(sel.y1, sel.y2)) {
-        val left = if (extY == sel.y1 && extY == sel.y2) {
-            minOf(sel.x1, sel.x2)
-        } else if (extY == minOf(sel.y1, sel.y2)) {
-            if (sel.y1 <= sel.y2) sel.x1 else sel.x2
-        } else if (extY == maxOf(sel.y1, sel.y2)) {
-            0
-        } else {
-            0
-        }
-        val right = if (extY == sel.y1 && extY == sel.y2) {
-            maxOf(sel.x1, sel.x2) + 1
-        } else if (extY == minOf(sel.y1, sel.y2)) {
-            cols
-        } else if (extY == maxOf(sel.y1, sel.y2)) {
-            (if (sel.y1 <= sel.y2) sel.x2 else sel.x1) + 1
-        } else {
-            cols
-        }
-        drawRect(
-            color = theme.selection,
-            topLeft = Offset(CellMetrics.columnX(left, cellW).toFloat(), CellMetrics.rowY(y, cellH).toFloat()),
-            size = Size(((right - left).coerceAtLeast(0)) * cellW.toFloat(), cellH.toFloat())
-        )
-    }
     if (cursorX in 0 until cols) {
         drawRect(
             color = theme.cursor.copy(alpha = 0.7f),
@@ -780,27 +1128,16 @@ private fun GridSelection.normalized(): GridSelection {
     return if (aFirst) this else GridSelection(x2, y2, x1, y1)
 }
 
+/**
+ * Copy text for a legacy extended-Y [GridSelection] (0 = top live row,
+ * negative = history). Phase 103.1: delegates to [SelectionModel.extract], the
+ * one extractor, so soft-wrapped rows join here exactly as they do on screen.
+ */
 fun TerminalSnapshot.selectedText(sel: GridSelection): String {
     val n = sel.normalized()
-    return buildString {
-        for (y in n.y1..n.y2) {
-            val line = lineAt(y) ?: continue
-            val text = line.text
-            val start = if (y == n.y1) n.x1.coerceAtLeast(0) else 0
-            val end = if (y == n.y2) (n.x2 + 1).coerceAtMost(text.length) else text.length
-            if (start < end && start < text.length) {
-                val sb = StringBuilder()
-                for (col in start until end.coerceAtMost(text.length)) {
-                    // Phase 19.4: join wide pairs and expand clusters.
-                    if (line.columnIsContinuation(col)) continue
-                    val cluster = line.clusters?.get(col)
-                    if (cluster != null) sb.append(cluster) else sb.append(text[col])
-                }
-                append(sb.toString().trimEnd())
-            }
-            if (y != n.y2) append('\n')
-        }
-    }.trimEnd()
+    val start = SelCell(absRowOf(n.y1), n.x1.coerceAtLeast(0))
+    val end = SelCell(absRowOf(n.y2), n.x2.coerceAtLeast(0))
+    return SelectionModel.extract(TermSelection(start, end), this)
 }
 
 /**
@@ -818,37 +1155,185 @@ fun TerminalSnapshot.lineAt(extY: Int): TerminalLine? {
     }
 }
 
-private suspend fun PointerInputScope.detectScrollOrSelect(
-    cellW: Int,
-    cellH: Int,
-    cols: Int,
-    rows: Int,
-    selecting: () -> Boolean,
+/**
+ * Phase 103.1/103.2 — one-finger gesture on the grid. Reports a touch-down
+ * ([onDown]), the finger's vertical travel while it scrolls ([onScroll], the
+ * web-convention delta is the negated finger motion) and, on lift, the release
+ * speed in px/s, finger-motion convention ([onRelease]).
+ *
+ * A finger only starts to scroll after the platform's touch slop. Claiming the
+ * gesture at the first pixel cancelled the tap and the long-press beside it, and
+ * no real finger holds still to the pixel: that is why selecting by long-press
+ * failed so often on a phone.
+ *
+ * Once a long-press has selected a word ([extending]) the same finger extends it
+ * ([onExtend]) instead of scrolling. [onEnd] always runs, also when the gesture
+ * is cancelled. A second finger is a pinch, which is not ours.
+ */
+private suspend fun PointerInputScope.detectScrollGesture(
+    onDown: () -> Unit,
+    extending: () -> Boolean,
+    onExtend: (Offset) -> Unit,
+    onEnd: () -> Unit,
     onScroll: (Float, Float, Float) -> Unit,
-    onSelectMove: (Int, Int) -> Unit
+    onRelease: (Float) -> Unit
 ) {
+    val slop = viewConfiguration.touchSlop
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        var lastY = down.position.y
-        var dragged = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull() ?: break
-            if (!change.pressed) break
-            val dy = change.position.y - lastY
-            if (abs(dy) > 1f || abs(change.positionChange().x) > 1f) dragged = true
-            if (selecting()) {
-                val col = floor(change.position.x / cellW).toInt().coerceIn(0, cols - 1)
-                val row = floor(change.position.y / cellH).toInt().coerceIn(0, rows - 1)
-                onSelectMove(col, row)
-                change.consume()
-            } else if (dragged) {
-                onScroll(-dy, change.position.x, change.position.y)
-                lastY = change.position.y
+        try {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            onDown()
+            var last = down.position
+            var moved = false
+            val tracker = VelocityTracker()
+            tracker.addPosition(down.uptimeMillis, down.position)
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.changes.count { it.pressed } > 1) break
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) {
+                    if (moved && !extending()) {
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        onRelease(tracker.calculateVelocity().y)
+                    }
+                    break
+                }
+                tracker.addPosition(change.uptimeMillis, change.position)
+                if (!moved) {
+                    if ((change.position - down.position).getDistance() <= slop) continue
+                    moved = true
+                    last = change.position
+                    // Starting from here, not from the press, avoids a slop-sized jump.
+                    if (!extending()) {
+                        change.consume()
+                        continue
+                    }
+                }
+                if (extending()) {
+                    onExtend(change.position)
+                } else {
+                    onScroll(last.y - change.position.y, change.position.x, change.position.y)
+                    last = change.position
+                }
                 change.consume()
             }
+        } finally {
+            onEnd()
         }
     }
+}
+
+/** Side of a selection knob; the touch target around it is 48 dp. */
+private val KnobSize = 20.dp
+
+/** How far the touch target reaches past the knob's text corner. */
+private val KnobReach = 8.dp
+
+/**
+ * Phase 103.1 — one selection handle: a teardrop whose square corner touches the
+ * end of the selected text ([anchorX], [rowBottom]), as Android's own handles do,
+ * inside a 48 dp touch target that leans away from the text.
+ */
+@Composable
+private fun SelectionKnob(
+    anchorX: Float,
+    rowBottom: Float,
+    hangsRight: Boolean,
+    visible: Boolean,
+    color: Color,
+    onDragStart: () -> Unit,
+    onDrag: (Float, Float) -> Unit,
+    onDragEnd: () -> Unit
+) {
+    val density = LocalDensity.current
+    val touchPx = with(density) { 48.dp.toPx() }
+    val reachPx = with(density) { KnobReach.toPx() }
+    val currentStart by rememberUpdatedState(onDragStart)
+    val currentDrag by rememberUpdatedState(onDrag)
+    val currentEnd by rememberUpdatedState(onDragEnd)
+    val held = remember { booleanArrayOf(false) }
+    // A knob removed under the finger gets no drag end from the detector, and a
+    // drag that never ends would hide the toolbar for good.
+    DisposableEffect(Unit) {
+        onDispose { if (held[0]) currentEnd() }
+    }
+    Box(
+        modifier = Modifier
+            .offset {
+                val left = if (hangsRight) anchorX - reachPx else anchorX + reachPx - touchPx
+                IntOffset(left.roundToInt(), (rowBottom - reachPx).roundToInt())
+            }
+            .size(48.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = {
+                        held[0] = true
+                        currentStart()
+                    },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        currentDrag(amount.x, amount.y)
+                    },
+                    onDragEnd = {
+                        held[0] = false
+                        currentEnd()
+                    },
+                    onDragCancel = {
+                        held[0] = false
+                        currentEnd()
+                    }
+                )
+            },
+        contentAlignment = if (hangsRight) Alignment.TopStart else Alignment.TopEnd
+    ) {
+        if (visible) {
+            val round = KnobSize / 2
+            Box(
+                modifier = Modifier
+                    .padding(KnobReach)
+                    .size(KnobSize)
+                    .background(
+                        color,
+                        if (hangsRight) RoundedCornerShape(0.dp, round, round, round)
+                        else RoundedCornerShape(round, 0.dp, round, round)
+                    )
+            )
+        }
+    }
+}
+
+/** A selection-toolbar action: at least 48 dp tall, greyed when disabled. */
+@Composable
+private fun TerminalSelectionAction(
+    label: String,
+    enabled: Boolean = true,
+    description: String = label,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = description }
+    ) {
+        Text(label, maxLines = 1)
+    }
+}
+
+/**
+ * The platform's animator duration scale (0 = animations off). Read once per
+ * composition; fling and the thumb fade degrade to instant when it is 0.
+ */
+private fun animatorDurationScale(context: Context): Float = try {
+    android.provider.Settings.Global.getFloat(
+        context.contentResolver,
+        android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+        1f
+    )
+} catch (_: Exception) {
+    1f
 }
 
 private suspend fun PointerInputScope.detectSmoothPinch(

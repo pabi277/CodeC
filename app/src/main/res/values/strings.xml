@@ -20,6 +20,15 @@
     <string name="terminal_copy">Copy</string>
     <string name="terminal_copied">Copied to clipboard</string>
     <string name="terminal_copy_empty">Nothing to copy</string>
+    <string name="terminal_select_all">Select all</string>
+    <string name="terminal_more">More</string>
+    <string name="terminal_clear_selection">Clear selection</string>
+    <string name="terminal_open_url">Open URL</string>
+    <string name="terminal_copy_all">Copy all</string>
+    <string name="terminal_share">Share</string>
+    <string name="terminal_reset">Reset</string>
+    <string name="import_zip_failed">Could not import this ZIP. It is empty or damaged.</string>
+    <string name="import_file_failed">Could not import the shared file</string>
     <string name="terminal_restart">Restart shell</string>
     <string name="terminal_install_userland">Install userland</string>
     <!-- Phase 71.1 — ⬇ asks before it closes every session. -->
@@ -160,6 +169,7 @@
     <string name="coming_soon">Coming soon in next update</string>
     <string name="file_saved">File saved</string>
     <string name="file_save_failed">Failed to save file</string>
+    <string name="hidden_text_damaged">Not saved: a «CodeC_hidden…» marker was changed. Undo that change, or delete the whole marker.</string>
     <string name="rename_file">Rename File</string>
     <string name="file_name">File Name</string>
     <string name="rename">Rename</string>
@@ -431,6 +441,8 @@
          a refresh the user asked for, and a tap on a file that cannot open. -->
     <string name="notice_files_refreshed">Refreshed Files</string>
     <string name="notice_file_open_failed">Error opening file.</string>
+    <string name="notice_file_too_large">File is too large to edit.</string>
+    <string name="notice_file_not_text">This is not a text file.</string>
     <!-- Phase 58.2 — the ONE sentence the userland setup ever gets to say in
          the editor: a RUN ▶ that needs a download before the tools are ready.
          Deliberately one line and an instruction: no "hang tight", no "don't

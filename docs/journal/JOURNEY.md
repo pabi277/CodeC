@@ -1,3 +1,5 @@
+**Latest state — 2026-12-23: Phases 103 + 104 ✅ CLOSED and merged to `main` with the shared-ZIP and long-file fixes, on the owner's device acceptance (build 1546) and merge command. Next: Phase 105, only on "Start Phase 105". Next free phase number: 109.** Item 127 below.
+
 **Latest state — 2026-10-08: Onboarding Phases 97–101 ✅ MERGED to `main` (PR #118) on the owner's command *"Ok complete the docs and merged to main"*, after the PR's own build check was green on the final head.** The UI/onboarding line opened on 2026-10-07 with seven Pydroid 3 screenshots (*"something like this with a better approach that fit CodeC"*) and closed five phases later: **97** the post-agreement setup flow (seven beats, *your* first project, the lessons door) · **98** the illustrated first-run tour (five pages, real timers, one shared illustration card) · **99** art for every beat (six setup renders, five tour renders, `StepArt`) · **100** the design pass (a fixed stage for the tour, the user's accent for the setup, three measured defects fixed) · **101** the black canvas (one white ink at 21.00:1, five custom 3D icons, a quieter clock, `Start coding`). Green CI throughout: `37685622970` · `37762890430` · `37766270597` · `37770926970` · `37776053185`, plus the PR's own `37781090447` (14m05s). Device rounds: none owed — every claim is a measured ratio or a repo-grep. **Next free phase number: 102, unassigned.** The record rides inside the merge (the standing pattern); the merge sha and the per-phase READMEs are read from the repository by the next change, never guessed in the change that causes them.**
 
 **Latest state — 2026-10-06: `app-v1.3.18` is being published — the first release since `app-v1.3.17` (2026-09-12), and the first to carry the whole AI line (Phases 84–96 / Levels 7–12).** The owner's order was explicit: *release the newest APK first*, so the website plan's re-sync can quote a real, shipped release instead of a branch. `app/build.gradle.kts` moved to `versionCode = 22` / `versionName = "1.3.18"` (the `GITHUB_RUN_NUMBER` suffix stays appended at build time) — and **nothing else in `app/` changed**: `minSdk = 24` / `targetSdk = 28` stay exactly as they are, because that compatibility mode is what keeps downloaded compilers executable on Android 10+ and is the reason CodeC ships from GitHub rather than a store. `docs/guides/RELEASE_NOTES.md`'s prose is the only other release edit: **What's new** names the AI line (agent tools and their scoping, the readable-structure results `find_files`/`outline_file`/`read_run_output`, the approval model — no write tool, no exec tool, Apply and Run are your taps — Markdown answers, the nine agent controls, the drawer and the first-run agreement, and the six bug fixes plus three first-run shape fixes from the device rounds); **What still bites** states the honest limits (D6 session-only history, the read window default 400, no write tool by design, modest code-block contrast on a small phone). Every `##` heading is kept, because `scripts/check_release_notes.sh` asserts them in CI. The release publishes from the `app-v1.3.18` tag through the `app-v*` lane once the PR's own build check is green on the final head; **the merge sha, the publish run id, the asset bytes, the `sha256:` lines and the manifest's non-debuggable proof are read from the repository by the next change — never guessed in the change that causes them** (the standing pattern).
@@ -17,6 +19,14 @@
 ### Round 3 — the two audit items, and the button that was missing
 
 The Phase 94 commit left two questions open on purpose; both were answered from the code the same day. **The self-check's refusal read is sound**: the timeline composes each `DENIED` row as `AiCopy.agentStepDenied(AiToolProtocol.describe(request), d.reason)`, `describe` always begins with the wire name, and `runRefusedReason()` looks for `AiCopy.agentStepDeniedPrefix(AiToolName.REQUEST_RUN.wire)` — same wire, both halves, so the prefix cannot drift; the new pin asserts the prefix match and the two source sites together. **The refused write had no fix button — a real bug.** `storageProblem`, the flag `storageFixRow` draws from, was set on the preflight refusal only, so when the *write* was the thing that failed for a missing grant (facts stale by the time the bytes were written, or `AiEditApplier`'s own `canRead/canWrite` test firing) the owner got the sentence and no way to act on it: Phase 93's complaint again, one layer deeper. Both `Failed` branches now ask the same policy the preflight asks — `storageProblemFor(root, AiSource.PROPOSE_EDITS)` — prefer the policy's own sentence, and set the flag, so the row is drawn exactly when granting could change the answer and is never matched out of a message. Two new host cases (`Phase93WiringTest` 16 → 18); round-3 host sweep: **55 classes / 728 passed / 0 failed** (11 dropped and listed; CI runs those). Build APK [`37365936119`](https://github.com/pabi277/CodeC/actions/runs/37365936119) **green** on `2d495ab` (the round-3 code is `3a07ac0`; the empty commit that follows it exists only because GitHub refused to rerun `37364178929`, whose job was **cancelled by the runner** at 15m01s with no failing step). Release universal APK **7 206 076 B**; artifacts release set **6 544 793 B**, R8 mapping **4 710 804 B**, debug **26 168 818 B**; *release manifest: no `android:debuggable` flag*.
+
+127. **Accepted, and the branch becomes `main` (2026-12-23).** The owner tested build 1546 and wrote *"I check in device and its working no problem are settled"*, with the command to finish the documentation and merge. Phases 103 and 104 close with it, together with the empty-ZIP crash (#121), long files (#123) and the ZIP landing. The three older terminal branches stay unmerged by his decision. #122 stays open: it may share #123's cause, but nobody has shown it. Next on the roadmap is Phase 105, on his "Start Phase 105". Records: [Phase 103 §Closing](../phases/01-terminal-userland/chat-phase103/README.md#closing-2026-12-23).
+
+126. **A refusal is not a fix (2026-12-23).** The owner rejected item 125's answer to #123: a long file must open and the project must run. So the editor now opens it with the embedded data folded into short markers and writes the complete file back on every save, refusing only a save that would lose data. His second report, that a ZIP opened with CodeC never lands in its project, was tested before it was explained: the navigation passed as it was, which moved the search to the open itself. The project was switched only if its first file opened, so a refused or missing first file left him in the old folder, and item 125's refusal had made that more likely. [TROUBLESHOOTING §67, §68](../guides/TROUBLESHOOTING.md).
+
+125. **The first device answers, and a crash the ZIP fix uncovered (2026-12-23).** The owner's round on build 1541: long-press, handles, copy, wrapping and `less` all pass, and the ZIP imports, then the app dies with an OutOfMemoryError (#123). The import was right; what it opened was not. A PagePulse report keeps its screenshots inside `report.html` as base64, and the editor had never asked how big a file was. Now one reader answers for every open: too large and not-text are refused with a message, heavy text opens without colours, and a refusal no longer clears the open tabs first. [TROUBLESHOOTING §67](../guides/TROUBLESHOOTING.md). Retest rows 22–24 in [DEVICE_ROUND](../phases/01-terminal-userland/chat-phase103/DEVICE_ROUND.md).
+
+124. **Phases 103 + 104 — three branches become one (2026-12-23).** Three chats had each built the terminal selection, none was merged, and the owner no longer remembered his test results, so the code decided: `4baff5b7` as the base, the visible band and touch slop from `3f8a6afe`, slide-to-extend and double-tap from `d900b6b1`. The lesson is in what running things turned up after the reading looked finished: the scroll detector claimed a touch at 1 px and cancelled long-presses; a real `less` never sends the mode our alt-scroll waited for; the login profile undid the new-tab folder; the bash prompt fix printed brackets in Android's own sh; zoom with a full history dropped the newest lines; and a shared ZIP that did import opened `..` instead of its first file. All six were behind green builds, three of them on `main`. Record: [Phase 103](../phases/01-terminal-userland/chat-phase103/README.md).
 
 123. **Phase 102 — install-path hardening + the Play Protect heads-up; the owner's screenshot discussed before any edit, his pick "1. A+B", CI green on the branch (2026-10-08).** The screenshot was `CodeC-IDE-1.3.18-universal.apk` (7.08 MB, the genuine release asset) under Play Protect's *Unsafe app blocked — built for an older version of Android*. The diagnosis was verified in-repo before any proposal: `targetSdk = 28` (`app/build.gradle.kts:26`) is both the trigger and load-bearing (API 29+ SELinux denies `execve()` in app data; the downloaded Clang/userland need it; Termux's identical mode gets the identical dialog), and there is no middle value — 29+ breaks the compiler and still warns. The owner chose **A+B** from a four-option menu; **C** (re-architect exec under a modern target: bundled native toolchain or ptrace interpreter, dual flavors) is recorded as the only route that deletes the dialog and stays deferred. **A:** TROUBLESHOOTING §62, a README download notice, a RELEASE_NOTES line, and an in-app consent dialog that shows the heads-up before anything downloads (one tap no longer auto-installs). **B:** `PackageInstaller`-session-first handoff with a new exported=false `InstallStatusReceiver`; the legacy FileProvider intent now `setPackage`-scoped via pure `InstallHandoffPolicy` (the pre-102 implicit `ACTION_VIEW` let any APK-intent-filter app claim the read grant); pure `ApkSignaturePolicy` verifies the downloaded APK's signing certificate against the pin published in `UPLOAD_KEY_SETUP.md` or the running install's own key (the old digest check was integrity, not authenticity — same channel); `UpdatePolicy.isTrustedDownloadUrl` (https + GitHub hosts) enforced in `preflight`. Tests: `InstallHandoffPolicyTest` 5, `ApkSignaturePolicyTest` 6 (pins the code constant to the docs spelling), `UpdateHardeningWiringTest` 5 source pins, `UpdatePolicyTest` host-pin cases. The sandbox has no JVM and cannot reach the release-asset CDN, so CI was the first runner: first push red with exactly one failure of 3 525 (`TokenAdoptionTest` — the dialog's raw `8.dp` spacer, fixed to `CodecTokens.space(Space.S)`), second push **green `37798730368`**. No PR, no merge, no `main` push — the owner's gate stands; a device round owes the session handoff on his phone. Record: [`docs/phases/13-security/chat-phase102/`](../phases/13-security/chat-phase102/README.md).
 
@@ -1595,3 +1605,94 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
 ## 2026-10-14 — Phases 103–108 planned: power terminal, Python GUI, and the ~150-package program
 
 95. **Phases 103–108 — 📋 PLANNED in one docs-only push (research dossier + roadmap + the Phase 103 brief); no code written and no package built, on the owner's standing no-code rule until he says "Start Phase N".** The line opened with three device complaints (partial copy broken, first-open blank band, npm missing) and became, by his own steering, a parity program: a full Termux inch-by-inch audit in chat (source-level, from fresh clones of termux-app and termux-packages), then his synthesis — *"the most used and working pkg will be great and a powerful terminal directly connected with editor just like i want"* — then the Python-GUI question (*"pydroid can do it so you also can"*), clarified to *"a complete gui that can handle tinker, turtle etc all"*, and finally the planning order with its sequencing law: *"the pkg build will be after everything ends in other phases"* and chunks *"so that the time limit not hit"*. **The series:** 103 selection + scroll (his picked first quick win; brief at house skeleton with part docs 103.1/103.2) · 104 login shell + PTY truth + alt-scroll · 105 editor⇄terminal (`file:line` tap-to-source, send path/selection, Select-URL) · 106 manifest-driven catalog + install sets (Node finally means nodejs+npm) · 107 Python GUI Route A app-side · 108 the package program, last, as 15 chunks (K1–K15). **The GUI verdict (research §5):** Route A — real Tcl/Tk over a virtual X display (TigerVNC Xvnc) with an in-app RFB viewer — is the only route where "complete" is literal; Pydroid's native-SDL embedding (Route B) would re-architect CodeC's process model for feel, and a native tkinter shim (Route C) is a forever compatibility tail, so B is rejected and C deferred as an optional lesson-layer, both with reasons recorded. Two facts the research surfaced that shaped the plan: CodeC's Python has **no turtle today** (`turtle.py` lives inside the deliberately excluded `python-tkinter` subpackage — a one-line policy, not a wall), and the GUI's device acceptance therefore honestly belongs inside chunk K13, the first moment its packages can exist. **The ~150 (research §6):** not Termux's 3,255 (961 X11 + 72 root + dependency ballast) but 33 existing + **126 new roots = 159 named**, each name mechanically verified against the pinned upstream census (3,145 recipe dirs at `1bbe6690`); the verification caught and killed 12 plausible-but-absent names (`valgrind`, `meson`, `httpie`, `yt-dlp`, … — pip covers the pure-Python ones) and rerouted four through their real roots (`sqlite`→`libsqlite`, `file`→`libmagic`). Heavies are isolated (rust solo, openjdk-anchored java chunk, the libllvm precedent) so no CI leg approaches the 6-hour ceiling that taught Phase 20.1 its lesson. **Next: the owner's "Start Phase 103". Next free phase number: 109, unassigned.**
+
+## 2026-10-14 — Phase 103.1: selection, the pure layer (commit 1 of 2)
+
+- **Owner: "Start Phase 103".** Two commits in order: 103.1 selection, then 103.2 scroll physics.
+- **What happened.** The owner was asked how to split the interleaved gesture code (the view file
+  carries selection and fling changes in the same functions, and the Compose view cannot be compiled
+  in this sandbox). The owner chose the pure-layer split. Commit 1 is therefore the selection policy
+  only: `SelectionModel.kt`, the `TerminalBuffer` absolute-row and soft-wrap additions, and their tests.
+  It is **not user-visible**. The handles, the toolbar, the Copy-law edit, and the view file ship in
+  commit 2.
+- **Evidence this session.** The legacy `selectedText` was checked case by case against the new
+  extractor (`World`, `Hello World!\nSecond Line.`, `AB`); the rectangular semantics match.
+- **Host:** the 103.1 set passes 106/0. The Compose layer is verified only by CI `Build APK`.
+- **Next:** commit 2 (103.2), then the series moves to 104 once commit 2 is green and the README
+  `## Implementation` record is written.
+
+## 2026-10-14 — Phase 103.2: selection wiring and scroll physics (commit 2 of 2)
+
+- **What happened.** The Compose layer that commit 1 deferred ships here, with the scroll
+  physics. Handles and a floating Copy / Select all / Paste toolbar replace the word popup.
+  Copy writes the selection or is disabled, and the transcript fallback is deleted. The
+  view rests on lift (fixing the first-open blank band), flings with decay and a true
+  rail stop, and draws a proportional scrollbar. The selection is held in buffer-absolute
+  rows, so it stays on its text while output scrolls.
+- **Evidence.** Host: 130/0 on the terminal suites; 147/0 with the four source scans.
+  The view is compile-checked only by CI `Build APK`.
+- **Device pass.** Owed by the owner; the checklist is in PART_103_2 and the README.
+- **Next.** On the owner's "Start Phase 104", shell/session truth. Next free phase: 109.
+
+## 2026-10-14 — Phase 104.1: the login shell (and a wrong premise, corrected)
+
+- **Owner: "Start Phase 104".** Roadmap row: "Shell and session truth".
+- **Corrected premise.** The roadmap said a login shell is needed so `~/.bashrc` loads. Measured in
+  the sandbox with bash 5.2: `bash -i` (the old launch) already loads `~/.bashrc`, and `bash -l` does
+  not. The login switch alone would have removed the rc load. The real first-open gap is the
+  Android-sh fallback when no bash is installed. 104.1 now starts login bash and sources the rc from
+  the profile; the fallback is unchanged and documented.
+- **Host:** 162 passed, 0 failed. CI pending for the 104.1 commit.
+
+- **104.1 CI fix (`Build APK` failed on `e53bbe5`).** The `.profile` writer called
+  `homeProfileScript` unqualified from `ShellBootstrap`, which is a different class from
+  `ShellEnvironment`. The host harness does not compile `ShellEnvironment.kt` (it imports Android),
+  so it could not catch this. Lesson: when a pure helper is called from an Android-only file, the
+  call site must be qualified and checked by reading, and CI is the only compile of that file.
+
+## 2026-10-14 — Phase 104.2: PTY truth
+
+- **Flow control off, UTF-8 on.** `configure_slave` clears `IXON`/`IXOFF` so Ctrl-S/Ctrl-Q reach
+  the shell and editors as ordinary keys. `IUTF8` makes backspace erase a whole character.
+- **Pixels are wired, not stubbed.** The view's settled cell size becomes the pixel extent of the
+  grid, which travels through the ViewModel and `TerminalSession` to the kernel winsize. A new
+  shell starts with the last known extent, not 0x0.
+- **Verification limit.** Most of the touched Android files are not host-compiled. They are checked
+  by reading, a source pin, and CI.
+
+## 2026-10-14 — Phase 104.3: alt-scroll and session facts
+
+- **Pagers scroll.** In the alternate screen with mode 1007 and no mouse tracking, the swipe
+  and the fling become ↑/↓ keys, so `less` moves with the finger. The swipe and the fling share
+  one branch.
+- **Dead sessions say so.** The notice is `Process completed (code N) — press Enter`, and Enter
+  restarts a session that really ended (never one that is still starting).
+- **New tab, same directory.** The new tab reads the previous shell's `/proc/<pid>/cwd`, and falls
+  back to the projects dir when that is not readable. Whether the device allows the read is a
+  device-pass item.
+- **Menu.** The ⋮ in the top bar holds Keep screen on (in memory, no DataStore) and Kill process.
+  The planned place was the selection-only More menu; the top bar makes it reachable without a
+  selection.
+- **Harness blind spot, again.** Android files are not host-compiled. Their edits were checked by
+  reading the diff and by source pins. CI is the compile.
+
+## 2026-10-14 — 104.2 fix: pixel-only resize no longer signals the shell
+
+- Device report (item 1): after pinch zoom, a full line did not wrap. Code reading traced it to
+  104.2's pixel-only winsize updates, which SIGWINCH the shell mid-edit. Fixed: the PTY is signalled
+  only on a rows/columns change. Not reproduced on a device; the device row is the test.
+- Sandbox reset: the host harness directory was lost, so CI is the check for this commit.
+- Branch realigned: the local branch pointed at the base commit; `git reset --mixed` to the remote tip
+  (working tree was already identical).
+
+## 2026-10-14 — Long-command wrap: the prompt's marker was counted as width
+
+- **Device report:** a long command restarts at the start of the same row instead of wrapping.
+- **My first guess was wrong.** The pixel-size SIGWINCH fix did not solve it. The device round
+  showed the symptom is independent of zoom.
+- **Reproduced.** In bash 5.2 with `pyte` as the terminal, the app's prompt overwrites the row at 20
+  columns. The same prompt with `\[ \]` around the marker wraps correctly.
+- **Cause.** `PS1` runs `printf` for the `CodeCShellReady` marker without `\[ \]`, so readline counts its
+  23 bytes as visible width. The base commit already had this.
+- **Fix.** Wrap the marker in `\[ \]` in both places the prompt is set. Pinned in
+  `ShellEnvironmentTest` (CI).

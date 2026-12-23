@@ -371,8 +371,18 @@ fun EditorScreen(
                 viewModel.openSingleProjectFile(context, projectName, fileName)
             } else {
                 viewModel.openFile(context, projectName, fileName)
+                // A file the editor cannot show must not keep its project shut:
+                // the user would be left in the folder that was open before.
+                if (viewModel.projectName.value != projectName) {
+                    viewModel.openProjectWithoutFile(context, projectName)
+                }
                 ProjectManager(context).project(projectName)?.let(onProjectSelected)
             }
+        } else if (projectName != null) {
+            // An imported project with nothing the editor can show as text:
+            // the project itself still opens, with its files in the drawer.
+            viewModel.openProjectWithoutFile(context, projectName)
+            ProjectManager(context).project(projectName)?.let(onProjectSelected)
         } else if (fileName != null) {
             viewModel.openFile(context, null, fileName)
         }
@@ -1155,11 +1165,10 @@ fun EditorScreen(
     // live buffer, so a file the user is editing is never described from stale
     // disk bytes.
     val aiAskProject: (String) -> Unit = { question ->
-        val buffer = viewModel.codeText.value
         aiViewModel.agentAsk(
             question = question,
             openPath = viewModel.activeTabPath.value ?: viewModel.fileName.value,
-            openText = buffer.text,
+            openText = viewModel.completeCode(),
             openDirty = viewModel.isDirty.value,
             dirtyBuffers = viewModel.dirtyProjectBuffers(),
             // Phase 94 — the agent's `read_run_output` tool reads this snapshot:
@@ -1172,11 +1181,10 @@ fun EditorScreen(
     // diff review, so Apply, the per-file checkboxes, the conflict prompts and
     // the 1-task undo are unchanged (D1).
     val aiProposeEdits: (String) -> Unit = { question ->
-        val buffer = viewModel.codeText.value
         aiViewModel.agentPropose(
             question = question,
             openPath = viewModel.activeTabPath.value ?: viewModel.fileName.value,
-            openText = buffer.text,
+            openText = viewModel.completeCode(),
             openDirty = viewModel.isDirty.value,
             dirtyBuffers = viewModel.dirtyProjectBuffers(),
             // Phase 94 — same snapshot as the ask door (see `aiAskProject`).

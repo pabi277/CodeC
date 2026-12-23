@@ -38,6 +38,42 @@ object ProjectEntryFile {
             .relativePath
     }
 
+    /**
+     * The file a freshly imported project opens on. Every file is new, so "most
+     * recently modified" would only name the last one unpacked; the name decides:
+     * the project's own launch default, then a main file, anything that runs, the
+     * readme, then other text. Null when there is nothing the editor can show;
+     * the project then opens with no file.
+     */
+    fun pickImported(paths: List<String>, launchDefault: String? = null): String? {
+        val visible = paths.filterNot { path ->
+            path.split('/').any { it.startsWith(".") || it in NOT_PROJECT_FILES }
+        }
+        if (launchDefault != null && launchDefault in visible) return launchDefault
+        return visible.filter { importRank(it) < NOT_TEXT }.minWithOrNull(
+            compareBy<String> { importRank(it) }.thenBy { it.count { c -> c == '/' } }.thenBy { it.lowercase() }
+        )
+    }
+
+    private fun importRank(path: String): Int {
+        val name = path.substringAfterLast('/').lowercase()
+        val stem = name.substringBeforeLast('.')
+        return when {
+            isSource(path) && stem in MAIN_NAMES -> 0
+            isSource(path) -> 1
+            stem == "readme" -> 2
+            name.substringAfterLast('.', "") in TEXT_EXTENSIONS -> 3
+            else -> NOT_TEXT
+        }
+    }
+
+    private const val NOT_TEXT = 4
+    private val MAIN_NAMES = setOf("index", "main", "app")
+    private val NOT_PROJECT_FILES = setOf("node_modules", "__MACOSX", "__pycache__")
+    private val TEXT_EXTENSIONS = setOf(
+        "h", "hpp", "css", "json", "md", "txt", "java", "kt", "xml", "yaml", "yml", "toml", "csv", "sql"
+    )
+
     /** The same "can RUN act on it" bar the rest of the app uses. */
     private fun isSource(relativePath: String): Boolean =
         LanguageRegistry.forFile(relativePath) != null

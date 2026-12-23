@@ -33,6 +33,7 @@ import com.codeci.ide.ui.terminal.TerminalSessionItem
 import com.codeci.ide.ui.terminal.TerminalSessionManager
 import com.codeci.ide.ui.terminal.TerminalSnapshot
 import com.codeci.ide.ui.terminal.TerminalHandoff
+import com.codeci.ide.ui.terminal.SessionFacts
 import com.codeci.ide.ui.terminal.TerminalLifecycle
 import com.codeci.ide.ui.terminal.TerminalStartMeasurement
 import com.codeci.ide.ui.terminal.OrderedReadinessQueue
@@ -188,6 +189,9 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     /** Last measured grid, applied before spawning a new PTY. */
     @Volatile private var terminalCols = 80
     @Volatile private var terminalRows = 24
+    /** Phase 104.2: whole-grid pixel extent, forwarded to the PTY winsize. */
+    @Volatile private var terminalWidthPx = 0
+    @Volatile private var terminalHeightPx = 0
 
     // ---- Phase 7 multi-session state ----------------------------------------
 
@@ -402,7 +406,8 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     private suspend fun startItem(
         item: TerminalSessionItem,
         forceInstall: Boolean = false,
-        reason: String? = null
+        reason: String? = null,
+        cwd: String? = null
     ) {
         item.session.beginStarting()
         synchronized(commandQueueLock) {
@@ -418,7 +423,14 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
                 measurements[item.id] = (measurements[item.id] ?: initial)
                     .userlandDone(SystemClock.elapsedRealtime())
             }
-            val prepared = prepareShell()
+            val prepared = prepareShell().let { base ->
+                // Phase 104.3: inherit the previous tab's directory when it still exists.
+                // The profile runs after exec and picks the folder itself, so it has to
+                // be told too; the process cwd alone is overridden by its `cd`.
+                if (cwd != null && File(cwd).isDirectory) {
+                    base.copy(cwd = File(cwd), env = base.env + ("CODEC_START_DIR" to cwd))
+                } else base
+            }
             synchronized(measurementLock) {
                 measurements[item.id] = (measurements[item.id] ?: initial)
                     .prepareDone(SystemClock.elapsedRealtime())
@@ -426,7 +438,7 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
             // Seed the emulator and PTY with the current grid before exec.
             // This avoids a post-attach TIOCSWINSZ/SIGWINCH when a newly
             // created session becomes visible and Bash redraws its prompt.
-            item.session.resize(terminalCols, terminalRows)
+            item.session.resize(terminalCols, terminalRows, terminalWidthPx, terminalHeightPx)
             item.session.start(prepared)
             _started.value = true
             // Phase 44.1 — the setup keep-alive ends here: either the shell is
@@ -450,6 +462,8 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
 
     /** UI "+": create, attach collectors, and bootstrap the new session (D6/D7). */
     fun newSession() {
+        // Phase 104.3: the new tab opens in the previous tab's directory.
+        val inherited = SessionFacts.inheritedDirectory(activeSession()?.currentDirectory())
         val item = manager.createSession()
         if (item == null) {
             _sessionLimitEvents.tryEmit(Unit)
@@ -457,7 +471,7 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         }
         attachSession(item)
         viewModelScope.launch(Dispatchers.IO) {
-            startMutex.withLock { startItem(item) }
+            startMutex.withLock { startItem(item, cwd = inherited) }
         }
     }
 
@@ -484,6 +498,20 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
 
     fun renameSession(id: String, name: String?) {
         manager.renameSession(id, name)
+    }
+
+    private val _keepScreenOn = MutableStateFlow(false)
+
+    /** Phase 104.3: keep the screen on while the terminal is open. In memory only (no DataStore key). */
+    val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
+
+    fun setKeepScreenOn(on: Boolean) {
+        _keepScreenOn.value = on
+    }
+
+    /** Phase 104.3: terminal menu "Kill process" for the active session. */
+    fun killActiveProcess() {
+        activeSession()?.killProcess()
     }
 
     /** Toolbar restart: the active session restarts in place (D11). */
@@ -777,6 +805,13 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
 
     fun send(text: String) {
         if (text.isEmpty()) return
+        // Phase 104.3: a dead session restarts on Enter, as its notice says.
+        activeSession()?.let { s ->
+            if (SessionFacts.restartsOnInput(dead = s.isDead(), input = text)) {
+                restart()
+                return
+            }
+        }
         var payload = text
         if (_ctrlLatched.value && text.length == 1) {
             payload = ctrl(text[0]).toString()
@@ -839,16 +874,18 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         activeSession()?.send(sequence)
     }
 
-    fun resize(cols: Int, rows: Int) {
+    fun resize(cols: Int, rows: Int, widthPx: Int = 0, heightPx: Int = 0) {
         terminalCols = cols
         terminalRows = rows
+        terminalWidthPx = widthPx
+        terminalHeightPx = heightPx
         // Keep every PTY at the same terminal geometry. Resizing only the
         // active session meant switching to an older session delivered a
         // SIGWINCH on every switch, which Bash rendered as extra blank
         // prompts/enters. New sessions receive the same geometry before their
         // first prompt in startItem().
         manager.sessions.value.forEach { item ->
-            item.session.resize(cols, rows)
+            item.session.resize(cols, rows, widthPx, heightPx)
         }
     }
 

@@ -115,6 +115,15 @@ object ShellEnvironment {
     fun etcDir(prefix: File): File = File(prefix, "etc")
     fun tmpDir(prefix: File): File = File(prefix, "tmp")
 
+    /**
+     * Phase 104.1 — the `~/.profile` a login bash reads: the prefix profile,
+     * then `~/.bashrc` when it exists (login bash does not read `.bashrc` by
+     * itself, so this is where the rc load happens).
+     */
+    fun homeProfileScript(etcProfile: String): String =
+        ". ${TerminalHandoff.shellEscape(etcProfile)}\n" +
+            "if [ -f \"\$HOME/.bashrc\" ]; then . \"\$HOME/.bashrc\"; fi\n"
+
     fun ccScript(): String = """
         #!/system/bin/sh
         # CodeC cc — frontend for the embedded TCC compiler (Phase 1).
@@ -1942,10 +1951,35 @@ HELP
         # Command substitution runs when the interactive shell paints each
         # prompt, so readiness means the actual child shell is usable (not
         # merely that the parent launcher sourced this file).
-        export PS1='${'$'}(printf "\033]1337;CodeCShellReady\007")codec ${'$'} '
+        #
+        # The marker takes no columns, and each shell is told so in its own way:
+        # bash with \[ \], Android's sh (mksh) with its \001 CR delimiter. A
+        # shell that is not told wraps a long command at the wrong column and
+        # overwrites its own row; a shell told in bash's way prints the brackets.
+        if [ -n "${'$'}BASH_VERSION" ]; then
+          export PS1='\[${'$'}(printf "\033]1337;CodeCShellReady\007")\]codec ${'$'} '
+        elif [ -n "${'$'}KSH_VERSION" ]; then
+          _codec_d=${'$'}(printf '\001')
+          _codec_r=${'$'}(printf '\r')
+          export PS1="${'$'}_codec_d${'$'}_codec_r${'$'}_codec_d"'${'$'}(printf "\033]1337;CodeCShellReady\007")'"${'$'}_codec_d"'codec ${'$'} '
+          unset _codec_d _codec_r
+        else
+          export PS1='${'$'}(printf "\033]1337;CodeCShellReady\007")codec ${'$'} '
+        fi
         mkdir -p "${'$'}HOME" "${'$'}TMPDIR" "${'$'}CODEC_PROJECTS" 2>/dev/null
         pj() { cd "${'$'}CODEC_PROJECTS" || return; }
-        cd "${'$'}CODEC_PROJECTS" 2>/dev/null || cd "${'$'}HOME" 2>/dev/null || true
+        # The first shell of a tab picks its folder: the one the app asked for
+        # (a new tab opens where the previous one was), else the projects folder.
+        # Later shells in the same tab stay where they were started; Android's sh
+        # reads this file twice for one tab, so the choice must not be repeated.
+        if [ -z "${'$'}CODEC_CWD_SET" ]; then
+          export CODEC_CWD_SET=1
+          if [ -n "${'$'}CODEC_START_DIR" ] && cd "${'$'}CODEC_START_DIR" 2>/dev/null; then
+            :
+          else
+            cd "${'$'}CODEC_PROJECTS" 2>/dev/null || cd "${'$'}HOME" 2>/dev/null || true
+          fi
+        fi
         if [ -z "${'$'}CODEC_MOTD_SHOWN" ]; then
           export CODEC_MOTD_SHOWN=1
           echo "CodeC terminal"
@@ -2009,7 +2043,7 @@ HELP
             put("CC_WARN", warningFlags(warnings))
             put("CC_OPT", optimizationFlag(optimization))
             put("ENV", File(etcDir(prefix), "profile").absolutePath)
-            put("PS1", "\$(printf \"\\033]1337;CodeCShellReady\\007\")codec \$ ")
+            put("PS1", "\\[\$(printf \"\\033]1337;CodeCShellReady\\007\")\\]codec \$ ")
             put("USER", "codec")
             put("CODEC_PROJECTS", projects.absolutePath)
             if (tccBinary != null) put("TCC_BIN", tccBinary.absolutePath)
@@ -2207,7 +2241,7 @@ class ShellBootstrap(private val context: Context) {
         File(etc, "profile").writeText(
             ShellEnvironment.profileScript(prefix, home, projects)
         )
-        File(home, ".profile").writeText(". ${TerminalHandoff.shellEscape(File(etc, "profile").absolutePath)}\n")
+        File(home, ".profile").writeText(ShellEnvironment.homeProfileScript(File(etc, "profile").absolutePath))
         marker.writeText(ShellEnvironment.BOOTSTRAP_VERSION)
 
         val tcc = EmbeddedCompiler.tccBinary(context)

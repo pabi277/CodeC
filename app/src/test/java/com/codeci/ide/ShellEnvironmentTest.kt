@@ -24,6 +24,16 @@ class ShellEnvironmentTest {
     }
 
     @Test
+    fun `home profile sources the prefix profile then bashrc behind a file guard`() {
+        val script = ShellEnvironment.homeProfileScript("/tmp/codec-prefix/etc/profile")
+        val source = script.indexOf(". /tmp/codec-prefix/etc/profile")
+        val rc = script.indexOf("\$HOME/.bashrc")
+        assertTrue(source >= 0)
+        assertTrue(rc > source)
+        assertTrue(script.contains("if [ -f \"\$HOME/.bashrc\" ]"))
+    }
+
+    @Test
     fun `cc script runs TCC with static musl flags then chmods the ELF`() {
         val script = ShellEnvironment.ccScript()
         assertTrue(script.startsWith("#!/system/bin/sh"))
@@ -268,7 +278,7 @@ class ShellEnvironmentTest {
         assertTrue(profile.contains("/system/bin/ls"))
         assertFalse(profile.contains("ls -la"))
         assertFalse(profile.contains("codec:\\w"))
-        assertTrue(profile.contains("export PS1='${'$'}(printf"))
+        assertTrue(profile.contains("export PS1='\\[${'$'}(printf"))
         assertTrue(profile.contains("CodeCShellReady"))
     }
 
@@ -297,7 +307,7 @@ class ShellEnvironmentTest {
         assertTrue(env["PATH"]!!.startsWith(File(files, "usr/bin").absolutePath))
         assertTrue(env["PATH"]!!.contains(native.absolutePath))
         assertEquals("xterm-256color", env["TERM"])
-        assertEquals("\$(printf \"\\033]1337;CodeCShellReady\\007\")codec \$ ", env["PS1"])
+        assertEquals("\\[\$(printf \"\\033]1337;CodeCShellReady\\007\")\\]codec \$ ", env["PS1"])
         assertTrue(env.containsKey("CODEC_PROJECTS"))
         // Phase 39.1 — CPython 3.8+ honours this to keep __pycache__ out of
         // the project tree; older interpreters ignore it and 39.2 covers them.

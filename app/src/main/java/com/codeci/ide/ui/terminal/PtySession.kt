@@ -32,12 +32,24 @@ class PtySession private constructor(
         return PtyNative.read(masterFd, buffer, offset, length)
     }
 
-    fun setWindowSize(rows: Int, cols: Int) {
+    fun setWindowSize(rows: Int, cols: Int, widthPx: Int = 0, heightPx: Int = 0) {
         if (closed) return
-        PtyNative.setWindowSize(masterFd, rows, cols, pid)
+        PtyNative.setWindowSize(masterFd, rows, cols, pid, widthPx, heightPx)
     }
 
     fun pollExit(): Int = PtyNative.waitPid(pid, hang = false)
+
+    /** Phase 104.3: SIGKILL the shell from the terminal menu. */
+    fun killProcess() {
+        if (closed) return
+        PtyNative.kill(pid, PtyNative.SIGKILL)
+    }
+
+    /** Phase 104.3: the shell's current directory from /proc, or null when unreadable. */
+    fun currentDirectory(): String? {
+        if (closed) return null
+        return runCatching { File("/proc/$pid/cwd").canonicalPath }.getOrNull()
+    }
 
     override fun close() {
         if (closed) return
@@ -92,23 +104,21 @@ class PtySession private constructor(
         }
 
         fun startShell(prepared: PreparedShell): PtySession {
-            val shell = if (prepared.shell.exists()) {
-                prepared.shell.absolutePath
-            } else {
-                "/system/bin/sh"
-            }
+            val shellExists = prepared.shell.exists()
+            val shellPath = if (shellExists) prepared.shell.absolutePath else ShellLaunchPolicy.SYSTEM_SH
             val profile = File(ShellEnvironment.etcDir(prepared.prefix), "profile")
-            val launch = if (profile.exists()) {
-                ". ${TerminalHandoff.shellEscape(profile.absolutePath)}; " +
-                    "exec ${TerminalHandoff.shellEscape(shell)} -i"
-            } else {
-                "exec ${TerminalHandoff.shellEscape(shell)} -i"
-            }
+            // Phase 104.1: a real bash is a login shell exec'd directly; the
+            // rest keeps the sh chain (see ShellLaunchPolicy).
+            val plan = ShellLaunchPolicy.plan(
+                shellPath = shellPath,
+                shellIsElf = shellExists && ShellEnvironment.isElf(prepared.shell),
+                profilePath = profile.takeIf { it.exists() }?.absolutePath
+            )
             val cwd = prepared.cwd.takeIf { it.exists() }?.absolutePath
                 ?: prepared.home.absolutePath
             return start(
-                file = "/system/bin/sh",
-                args = arrayOf("sh", "-c", launch),
+                file = plan.file,
+                args = plan.argv.toTypedArray(),
                 env = ShellEnvironment.envToArray(prepared.env),
                 cwd = cwd
             )

@@ -116,7 +116,7 @@ class TerminalSession(
             running.set(true)
             _alive.value = true
             _exitCode.value = null
-            session.setWindowSize(emulator.rows, emulator.cols)
+            session.setWindowSize(emulator.rows, emulator.cols, lastWidthPx, lastHeightPx)
             renderJob?.cancel()
             renderJob = renderPump.start(scope)
             readerJob = scope.launch { readLoop(session) }
@@ -148,15 +148,46 @@ class TerminalSession(
         send("$clean\r")
     }
 
-    fun resize(cols: Int, rows: Int) {
+    /** Phase 104.3: true once the shell has really ended or failed; never while starting. */
+    fun isDead(): Boolean {
+        val life = _lifecycle.value
+        return !_alive.value && (life == TerminalLifecycle.EXITED || life == TerminalLifecycle.FAILED)
+    }
+
+    /** Phase 104.3: SIGKILL the shell (terminal menu "Kill process"). */
+    fun killProcess() {
+        pty?.killProcess()
+    }
+
+    /** Phase 104.3: the shell's current directory, which a new tab inherits. */
+    fun currentDirectory(): String? = pty?.currentDirectory()
+
+    /**
+     * Phase 104.2 / 104.2-fix: [widthPx]/[heightPx] are the whole grid's pixel
+     * extent. They are remembered for the next real grid change, but the PTY is
+     * signalled only when rows or columns change. Linux raises SIGWINCH on any
+     * winsize change, pixels included, so a pinch that changes only the cell size
+     * made the shell redraw its line mid-edit at a stale width.
+     */
+    fun resize(cols: Int, rows: Int, widthPx: Int = 0, heightPx: Int = 0) {
         if (cols <= 0 || rows <= 0) return
-        synchronized(emulator) {
-            if (cols == emulator.cols && rows == emulator.rows) return
-            emulator.resize(cols, rows)
+        lastWidthPx = widthPx
+        lastHeightPx = heightPx
+        val gridChanged = synchronized(emulator) {
+            if (cols == emulator.cols && rows == emulator.rows) {
+                false
+            } else {
+                emulator.resize(cols, rows)
+                true
+            }
         }
-        pty?.setWindowSize(rows, cols)
+        if (!gridChanged) return
+        pty?.setWindowSize(rows, cols, widthPx, heightPx)
         publish()
     }
+
+    @Volatile private var lastWidthPx = 0
+    @Volatile private var lastHeightPx = 0
 
     fun stop() {
         synchronized(this) { stopLocked() }
@@ -216,12 +247,8 @@ class TerminalSession(
             // the live shell, and do not flip alive=false under it.
             val superseded = synchronized(this) { pty !== session }
             if (!superseded) {
-                val code = _exitCode.value
-                val notice = if (code != null) {
-                    "\r\n[process exited with $code]\r\n"
-                } else {
-                    "\r\n[process exited]\r\n"
-                }
+                // Phase 104.3: the spec notice; Enter restarts the session.
+                val notice = "\r\n" + SessionFacts.exitNotice(_exitCode.value) + "\r\n"
                 synchronized(emulator) { emulator.feed(notice) }
                 publish()
                 _alive.value = false

@@ -106,8 +106,8 @@ in execution order (`docs/getting-started/HOW_TO_CREATE_A_PHASE.md`).
 | 100 | [✅ Onboarding — the design pass: a fixed stage for the tour, the user's accent for the setup, and three defects the measurement found (Build APK `37770926970` green on `126f7f7`; merged PR #118)](09-onboarding-setup/chat-phase100/) | 09-onboarding-setup |
 | 101 | [✅ Onboarding — the black canvas: one white ink, five custom 3D icons, a five-card pager and a quieter clock (Build APK `37776053185` and the PR's own `37781090447` green on `2643aa9`; MERGED via PR #118)](09-onboarding-setup/chat-phase101/) | 09-onboarding-setup |
 | 102 | [Install-path hardening + the Play Protect heads-up (IMPLEMENTED 2026-10-08 on `arena/dcabbb28-codec`; record in the folder)](13-security/chat-phase102/) | 13-security |
-| 103 | [📋 Terminal selection + scroll rebuild — Termux-style handles/toolbar, joined copy, honest rest position (brief only)](01-terminal-userland/chat-phase103/) | 01-terminal-userland |
-| 104 | [📋 Shell & session truth — login shell (`.bashrc` loads), IXON-off PTY, alt-scroll arrows, cwd inherit (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 01-terminal-userland |
+| 103 | [✅ Terminal selection + scroll rebuild — handles, floating toolbar, joined copy, fling, no blank band; the best of three branches (CLOSED 2026-12-23, owner-accepted, merged to `main`)](01-terminal-userland/chat-phase103/) | 01-terminal-userland |
+| 104 | [✅ Shell & session truth — login shell, PTY flags, `less` swipe, session end and restart, new tab in the same folder (CLOSED 2026-12-23, owner-accepted, merged to `main`)](01-terminal-userland/chat-phase104/) | 01-terminal-userland |
 | 105 | [📋 Editor ⇄ terminal — tap `file:line` to source, send path/selection, Select-URL (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 05-run-output-preview |
 | 106 | [📋 Packages tell the truth — manifest-driven catalog, install sets (Node = nodejs+npm) (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 02-packages-toolchains |
 | 107 | [📋 Python GUI (Route A) — in-app X/VNC display, run-with-GUI orchestration; app-only, spike deferred to 108·K13 (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 07-platform-capabilities |
@@ -117,7 +117,7 @@ in execution order (`docs/getting-started/HOW_TO_CREATE_A_PHASE.md`).
 
 | Category | Theme | Phases |
 |---|---|---|
-| [01-terminal-userland](01-terminal-userland/) | Terminal & Linux userland | 6 |
+| [01-terminal-userland](01-terminal-userland/) | Terminal & Linux userland | 8 |
 | [02-packages-toolchains](02-packages-toolchains/) | Packages & toolchains | 5 |
 | [03-editor](03-editor/) | Editor & languages | 28 |
 | [04-projects-files](04-projects-files/) | Projects & files | 3 |
