@@ -1,7 +1,9 @@
 package com.codeci.ide.ui.editor.lsp
 
+import com.codeci.ide.ui.modules.InstallRoot
 import com.codeci.ide.ui.modules.PackageCategory
 import com.codeci.ide.ui.modules.PackageItem
+import com.codeci.ide.ui.modules.RootSource
 
 /**
  * Phase 31.2 / 31.3 — the "IntelliSense as Packages" cards.
@@ -31,6 +33,49 @@ import com.codeci.ide.ui.modules.PackageItem
  * returning false until the server is on disk.
  */
 object IntelliSenseCatalog {
+
+    // ---- Phase 106.2: what each card installs, and what proves that it runs. ----
+
+    private fun npmServer(
+        packages: String,
+        binary: String,
+        probe: String = InstallRoot.probeCommand(binary, "--version"),
+    ): List<InstallRoot> = listOf(
+        InstallRoot("npm", "npm", prerequisite = true),
+        InstallRoot(
+            name = binary,
+            binary = binary,
+            probe = probe,
+            source = RootSource.TOOL,
+            installCommand = "npm install -g $packages",
+            repairCommand = "npm install -g --force $packages",
+            removeCommand = "npm uninstall -g $packages",
+        ),
+    )
+
+    private fun pipServer(packageName: String, binary: String): List<InstallRoot> = listOf(
+        InstallRoot("python-pip", "pip", prerequisite = true),
+        InstallRoot(
+            name = packageName,
+            binary = binary,
+            source = RootSource.TOOL,
+            installCommand = "pip install $packageName",
+            repairCommand = "pip install --force-reinstall $packageName",
+            removeCommand = "pip uninstall -y $packageName",
+        ),
+    )
+
+    /**
+     * The three vscode servers have no version flag: started without a transport, a
+     * healthy one stops with "Use arguments of createConnection …". That sentence is
+     * the proof that its code loaded. A server whose files are missing from the npm
+     * package dies earlier, with "Cannot find module".
+     */
+    private fun vscodeServer(binary: String): List<InstallRoot> = npmServer(
+        packages = "@zed-industries/vscode-langservers-extracted",
+        binary = binary,
+        probe = InstallRoot.probeCommand(binary, "--version") + " 2>&1 | grep -q createConnection",
+    )
 
     /**
      * The cards. A "language intelligence" card has the same shape as
@@ -66,6 +111,7 @@ object IntelliSenseCatalog {
                 "analysis only.",
             installCommand = "pkg install -y clang",
             runCommand = "clangd --version",
+            installSet = listOf(InstallRoot("clang", "clangd")),
         ),
         // 31.3 — Python via python-lsp-server (pylsp). `python` is
         // already in the CodeC repository (Phase 12); `python-pip` is
@@ -102,6 +148,7 @@ object IntelliSenseCatalog {
                 "package from Phase 12).",
             installCommand = "pkg install -y python-pip && pip install python-lsp-server",
             runCommand = "pylsp --version",
+            installSet = pipServer("python-lsp-server", "pylsp"),
         ),
         // 31.3 — JavaScript / TypeScript via typescript-language-server.
         // nodejs is in the repo (Phase 20.1); `npm` is also a
@@ -131,6 +178,7 @@ object IntelliSenseCatalog {
                 "apt package from Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g typescript typescript-language-server",
             runCommand = "typescript-language-server --version",
+            installSet = npmServer("typescript typescript-language-server", "typescript-language-server"),
         ),
         // 31.4 (device round 2026-09-07, owner request) — Shell via
         // bash-language-server. MIT, npm, 205k weekly downloads,
@@ -152,6 +200,7 @@ object IntelliSenseCatalog {
                 "`npm` (the CodeC apt package from Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g bash-language-server",
             runCommand = "bash-language-server --version",
+            installSet = npmServer("bash-language-server", "bash-language-server"),
         ),
         // 31.4 — HTML via vscode-html-language-server. The npm
         // package is `@zed-industries/vscode-langservers-extracted`
@@ -177,6 +226,7 @@ object IntelliSenseCatalog {
                 "from Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted",
             runCommand = "vscode-html-language-server --version",
+            installSet = vscodeServer("vscode-html-language-server"),
         ),
         // 31.4 — CSS via vscode-css-language-server. Same npm
         // package as the HTML card; the install command is the
@@ -200,6 +250,7 @@ object IntelliSenseCatalog {
                 "Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted",
             runCommand = "vscode-css-language-server --version",
+            installSet = vscodeServer("vscode-css-language-server"),
         ),
         // 31.4 — JSON via vscode-json-language-server. Same npm
         // package; same install command. Schema-aware completion for
@@ -219,6 +270,7 @@ object IntelliSenseCatalog {
                 "Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted",
             runCommand = "vscode-json-language-server --version",
+            installSet = vscodeServer("vscode-json-language-server"),
         ),
         // 31.4 — YAML via redhat-developer/yaml-language-server.
         // MIT, npm, 2.4M weekly downloads, requires node 18+
@@ -237,6 +289,7 @@ object IntelliSenseCatalog {
                 "Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g yaml-language-server",
             runCommand = "yaml-language-server --version",
+            installSet = npmServer("yaml-language-server", "yaml-language-server"),
         ),
     )
 

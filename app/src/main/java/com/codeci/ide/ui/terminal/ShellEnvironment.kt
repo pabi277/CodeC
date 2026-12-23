@@ -670,7 +670,12 @@ object ShellEnvironment {
           printf '%s\n' "${'$'}*" > "${'$'}marker"
           verify_release_signature
           rm -f "${'$'}CACHE"/*.deb
-          friendly_apt apt_get --download-only --yes --no-install-recommends install "${'$'}@" || { _err="${'$'}?"; rm -f "${'$'}marker" "${'$'}CACHE"/*.deb; return "${'$'}_err"; }
+          # Phase 106.2: --reinstall is how a damaged package is repaired. A
+          # plain install answers "already the newest version" and leaves the
+          # broken file where it is.
+          _reinstall=""
+          [ "${'$'}REINSTALL_FLAG" -eq 1 ] && _reinstall="--reinstall"
+          friendly_apt apt_get --download-only --yes --no-install-recommends ${'$'}_reinstall install "${'$'}@" || { _err="${'$'}?"; rm -f "${'$'}marker" "${'$'}CACHE"/*.deb; return "${'$'}_err"; }
           # KI-1: when apt succeeds but downloads nothing, every requested
           # package is already at its newest installed version. That is a
           # success, not a fetch failure, so report it and exit 0 (hostile to
@@ -681,6 +686,7 @@ object ShellEnvironment {
           done
           if [ "${'$'}found" -eq 0 ]; then
             rm -f "${'$'}marker"
+            [ "${'$'}REINSTALL_FLAG" -eq 0 ] || error "could not download ${'$'}* again; nothing was changed"
             echo "pkg: ${'$'}* already installed (already the newest version)."
             return 0
           fi
@@ -694,7 +700,7 @@ object ShellEnvironment {
           # repository policy rejects maintainer scripts, so no untrusted code
           # is executed as part of this first milestone.
           heal_alternatives_db
-          friendly_apt apt_get --yes --no-install-recommends install "${'$'}@" || { _err="${'$'}?"; rm -f "${'$'}marker" "${'$'}CACHE"/*.deb; return "${'$'}_err"; }
+          friendly_apt apt_get --yes --no-install-recommends ${'$'}_reinstall install "${'$'}@" || { _err="${'$'}?"; rm -f "${'$'}marker" "${'$'}CACHE"/*.deb; return "${'$'}_err"; }
           rm -f "${'$'}marker" "${'$'}CACHE"/*.deb
           echo "pkg: installed ${'$'}*"
         }
@@ -793,6 +799,7 @@ object ShellEnvironment {
 
         YES_FLAG=0
         VERBOSE_FLAG=0
+        REINSTALL_FLAG=0
 
         while [ "${'$'}#" -gt 0 ]; do
           case "${'$'}1" in
@@ -802,6 +809,10 @@ object ShellEnvironment {
               ;;
             -v|--verbose)
               VERBOSE_FLAG=1
+              shift
+              ;;
+            --reinstall)
+              REINSTALL_FLAG=1
               shift
               ;;
             -h|--help)
@@ -840,6 +851,7 @@ CodeC packages (CodeC repository only)
 
 Flags:
   -y, --yes                  automatic yes to confirmation prompts
+  --reinstall                with install: download and install again, to repair
   -h, --help                 show this help message
 
 The Phase 3 development channel requires a CodeC apt/dpkg bootstrap. It never
@@ -2297,7 +2309,11 @@ class ShellBootstrap(private val context: Context) {
 
     private fun writeExecutable(file: File, body: String) {
         file.parentFile?.mkdirs()
-        file.writeText(body)
+        // Phase 106.2: an identical script is left alone. `sh` reads a running
+        // script from disk as it goes, so truncating bin/pkg in the middle of an
+        // install set (a check or a RUN prepares the shell too) could cut it off.
+        val unchanged = file.isFile && runCatching { file.readText() }.getOrNull() == body
+        if (!unchanged) file.writeText(body)
         file.setExecutable(true, false)
     }
 }

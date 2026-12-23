@@ -486,6 +486,19 @@
     <string name="install_finished">%1$s installed — ready to run.</string>
     <!-- Phase 71.1 — the row learns the real result from pkg; the pin on a card. -->
     <string name="install_failed_retry">%1$s did not install — the Terminal shows why. Tap RETRY to try again.</string>
+    <!-- Phase 106 — the list follows the repository; a ✓ means that the program was run. -->
+    <string name="packages_refresh">Refresh the list and check installed packages</string>
+    <string name="packages_list_saved">The package repository could not be reached. This is the list from %1$s and may be out of date.</string>
+    <string name="packages_list_bundled">The package repository could not be reached. This is the list this version of CodeC came with and may be out of date.</string>
+    <string name="package_part_of">Part of %1$s</string>
+    <string name="package_badge_unverified">NOT VERIFIED</string>
+    <string name="package_badge_incomplete">INCOMPLETE</string>
+    <string name="package_installing_step">Installing %1$s (%2$d of %3$d)</string>
+    <string name="package_checking">Checking that %1$s runs…</string>
+    <string name="package_not_installed">%1$s was not installed. The Terminal shows what happened.</string>
+    <string name="package_unchecked">Installed, not checked yet. Tap refresh at the top to run it once.</string>
+    <string name="package_unverified">Installed but not verified: %1$s did not run. Tap RETRY to install only that again.</string>
+    <string name="package_incomplete">Not complete: %1$s is missing. Tap INSTALL to add it.</string>
     <string name="packages_pinned_header">Pinned</string>
     <string name="package_pinned">%1$s pinned to the top</string>
     <string name="package_unpinned">%1$s unpinned</string>

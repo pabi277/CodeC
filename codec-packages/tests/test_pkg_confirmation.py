@@ -185,6 +185,60 @@ exit 0
         self.assertEqual(res_pre.returncode, 0, f"pkg failed: {res_pre.stderr}")
         self.assertIn("pkg: installed nano", res_pre.stdout)
 
+    def test_reinstall_reaches_apt_only_when_asked_for(self) -> None:
+        """Phase 106.2: a plain install must stay a no-op for what is already newest."""
+        log = Path(self.temp_dir.name) / "apt.log"
+        self._create_mock_tool("apt-get", f"""#!/bin/sh
+echo "$*" >> "{log}"
+case "$*" in
+  *--download-only*)
+    mkdir -p "{self.prefix}/var/cache/apt/archives"
+    printf "fakedeb" > "{self.prefix}/var/cache/apt/archives/nano_9.2_aarch64.deb"
+    ;;
+esac
+exit 0
+""")
+        self._create_mock_tool("dpkg-deb", """#!/bin/sh
+case "$*" in
+  *"-f "*Package*) echo "nano" ;;
+  *"-f "*Version*) echo "9.2" ;;
+  *"-f "*Architecture*) echo "aarch64" ;;
+  *"-f "*Installed-Size*) echo "840" ;;
+  *"--contents "*) echo "data/data/com.codeci.ide/files/usr/bin/nano" ;;
+esac
+exit 0
+""")
+        self._create_mock_tool("dpkg", """#!/bin/sh
+if [ "$1" = "--print-architecture" ]; then echo "aarch64"; fi
+exit 0
+""")
+        res = self._run_pkg("install", "-y", "nano")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("--reinstall", log.read_text())
+
+        log.write_text("")
+        res = self._run_pkg("install", "-y", "--reinstall", "nano")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        installs = [line for line in log.read_text().splitlines() if " install " in line]
+        self.assertEqual(len(installs), 2, installs)
+        for line in installs:
+            self.assertRegex(line, r"--reinstall install nano$")
+        # The card reads this line: the flag is not a package name.
+        result = (self.prefix / "var/lib/codec-pkg/last-result").read_text().split()
+        self.assertEqual(result[1:], ["install", "0", "nano"])
+
+    def test_a_reinstall_that_fetched_nothing_is_a_failure(self) -> None:
+        self._create_mock_tool("apt-get")
+        self._create_mock_tool("dpkg", """#!/bin/sh
+if [ "$1" = "--print-architecture" ]; then echo "aarch64"; fi
+exit 0
+""")
+        res = self._run_pkg("install", "-y", "nano")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        res = self._run_pkg("install", "-y", "--reinstall", "nano")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("nothing was changed", res.stdout + res.stderr)
+
     def test_pkg_install_prompt_accept_y(self) -> None:
         # Mock apt-get to create a fake .deb in cache during download
         apt_get_script = f"""#!/bin/sh

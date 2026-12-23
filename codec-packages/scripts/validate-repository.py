@@ -13,6 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from package_display import validate_block
 from repository_lib import (
     PackageError,
     SUPPORTED_ARCHES,
@@ -214,6 +215,10 @@ def validate(
         if release_hashes.get(relative) is not None:
             # Release files cover indexes, not individual package files.
             pass
+
+    # Repositories published before Phase 106.1 have no display block.
+    if "display" in manifest:
+        validate_block(manifest["display"], (record["name"] for record in records))
 
     for arch in ["all", *requested_arches]:
         package_path = release_dir / component / f"binary-{arch}" / "Packages"
