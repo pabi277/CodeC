@@ -61,6 +61,8 @@ chunk's cards appear after a manifest refresh; no card offers an unpublished pac
 - **Offline:** the last downloaded list, labelled with its date. On a phone that was never online it is
   the list packed into the APK (`codec-package-snapshot.json`), also labelled. This is a saved manifest
   and goes through the same rule; it is not a second hand-written list.
+- **Limit:** that packed list was read from the `aarch64` index. An x86_64 device that has never been
+  online shows almost no cards until it is; it could not install anything before that anyway.
 - **Trust.** `repository.json` is not covered by the repository signature (`pkg` verifies its own files).
   So the block cannot carry a command: a card names a program and picks a flag from a fixed list, and
   both the generator and the app refuse anything else.

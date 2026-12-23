@@ -2399,3 +2399,18 @@ The screenshot observations and deterministic replay are kept separate in the [P
   buffer. An import now picks its main file (`index`, `main`, `app`, then any file that runs) instead of
   the first text file by name. An old *Open with* intent is not imported again when Android recreates
   the activity.
+
+## 69. A package says "NOT VERIFIED", "INCOMPLETE" or "not checked yet"
+
+- **Symptom.** A package that had a ✓ before the update has none now, or a card names one program that
+  did not run.
+- **Cause.** Since Phase 106 a ✓ means that CodeC has run the program and it answered. Before, a file on
+  disk was enough. *Not checked yet*: installed before the update, or changed since the last check.
+  *INCOMPLETE*: part of the set is missing (Node.js without `npm`). *NOT VERIFIED*: it is there but did
+  not run.
+- **Fix.** *Not checked yet*: tap refresh at the top of Packages. *INCOMPLETE*: INSTALL adds what is
+  missing. *NOT VERIFIED*: RETRY downloads and installs only that package again. In the Terminal the same
+  is `pkg install --reinstall <name>`; without the flag `pkg` answers "already the newest version" and
+  changes nothing.
+- **Known.** The CSS and JSON language servers stay NOT VERIFIED. Their npm package is broken
+  ("Cannot find module"), and RETRY does not help.

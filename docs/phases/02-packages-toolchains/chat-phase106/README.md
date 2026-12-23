@@ -43,6 +43,9 @@ from the manifest removes its card with no code change. Then this README gains i
 
 ## Implementation
 
+Commits `34af98be` (the phase), `585bff90` (Libtool), `67c21a2a` (validator), `6bea1e0c` (nesting limit).
+Build APK ✅ green `51358933674` on `6bea1e0c`; package repository tests ✅ green `51358172814` on `67c21a2a`.
+
 Pure: `RepositoryManifest`, `ManifestCatalog`, `InstallSet`, `PackageTruth`, `PackagesState`. Wiring:
 `PackagesViewModel` (belongs to the activity, because INSTALL sends the user to the Terminal) and
 `ModulesScreen`. Repository side: `package_display.py`, used by the generator and the validator. Tests:
@@ -52,6 +55,13 @@ edited. `TouchTargetTest` counts icon buttons and went 22 → 23 for the refresh
 
 **Owner action, not urgent:** the next publish of the package repository puts the card text into the live
 manifest. Before Phase 108 publishes its first chunk this has to have happened, or happen with it.
+
+**Two defects the checks found, both fixed:**
+- *The repository validator opened a `.deb` before comparing its hash.* The newer `dpkg-deb` on the CI
+  runner refuses a damaged archive by itself, so the test for a changed package went red with the wrong
+  message. Size and SHA-256 now come first: a file that is not the published one is never opened.
+- *A manifest of nothing but opening brackets overflowed the stack* and would have closed the app.
+  `SnippetJson` now stops at 64 levels. Reproduced first, then fixed.
 
 **Open:** the CSS and JSON language servers (Part 106.2, last section).
 
