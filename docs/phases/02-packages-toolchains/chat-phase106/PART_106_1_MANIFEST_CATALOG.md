@@ -1,6 +1,6 @@
 # CodeC Phase 106.1 — Manifest-driven catalog
 
-> **Status:** 📋 PLANNED · **Cost:** `[client-only]` · **Effort:** M
+> **Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged · **Cost:** `[client-only]` · **Effort:** M
 > **Owner row (verbatim):** "the most used and working pkg will be great"
 
 ## First move: evidence, not code
@@ -43,3 +43,25 @@ chunk's cards appear after a manifest refresh; no card offers an unpublished pac
 ## Deferred / rejected with reasons
 
 - **User-authored cards** — rejected: the manifest is the only author (owner's truth law).
+
+## As built (2026-12-23)
+
+- **Where the card text lives:** `codec-packages/catalog/codec-package-display.json`: name, one line,
+  category, program, check flag, install set. `generate-repository.py` copies the cards of the packages
+  it publishes into `repository.json` as `display`; the APK packs the same file.
+- **The rule** (`ManifestCatalog`): a card exists only if *every* package it installs is published for
+  this phone's processor. The display text decides what a card says, never whether it is there.
+- **The live manifest has no `display` block yet.** Until the owner republishes, the app joins the live
+  package list with the text in the APK. That already covers all of today's packages and every removal.
+  *New* packages from Phase 108 need the block, and it arrives with the publish that adds them.
+- **Gone, because they were never published:** Binutils, CMake, GDB, GitHub CLI, Vim. The Lua card
+  installed `lua`, which does not exist; the package is `lua54`.
+- **New, because they were published without a card:** Autoconf, Automake, Libtool, M4, PHP, Ruby,
+  Perl, SQLite, grep, sed, gawk, less, file.
+- **Offline:** the last downloaded list, labelled with its date. On a phone that was never online it is
+  the list packed into the APK (`codec-package-snapshot.json`), also labelled. This is a saved manifest
+  and goes through the same rule; it is not a second hand-written list.
+- **Trust.** `repository.json` is not covered by the repository signature (`pkg` verifies its own files).
+  So the block cannot carry a command: a card names a program and picks a flag from a fixed list, and
+  both the generator and the app refuse anything else.
+- `test_package_display.py` fails when a published root has neither card text nor an entry in `noCard`.

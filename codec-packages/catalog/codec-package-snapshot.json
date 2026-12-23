@@ -18,6 +18,7 @@
     {"name": "gzip", "version": "1.14-1", "architecture": "aarch64"},
     {"name": "htop", "version": "3.5.3", "architecture": "aarch64"},
     {"name": "less", "version": "704", "architecture": "aarch64"},
+    {"name": "libtool", "version": "2.6.2", "architecture": "aarch64"},
     {"name": "lua54", "version": "5.4.8-10", "architecture": "aarch64"},
     {"name": "m4", "version": "1.4.19-5", "architecture": "aarch64"},
     {"name": "make", "version": "4.4.1-1", "architecture": "aarch64"},

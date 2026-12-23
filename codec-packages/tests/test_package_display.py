@@ -66,11 +66,11 @@ class PackageDisplayTest(unittest.TestCase):
             validate_block({"schema": 1, "cards": [CARD]}, ["other"])
 
     def test_the_snapshot_covers_the_bundled_cards(self) -> None:
-        """The APK's first-run list: any set it opens has to be complete."""
+        """The APK's first-run list has every card there is text for, with its whole set."""
         snapshot = json.loads((ROOT / "catalog/codec-package-snapshot.json").read_text())
         names = {package["name"] for package in snapshot["packages"]}
-        cards = {root for card in load_display()["cards"] for root in roots_of(card)}
-        self.assertEqual(names - cards, set())
+        cards = {root for card in load_display()["cards"] if not card.get("builtIn") for root in roots_of(card)}
+        self.assertEqual(names, cards)
 
     def test_the_generated_manifest_carries_the_block(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

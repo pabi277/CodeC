@@ -1,7 +1,8 @@
 # Phase 106 — Packages tell the truth (app-only)
 
-**Status:** 📋 PLANNED (brief only, 2026-12-23; no code written — implementation needs the
-owner's "Start Phase 106"). **Owner rows:** *"the most used and working pkg will be great"* and
+**Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged.
+**Owner command:** *"Ok you complete from 105 & 106 phase"*. Device rows:
+[`DEVICE_ROUND.md`](../../05-run-output-preview/chat-phase105/DEVICE_ROUND.md), section 2. **Owner rows:** *"the most used and working pkg will be great"* and
 *"a powerful terminal directly connected with editor just like i want"* (2026-10-14). Series
 roadmap: [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md); research:
 [`TERMINAL_PYTHON_GUI_PACKAGES_RESEARCH_20261014.md`](../../../research/TERMINAL_PYTHON_GUI_PACKAGES_RESEARCH_20261014.md)
@@ -39,3 +40,19 @@ not visuals; existing tokens only.
 On the owner's device: every visible card installs; every ✓ is probe-backed; removing a package
 from the manifest removes its card with no code change. Then this README gains its
 `## Implementation` record.
+
+## Implementation
+
+Pure: `RepositoryManifest`, `ManifestCatalog`, `InstallSet`, `PackageTruth`, `PackagesState`. Wiring:
+`PackagesViewModel` (belongs to the activity, because INSTALL sends the user to the Terminal) and
+`ModulesScreen`. Repository side: `package_display.py`, used by the generator and the validator. Tests:
+`ManifestCatalogTest`, `ManifestCatalogWiringTest`, `InstallSetTest`, `InstallSetWiringTest`,
+`test_package_display.py`, and two cases that run the real `pkg` script. The package suites were not
+edited. `TouchTargetTest` counts icon buttons and went 22 → 23 for the refresh button.
+
+**Owner action, not urgent:** the next publish of the package repository puts the card text into the live
+manifest. Before Phase 108 publishes its first chunk this has to have happened, or happen with it.
+
+**Open:** the CSS and JSON language servers (Part 106.2, last section).
+
+**Not claimed:** the exit condition. It needs the owner's phone.

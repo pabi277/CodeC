@@ -1,6 +1,6 @@
 # CodeC Phase 105.1 — Tap `file:line` → editor
 
-> **Status:** 📋 PLANNED · **Cost:** `[client-only]` · **Effort:** M
+> **Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged · **Cost:** `[client-only]` · **Effort:** M
 > **Owner row (verbatim):** "a powerful terminal directly connected with editor just like i want"
 
 ## First move: evidence, not code
@@ -47,3 +47,17 @@ exact line; a diagnostic for a missing file does nothing (no crash, no empty edi
 - **Syntax-aware hyperlinking inside code** — out of scope; this part is diagnostics only.
 - **Opening files outside the project root** — rejected for now: the resolver is root-scoped
   until a device row proves the need.
+
+## As built (2026-12-23)
+
+- `DiagnosticSpan` finds the span (gcc/clang/TCC, Python traceback, `grep -n`), `SourceTargetResolver`
+  finds the file, `EditorJump` moves the cursor, `LogicalLines` joins a wrapped terminal line before it
+  is read. All pure. A tap works in the Output panel **and** in the Terminal tab.
+- **A line past the end goes to the last line, with no column.** The brief asked for both "clamp" and
+  "do nothing"; an edited file is the common case, and landing near the place is more useful.
+- **Relative paths are looked up in the output's own directory only.** Guessing in other folders could
+  open the wrong file of the same name.
+- **A missing file does nothing.** The compiler's temporary copy (`source_<stamp>.c`) means the file that
+  is open.
+- A terminal tap accepts the rows next to it, up to 48 dp, but never from the cursor row down, where the
+  tap belongs to the keyboard.

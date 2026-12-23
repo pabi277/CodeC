@@ -1,6 +1,6 @@
 # CodeC Phase 106.2 — Install sets + honest probes
 
-> **Status:** 📋 PLANNED · **Cost:** `[client-only]` · **Effort:** M
+> **Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged · **Cost:** `[client-only]` · **Effort:** M
 > **Owner row (verbatim):** "the most used and working pkg will be great"
 
 ## First move: evidence, not code
@@ -42,3 +42,33 @@ breaking one root's binary flips its card back to unverified with the root named
 
 - **Automatic background re-probing** — rejected: probe-on-install + manual refresh is enough,
   and background probing would surprise users with shell activity.
+
+## As built (2026-12-23)
+
+- **Sets.** Node is `nodejs` then `npm`; Python is `python` then `python-pip`. The set is sent as one line
+  joined with `&&`, so it finishes even if the user leaves Packages, and progress is read from the line
+  `pkg` writes for each package.
+- **Five faces** (`CardTruth`): available · incomplete (names what is missing) · installed, not checked ·
+  not verified (names what did not run) · ✓. Only the last one has a tick.
+- **A verdict belongs to one file.** It is stored with the program's size and date in
+  `$PREFIX/var/lib/codec-pkg/probes`. If the file changes, the tick goes away by itself.
+- **Probes run after an install and on the refresh button, never otherwise.** So after updating CodeC,
+  packages that were already installed read *"Installed, not checked yet"* until refresh is tapped once.
+- **Retry needed a new flag.** A plain `pkg install` of a damaged package answers "already the newest
+  version" and changes nothing. `pkg install --reinstall` downloads and installs it again. RETRY uses it
+  for the broken package only; REINSTALL uses it for the whole card (before, REINSTALL did nothing).
+- **Uninstall** now names the real packages (the Lua, IntelliSense and clangd cards named wrong ones). It
+  is not offered for what the package manager or the shell itself needs: Bash, coreutils, grep, sed,
+  gawk, less, tar, gzip, diffutils, curl.
+- **A running script is not rewritten.** Every prepared shell used to rewrite `bin/pkg`; a check during an
+  install could have cut the running script off. Unchanged scripts are now left alone.
+- **Language servers.** The three `vscode-*` servers have no version flag; a healthy one stops with
+  "Use arguments of createConnection". That sentence is their check.
+
+## Found, not fixed: the CSS and JSON language servers
+
+Their npm package, `@zed-industries/vscode-langservers-extracted`, is broken: in 4.10.8, 4.10.7, 4.10.4
+and 4.10.2 the CSS and JSON servers stop with "Cannot find module" (HTML works in 4.10.8 and 4.10.7; run
+in the sandbox, not on a phone). The two cards install and then honestly say *not verified*. The original
+package, `vscode-langservers-extracted` 4.10.0, starts all three. Changing the publisher of a package
+that users install is the owner's decision, and `IntelliSenseCatalogTest` pins the present one.

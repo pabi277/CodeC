@@ -110,7 +110,18 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run repository tests
-        run: python3 -m unittest discover -s codec-packages/tests -p 'test_*.py' -v
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s codec-packages/tests -p 'test_*.py' -v 2>&1 | tee /tmp/repository-tests.log
+
+      # The raw log needs a signed-in browser; annotations are readable by
+      # scripts/ci_annotations.py, like those of build-apk.yml.
+      - name: Name the failing tests
+        if: failure()
+        run: |
+          grep -aE '^(ERROR|FAIL): |^[A-Za-z.]*(Error|Exception): ' /tmp/repository-tests.log | head -10 | while IFS= read -r line; do
+            echo "::error::${line:0:1800}"
+          done
 
   build:
     if: ${{ github.event_name == 'workflow_dispatch' && (inputs.publish == false || inputs.source_run_id == '') && needs.plan.result == 'success' }}

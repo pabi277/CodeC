@@ -1,6 +1,6 @@
 # CodeC Phase 105.2 — Send to terminal + cwd
 
-> **Status:** 📋 PLANNED · **Cost:** `[client-only]` · **Effort:** M
+> **Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged · **Cost:** `[client-only]` · **Effort:** M
 > **Owner row (verbatim):** "a powerful terminal directly connected with editor just like i want"
 
 ## First move: evidence, not code
@@ -43,3 +43,15 @@ command → it executes; open a project → new session prompt shows the project
 
 - **Streaming editor edits into a live `cat`** — rejected: that is paste territory (103.1's
   toolbar), not a send action.
+
+## As built (2026-12-23)
+
+- Two rows in the editor's ⋮ menu, from the pure `SendToTerminal`.
+- **Send path** saves the file first, then types its path, quoted for the shell, with a space after it
+  and **no Enter**: the user decides what happens to it.
+- **Run selection** sends exactly the selected text and Enter. Control characters are dropped, several
+  lines go in as one bracketed paste, and with nothing selected the row is off; it never falls back to
+  the whole file.
+- **Directory.** The first tab opened after a project was opened starts in that project; later tabs
+  follow the previous tab (104.3). No `cd` is typed into a tab that is already running, because it could
+  land inside a running program.
