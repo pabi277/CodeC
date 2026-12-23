@@ -153,7 +153,12 @@ android {
   // isReturnDefaultValues: unit tests exercise error paths that log through
   // android.util.Log; on the JVM those stubs must return 0 instead of throwing
   // "not mocked".
-  testOptions { unitTests { isIncludeAndroidResources = true; isReturnDefaultValues = true } }
+  testOptions {
+    unitTests { isIncludeAndroidResources = true; isReturnDefaultValues = true }
+    // CI annotations are the only failure channel some sessions can read; the
+    // default format prints the exception class without its message.
+    unitTests.all { it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
+  }
   lint {
     // CodeC is distributed from GitHub (not Google Play), and deliberately
     // targets API 28 — Termux's compatibility mode — so that the downloaded
