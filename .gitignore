@@ -30,3 +30,6 @@ __pycache__/
 
 # Phase 38.1 — icon generator deps (scripts/render_icon.mjs); outputs are committed
 node_modules/
+
+# Local UI working copy (images live on Google Drive — never commit)
+ui-screenshots/
