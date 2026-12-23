@@ -72,6 +72,8 @@ import com.codeci.ide.ui.theme.CodecTokens.Radius
 import com.codeci.ide.ui.theme.CodecTokens.Space
 import com.codeci.ide.MainActivity
 import com.codeci.ide.R
+import com.codeci.ide.ui.components.HapticMoment
+import com.codeci.ide.ui.components.rememberCodecHaptics
 import com.codeci.ide.ui.components.TerminalEmulatorView
 import com.codeci.ide.ui.components.TerminalExtraKeys
 import com.codeci.ide.ui.components.openTerminalUrl
@@ -105,6 +107,7 @@ fun TerminalScreen(
     viewModel: TerminalViewModel = activityTerminalViewModel()
 ) {
     val context = LocalContext.current
+    val haptics = rememberCodecHaptics()
     val snapshot by viewModel.snapshot.collectAsState()
     val lifecycle by viewModel.lifecycle.collectAsState()
     val exitCode by viewModel.exitCode.collectAsState()
@@ -522,6 +525,7 @@ fun TerminalScreen(
             cursorSequence = { viewModel.cursorKey(it) },
             bellTrigger = bellTrigger,
             onSelectionChanged = { activeSelection = it },
+            onSelectionStarted = { haptics.perform(HapticMoment.DRAG_STARTED) },
             onUrlClick = { openTerminalUrl(context, it) },
             onMouseEvent = { viewModel.sendKey(it) },
             onReset = { viewModel.resetEmulator() },

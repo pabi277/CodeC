@@ -210,4 +210,23 @@ class ReflowTest {
         assertEquals(0x6F22, buf.cell(0, 1).cp)     // starts the next row instead
         assertEquals(2, buf.cursorX)                // lead + continuation
     }
+
+    @Test
+    fun `a zoom with a full history keeps the newest lines and the cursor`() {
+        // The history was longer than its limit after the reflow; the loop then
+        // dropped the lines right above the screen instead of the oldest ones.
+        val buf = TerminalBuffer(cols = 8, rows = 3, scrollbackLimit = 10)
+        for (i in 1..13) line(buf, "line%04d".format(i))
+        for (ch in "now") buf.print(ch.code)
+        buf.resize(4, 3)
+        val snap = buf.snapshot()
+        val rows = (snap.scrollbackLines + snap.lines).map { it.text.trimEnd() }
+        assertEquals(13, rows.size)
+        assertEquals(
+            listOf("line", "0009", "line", "0010", "line", "0011", "line", "0012", "line", "0013", "now"),
+            rows.takeLast(11),
+        )
+        assertEquals("now", snap.lines[snap.cursorY].text.trimEnd())
+        assertEquals(3, snap.cursorX)
+    }
 }

@@ -21,7 +21,7 @@ class SessionTruthWiringTest {
     fun `the wheel and the fling become arrow keys in the alternate screen`() {
         assertTrue(view.contains("AltScroll.active(snap.altScreen, snap.mouseMode)"))
         assertTrue(view.contains("AltScroll.steps(dy, altScrollRemainder, cellH.toFloat())"))
-        assertTrue(view.contains("onInput(cursorSequence(if (steps.rows > 0) 'B' else 'A'))"))
+        assertTrue(view.contains("onMouseEvent(cursorSequence(if (steps.rows > 0) 'B' else 'A'))"))
     }
 
     @Test
@@ -42,7 +42,8 @@ class SessionTruthWiringTest {
     fun `a new tab opens in the previous tab's directory`() {
         assertTrue(vm.contains("SessionFacts.inheritedDirectory(activeSession()?.currentDirectory())"))
         assertTrue(vm.contains("startItem(item, cwd = inherited)"))
-        assertTrue(vm.contains("base.copy(cwd = File(cwd))"))
+        // The login profile does its own `cd`, so the process cwd alone is not enough.
+        assertTrue(vm.contains("base.copy(cwd = File(cwd), env = base.env + (\"CODEC_START_DIR\" to cwd))"))
         assertTrue(ptySession.contains("File(\"/proc/\$pid/cwd\").canonicalPath"))
     }
 

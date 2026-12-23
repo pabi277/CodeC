@@ -606,9 +606,11 @@ class MainActivity : ComponentActivity() {
         else IncomingImportBridge.importFile(this, resolvedUri, mime)
         if (imported != null) {
             IncomingImportBridge.offer(imported)
-            Toast.makeText(this, "Imported ${imported.fileName}", Toast.LENGTH_SHORT).show()
+            val name = imported.fileName.ifBlank { imported.projectName.orEmpty() }
+            Toast.makeText(this, "Imported $name", Toast.LENGTH_SHORT).show()
         } else {
-            Toast.makeText(this, "Could not import the shared file", Toast.LENGTH_SHORT).show()
+            val message = if (isZip) R.string.import_zip_failed else R.string.import_file_failed
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         }
     }
 

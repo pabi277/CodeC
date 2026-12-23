@@ -3,10 +3,13 @@ package com.codeci.ide.ui.terminal
 /**
  * Phase 104.3 — alternate-screen scrolling (pure).
  *
- * In the alternate screen the terminal has no scrollback, so a wheel or a fling
- * becomes cursor keys when DEC mode 1007 (alternate scroll) is set and no mouse
- * tracking mode is active. `less`, `man` and similar pagers then scroll with the
- * finger, as in Termux.
+ * The alternate screen has no scrollback, so a swipe or a fling there becomes
+ * cursor keys unless the program asked for the mouse. That is what makes `less`,
+ * `man` and `nano` scroll with a finger, as in Termux.
+ *
+ * DEC mode 1007 is deliberately NOT required: `less` and `man` never send it
+ * (checked against a real `less`, which emits only 1049), so waiting for it
+ * would leave exactly the programs this exists for unable to scroll.
  */
 object AltScroll {
 
@@ -15,11 +18,10 @@ object AltScroll {
 
     /**
      * True when a swipe or a fling must become cursor keys: alternate screen,
-     * mode 1007 set, and no mouse tracking (tracking takes the wheel itself).
+     * and no mouse tracking (a tracking program takes the wheel itself).
      */
     fun active(altScreen: Boolean, mouseMode: Int): Boolean =
         altScreen &&
-            (mouseMode and MouseModes.ALT_SCROLL) != 0 &&
             (mouseMode and MouseModes.CAPTURE_MASK) == 0
 
     /**

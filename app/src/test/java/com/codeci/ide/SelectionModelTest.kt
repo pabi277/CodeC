@@ -200,4 +200,38 @@ class SelectionModelTest {
         assertTrue(start > 40f && start < 50f)
         assertTrue(end > 40f && end < 50f)
     }
+
+    // ---- extend (long-press, then slide) -----------------------------------
+
+    private val pressed = TermSelection(SelCell(10, 5), SelCell(10, 9))
+
+    @Test
+    fun `sliding right of the pressed word grows its end`() {
+        val s = SelectionModel.extend(pressed, SelCell(12, 3))
+        assertEquals(TermSelection(SelCell(10, 5), SelCell(12, 3), SelHandle.END), s)
+    }
+
+    @Test
+    fun `sliding left of the pressed word grows its start and keeps the whole word`() {
+        val s = SelectionModel.extend(pressed, SelCell(9, 40))
+        assertEquals(TermSelection(SelCell(9, 40), SelCell(10, 9), SelHandle.START), s)
+    }
+
+    @Test
+    fun `sliding inside the pressed word selects the word`() {
+        val s = SelectionModel.extend(pressed, SelCell(10, 7))
+        assertEquals(pressed.start, s.start)
+        assertEquals(pressed.end, s.end)
+    }
+
+    // ---- where the knobs hang ----------------------------------------------
+
+    @Test
+    fun `knobs hang away from the text and flip at the edges`() {
+        fun right(h: SelHandle, x: Float) = SelectionModel.handleHangsRight(h, x, knobPx = 60f, viewWidthPx = 1000f)
+        assertEquals(false, right(SelHandle.START, 300f))
+        assertEquals(true, right(SelHandle.END, 300f))
+        assertEquals("a word at column 0", true, right(SelHandle.START, 1f))
+        assertEquals("a line that fills the row", false, right(SelHandle.END, 999f))
+    }
 }

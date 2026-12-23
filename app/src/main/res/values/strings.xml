@@ -20,6 +20,15 @@
     <string name="terminal_copy">Copy</string>
     <string name="terminal_copied">Copied to clipboard</string>
     <string name="terminal_copy_empty">Nothing to copy</string>
+    <string name="terminal_select_all">Select all</string>
+    <string name="terminal_more">More</string>
+    <string name="terminal_clear_selection">Clear selection</string>
+    <string name="terminal_open_url">Open URL</string>
+    <string name="terminal_copy_all">Copy all</string>
+    <string name="terminal_share">Share</string>
+    <string name="terminal_reset">Reset</string>
+    <string name="import_zip_failed">Could not import this ZIP. It is empty or damaged.</string>
+    <string name="import_file_failed">Could not import the shared file</string>
     <string name="terminal_restart">Restart shell</string>
     <string name="terminal_install_userland">Install userland</string>
     <!-- Phase 71.1 — ⬇ asks before it closes every session. -->

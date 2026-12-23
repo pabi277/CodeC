@@ -333,7 +333,10 @@ class TerminalBuffer(
         // meaning across it; the view drops any selection when the width changes.
         dropAllHistory()
         val scrollEnd = firstScreen.coerceAtMost(scrollbackLimit)
-        for (i in (firstScreen - scrollEnd) until scrollEnd) {
+        // The NEWEST [scrollEnd] rows above the screen are the ones to keep. (The
+        // loop used to stop at scrollEnd, so once history was longer than the
+        // limit a pinch-zoom threw away the lines right above the screen.)
+        for (i in (firstScreen - scrollEnd) until firstScreen) {
             scrollback.addLast(emitted[i])
         }
         screen = Array(r) { y ->
@@ -344,7 +347,7 @@ class TerminalBuffer(
         rows = r
         scrollTop = 0
         scrollBottom = rows - 1
-        cursorY = (result.cursorRow - scrollback.size).coerceIn(0, rows - 1)
+        cursorY = (result.cursorRow - firstScreen).coerceIn(0, rows - 1)
         cursorX = result.cursorCol.coerceIn(0, cols - 1)
         wrapPending = false
         generation++

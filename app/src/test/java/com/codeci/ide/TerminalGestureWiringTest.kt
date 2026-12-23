@@ -55,6 +55,7 @@ class TerminalGestureWiringTest {
     @Test
     fun `the selection is held in buffer-absolute rows`() {
         assertTrue(view.contains("snap.absRowOf(topRow + row)"))
+        assertTrue(view.contains("SelectionModel.clamp("))
         assertTrue(view.contains("absRow = snapshot.absRowOf(extY)"))
         assertTrue(buffer.contains("historyBase = historyDropped"))
     }
@@ -89,6 +90,38 @@ class TerminalGestureWiringTest {
             "a fling must not start its own timer loop",
             view.contains("Timer(") || view.contains("ticker"),
         )
+    }
+
+    @Test
+    fun `a finger must pass the touch slop before it takes the gesture`() {
+        // Claiming it at the first pixel cancelled every long-press and tap.
+        assertTrue(view.contains("val slop = viewConfiguration.touchSlop"))
+        assertTrue(view.contains("getDistance() <= slop"))
+        assertFalse(view.contains("> 1f"))
+    }
+
+    @Test
+    fun `sliding after a long-press extends the word, and a double tap selects one`() {
+        assertTrue(view.contains("SelectionModel.extend(it, cell)"))
+        assertTrue(view.contains("onDoubleTap = if (doubleTapSelects)"))
+        assertTrue(screen.contains("onSelectionStarted = { haptics.perform(HapticMoment.DRAG_STARTED) }"))
+    }
+
+    @Test
+    fun `no gesture can end without releasing what it held`() {
+        val gesture = view.substringAfter("private suspend fun PointerInputScope.detectScrollGesture(")
+        assertTrue(gesture.substringAfter("} finally {").trimStart().startsWith("onEnd()"))
+        assertTrue(view.contains("onDispose { if (held[0]) currentEnd() }"))
+        assertTrue(view.contains("if (!onScreen && heldKnob != knob) continue"))
+    }
+
+    @Test
+    fun `the band is derived from the theme and the toolbar has no hardcoded words`() {
+        assertTrue(view.contains("SelectionLook.band("))
+        assertFalse(view.contains("theme.selection"))
+        for (word in listOf("Select all", "More", "Open URL", "Copy All", "Share", "Reset")) {
+            assertFalse("$word must come from strings.xml", view.contains("\"$word\""))
+        }
     }
 
     @Test

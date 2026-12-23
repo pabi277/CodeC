@@ -11,11 +11,13 @@ import org.junit.Test
 class AltScrollTest {
 
     @Test
-    fun `alt-scroll is active only on the alternate screen with mode 1007 and no mouse tracking`() {
+    fun `alt-scroll is active on the alternate screen unless the program owns the mouse`() {
         assertTrue(AltScroll.active(altScreen = true, mouseMode = MouseModes.ALT_SCROLL))
         assertFalse(AltScroll.active(altScreen = false, mouseMode = MouseModes.ALT_SCROLL))
-        assertFalse(AltScroll.active(altScreen = true, mouseMode = 0))
-        // Mouse tracking owns the wheel, so 1007 does not apply.
+        // `less` and `man` never send mode 1007; they must still scroll.
+        assertTrue(AltScroll.active(altScreen = true, mouseMode = 0))
+        // Mouse tracking owns the wheel.
+        assertFalse(AltScroll.active(altScreen = true, mouseMode = MouseModes.NORMAL))
         assertFalse(AltScroll.active(altScreen = true, mouseMode = MouseModes.ALT_SCROLL or MouseModes.NORMAL))
     }
 

@@ -425,7 +425,11 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
             }
             val prepared = prepareShell().let { base ->
                 // Phase 104.3: inherit the previous tab's directory when it still exists.
-                if (cwd != null && File(cwd).isDirectory) base.copy(cwd = File(cwd)) else base
+                // The profile runs after exec and picks the folder itself, so it has to
+                // be told too; the process cwd alone is overridden by its `cd`.
+                if (cwd != null && File(cwd).isDirectory) {
+                    base.copy(cwd = File(cwd), env = base.env + ("CODEC_START_DIR" to cwd))
+                } else base
             }
             synchronized(measurementLock) {
                 measurements[item.id] = (measurements[item.id] ?: initial)

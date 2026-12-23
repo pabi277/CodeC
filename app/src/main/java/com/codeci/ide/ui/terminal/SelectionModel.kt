@@ -90,6 +90,17 @@ object SelectionModel {
     }
 
     /**
+     * Long-press, then slide without lifting: grow the selection from the pressed
+     * [word] to the finger. The word itself always stays selected, so sliding
+     * back over it never eats its letters.
+     */
+    fun extend(word: TermSelection, to: SelCell): TermSelection = when {
+        to < word.start -> TermSelection(to, word.end, SelHandle.START)
+        to > word.end -> TermSelection(word.start, to, SelHandle.END)
+        else -> word.copy(active = SelHandle.END)
+    }
+
+    /**
      * Keep a selection valid when the retained buffer changes under it (history
      * cleared, width changed). Rows are clamped into [oldest]..[newest]; a
      * selection that lies entirely outside them is dropped (null).
@@ -205,6 +216,18 @@ object SelectionModel {
         when (handle) {
             SelHandle.START -> cell.col * cellW + 1f
             SelHandle.END -> (cell.col + 1) * cellW - 1f
+        }
+
+    /**
+     * Which way a handle's knob hangs from its anchor: START to the left and END
+     * to the right, so the knobs of a short word do not cover each other. A knob
+     * that would leave the view hangs the other way instead (a word at column 0
+     * is the common case).
+     */
+    fun handleHangsRight(handle: SelHandle, anchorX: Float, knobPx: Float, viewWidthPx: Float): Boolean =
+        when (handle) {
+            SelHandle.START -> anchorX < knobPx
+            SelHandle.END -> anchorX + knobPx <= viewWidthPx
         }
 }
 
