@@ -168,6 +168,14 @@ class ManifestCatalogTest {
 
     // ---- the saved list --------------------------------------------------------
 
+    @Test
+    fun `a reply that is only opening brackets is refused, not a crash`() {
+        for (open in listOf("[", "{\"a\":")) {
+            assertNull(RepositoryManifestParser.parse(open.repeat(100_000)))
+            assertNull(RepositoryManifestParser.parse("{\"packages\":" + open.repeat(100_000)))
+        }
+    }
+
     private fun withStore(download: () -> String?, body: (RepositoryManifestStore, File) -> Unit) {
         val dir = File(System.getProperty("java.io.tmpdir"), "codec-manifest-${System.nanoTime()}")
         try {
