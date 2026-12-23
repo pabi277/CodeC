@@ -1,6 +1,6 @@
 # Phase 103 — Terminal selection + scroll rebuild
 
-**Status:** 🚧 IMPLEMENTED — device pass owed (owner: "Start Phase 103", 2026-10-14).
+**Status:** ✅ CLOSED 2026-12-23 — accepted by the owner on his phone, merged to `main` (owner: "Start Phase 103", 2026-10-14). See [`## Closing`](#closing-2026-12-23).
 **Combined 2026-12-23** on `arena/36eb93c7-codec`, the branch meant for `main`; see
 [`## Combined version`](#combined-version-2026-12-23) and [`DEVICE_ROUND.md`](DEVICE_ROUND.md).
 Commit 1 = 103.1 pure selection layer; commit 2 = 103.2 view wiring (handles, toolbar,
@@ -113,3 +113,20 @@ Phase 103 was built three times, on `arena/d900b6b1-codec`, `arena/3f8a6afe-code
 
 **Not done:** a selection over text that a program then overwrites stays, and Copy gives what is
 highlighted. Selecting inside a full-screen program (`less`, `vim`) is still refused.
+
+## Closing (2026-12-23)
+
+The owner tested build 1546 (`008b86d`, `Build APK` green `51298974317`) and wrote *"I check in device and its working no problem are settled"*,
+with the command to complete the documentation and merge to `main`. The "device pass owed"
+lines above are history. His earlier answers, row by row, are in
+[`DEVICE_ROUND.md`](DEVICE_ROUND.md); rows he did not report one by one stay marked that way.
+
+Also in this branch, from the same device rounds:
+
+- **Shared ZIP.** An empty or damaged ZIP no longer closes the app (#121), and a ZIP opened with
+  CodeC lands in its own project ([TROUBLESHOOTING §68](../../../guides/TROUBLESHOOTING.md)).
+- **Long files.** A file of many megabytes opens, saves complete and runs (#123,
+  [§67](../../../guides/TROUBLESHOOTING.md)).
+
+**Still open:** #122 (out of memory while drawing) is plausibly the same cause as #123, not proven.
+Selecting text inside `less` or `vim` is still refused.

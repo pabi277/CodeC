@@ -1,6 +1,8 @@
 # Roadmap — Phases 103–108: power terminal, editor connection, Python GUI, and the ~150-package program
 
-> **Status:** 📋 PLANNED (2026-10-14, in chat; **no code, no package builds authorized
+> **Progress:** 103 and 104 ✅ closed and merged to `main` (2026-12-23). 105–108 wait for the
+> owner's "Start Phase N"; 105 is next.
+> **Status when written:** 📋 PLANNED (2026-10-14, in chat; **no code, no package builds authorized
 > by this document**). A roadmap is a proposal, not authorization (`docs/roadmaps/README.md`);
 > each phase starts only on the owner's "Start Phase N".
 > **Owner rows:** "as good as Termux" · "the most used and working pkg will be great and
@@ -33,7 +35,7 @@ inside 108. Within 108, chunks are separate dispatches so no CI leg approaches t
 
 ---
 
-## Phase 103 — Terminal selection + scroll rebuild ⭐ first
+## Phase 103 — Terminal selection + scroll rebuild ⭐ first — ✅ done
 
 **Owner pick for first quick win (2026-10-14).** Fixes reported bugs 1–2 the Termux way.
 
@@ -49,7 +51,7 @@ inside 108. Within 108, chunks are separate dispatches so no CI leg approaches t
   zero blank band; mid-output selection survives scrolling. *(Brief written with this
   roadmap: `docs/phases/01-terminal-userland/chat-phase103/`.)*
 
-## Phase 104 — Shell & session truth
+## Phase 104 — Shell & session truth — ✅ done
 
 - **104.1 Real login shell.** bash exec'd as a login shell (argv[0] convention) so
   `~/.bashrc` loads; the `". profile; exec bash -i"` chain and the `pj()` hack it kills

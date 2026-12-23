@@ -1,6 +1,6 @@
 # CodeC Phase 103.1 — Selection: handles, floating toolbar, joined copy
 
-> **Status:** 🚧 IMPLEMENTED (pure layer, commit 1 of 2) · **Cost:** `[client-only]` · **Effort:** M
+> **Status:** ✅ CLOSED 2026-12-23, merged to `main` (combined version: [Phase 103](../chat-phase103/README.md#combined-version-2026-12-23)) · **Cost:** `[client-only]` · **Effort:** M
 > The Compose wiring (handles, toolbar, Copy-law edit) ships in the 103.2 commit — see §Implementation.
 > **Owner row (verbatim):** "partial text copy not working" → selection style pick:
 > "Termux-style — long-press → drag handles → floating Copy/Select-all toolbar"

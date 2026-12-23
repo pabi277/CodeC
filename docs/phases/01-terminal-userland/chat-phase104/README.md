@@ -1,6 +1,6 @@
 # CodeC Phase 104 — Shell & session truth
 
-> **Status:** 🚧 IMPLEMENTING · **Owner command:** "Start Phase 104" (2026-10-14, given as
+> **Status:** ✅ CLOSED 2026-12-23 — accepted by the owner on his phone, merged to `main` (see [Phase 103 §Closing](../chat-phase103/README.md#closing-2026-12-23)) · **Owner command:** "Start Phase 104" (2026-10-14, given as
 > "Ok continue to phase 104", then confirmed "Start Phase 104 now" through the
 > phase-start question). **Branch:** `arena/4baff5b7-codec` (continues Phase 103).
 > **Roadmap:** [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md) §Phase 104.

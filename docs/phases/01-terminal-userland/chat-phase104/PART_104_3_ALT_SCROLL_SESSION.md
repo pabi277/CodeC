@@ -1,6 +1,6 @@
 # CodeC Phase 104.3 — Alt-scroll and session facts
 
-> **Status:** ✅ CI GREEN `b85fa99` (run `43193599612`) · device pass required · **Cost:** `[client-only]` · **Effort:** M
+> **Status:** ✅ CLOSED 2026-12-23, merged to `main` (combined version: [Phase 103](../chat-phase103/README.md#combined-version-2026-12-23)) · **Cost:** `[client-only]` · **Effort:** M
 
 ## First move: evidence, not code
 

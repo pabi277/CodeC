@@ -1,14 +1,14 @@
 # Phases 103 + 104 — device round (owner)
 
-> **Partly run (owner, 2026-12-23, build 1541).** ✅ long-press ×5 (1), handle drag (4),
-> Copy and paste (6), long command wraps (13), `less` swipe (15), ZIP import (21).
-> ❌ "Open with" on a PagePulse report ZIP crashed with an
-> OutOfMemoryError (#123): fixed after that build, rows 22–24 below are the retest.
-> Every other row is unanswered. Answer each row ✅ or ❌ with one line; a screenshot
-> helps on a ❌. Branch `arena/36eb93c7-codec` only: builds of the three older
-> branches do not contain these fixes.
+> **Accepted (owner, 2026-12-23, build 1546):** *"I check in device and its working no problem are settled"*.
+> Rows 22–24 were the retest he was given with that build.
+>
+> **Reported row by row (build 1541):** ✅ long-press ×5 (1), handle drag (4), Copy and paste (6),
+> long command wraps (13), `less` swipe (15), ZIP import (21). ❌ "Open with" on a PagePulse report
+> ZIP crashed (#123), fixed in build 1546. The other rows were not reported one by one; the general
+> acceptance above is the record for them. If one misbehaves later, name its row number.
 
-**Build:** GitHub → Actions → newest green *Build APK* run on `arena/36eb93c7-codec` →
+**Build:** GitHub → Actions → newest green *Build APK* run on `main` →
 Artifacts → `CodeC-IDE-debug`.
 
 ## 1. Select and copy

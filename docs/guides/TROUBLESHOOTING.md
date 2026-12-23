@@ -2357,6 +2357,8 @@ The screenshot observations and deterministic replay are kept separate in the [P
 - **Fix.** The prompt is `\[$(printf "\033]1337;CodeCShellReady\007")\]codec $ `, in both places that
   set it: the profile (`ShellEnvironment.profileScript`) and the process environment
   (`ShellEnvironment.shellEnv`). The marker still works.
+- **Corrected 2026-12-23.** `\[ \]` is bash's own notation; Android's sh printed it as text. Each
+  shell now gets its own form of the prompt.
 - **Not the cause.** The Phase 104.2 pixel-size change (SIGWINCH on pixel-only resize) was a real
   issue and is fixed, but it did not cause this symptom.
 - **Check.** Type past the screen width at the prompt. The line should wrap onto the next row with

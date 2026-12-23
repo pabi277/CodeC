@@ -1,6 +1,6 @@
 # CodeC Phase 103.2 — Scroll physics: rest position, fling, scrollbar
 
-> **Status:** 🚧 IMPLEMENTED (commit 2 of 2; device rows owed) · **Cost:** `[client-only]` · **Effort:** S–M
+> **Status:** ✅ CLOSED 2026-12-23, merged to `main` (combined version: [Phase 103](../chat-phase103/README.md#combined-version-2026-12-23)) · **Cost:** `[client-only]` · **Effort:** S–M
 > **Owner row (verbatim):** "after open the app first time then when i scroll up
 > then i saw empty space in the terminal"
 

@@ -1,6 +1,6 @@
 # CodeC Phase 104.2 — PTY truth
 
-> **Status:** 🚧 IMPLEMENTING · **Cost:** `[client-only]` (native C in the existing NDK
+> **Status:** ✅ CLOSED 2026-12-23, merged to `main` (combined version: [Phase 103](../chat-phase103/README.md#combined-version-2026-12-23)) · **Cost:** `[client-only]` (native C in the existing NDK
 > target) · **Effort:** S
 
 ## First move: evidence, not code

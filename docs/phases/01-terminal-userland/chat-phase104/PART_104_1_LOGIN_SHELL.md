@@ -1,6 +1,6 @@
 # CodeC Phase 104.1 — Real login shell
 
-> **Status:** 🚧 IMPLEMENTING · **Cost:** `[client-only]` · **Effort:** S
+> **Status:** ✅ CLOSED 2026-12-23, merged to `main` (combined version: [Phase 103](../chat-phase103/README.md#combined-version-2026-12-23)) · **Cost:** `[client-only]` · **Effort:** S
 > **Owner row (verbatim):** "a powerful terminal directly connected with editor just like i want"
 
 ## First move: evidence, not code
