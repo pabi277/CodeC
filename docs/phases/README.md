@@ -108,10 +108,10 @@ in execution order (`docs/getting-started/HOW_TO_CREATE_A_PHASE.md`).
 | 102 | [Install-path hardening + the Play Protect heads-up (IMPLEMENTED 2026-10-08 on `arena/dcabbb28-codec`; record in the folder)](13-security/chat-phase102/) | 13-security |
 | 103 | [✅ Terminal selection + scroll rebuild — handles, floating toolbar, joined copy, fling, no blank band; the best of three branches (CLOSED 2026-12-23, owner-accepted, merged to `main`)](01-terminal-userland/chat-phase103/) | 01-terminal-userland |
 | 104 | [✅ Shell & session truth — login shell, PTY flags, `less` swipe, session end and restart, new tab in the same folder (CLOSED 2026-12-23, owner-accepted, merged to `main`)](01-terminal-userland/chat-phase104/) | 01-terminal-userland |
-| 105 | [📋 Editor ⇄ terminal — tap `file:line` to source, send path/selection, Select-URL (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 05-run-output-preview |
-| 106 | [📋 Packages tell the truth — manifest-driven catalog, install sets (Node = nodejs+npm) (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 02-packages-toolchains |
-| 107 | [📋 Python GUI (Route A) — in-app X/VNC display, run-with-GUI orchestration; app-only, spike deferred to 108·K13 (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 07-platform-capabilities |
-| 108 | [📋 The curated package program — 126 new roots in 15 small chunks (K1–K15), built LAST on the owner's order law (roadmap brief)](../roadmaps/PHASE103_108_ROADMAP.md) | 02-packages-toolchains |
+| 105 | [📋 Editor ⇄ terminal — tap `file:line` to source, send path/selection, Select-URL](05-run-output-preview/chat-phase105/) | 05-run-output-preview |
+| 106 | [📋 Packages tell the truth — manifest-driven catalog, install sets (Node = nodejs+npm)](02-packages-toolchains/chat-phase106/) | 02-packages-toolchains |
+| 107 | [📋 Python GUI (Route A) — in-app X/VNC display, run-with-GUI orchestration; app-only, spike deferred to 108·K13](07-platform-capabilities/chat-phase107/) | 07-platform-capabilities |
+| 108 | [📋 The curated package program — 126 new roots in 15 small chunks (K1–K15), built LAST on the owner's order law](02-packages-toolchains/chat-phase108/) | 02-packages-toolchains |
 
 ## By category
 
