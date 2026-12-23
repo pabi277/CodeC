@@ -11,6 +11,8 @@
     <string name="nav_terminal">Terminal</string>
     <string name="action_terminal">Terminal</string>
     <string name="run_in_terminal">Run in Terminal</string>
+    <string name="send_path_to_terminal">Send path to terminal</string>
+    <string name="run_selection_in_terminal">Run selection in terminal</string>
     <string name="open_shell_here">Open shell here</string>
     <string name="terminal_settings">Terminal</string>
     <string name="terminal_font_size">Terminal Font Size</string>
@@ -25,7 +27,14 @@
     <string name="terminal_clear_selection">Clear selection</string>
     <string name="terminal_open_url">Open URL</string>
     <string name="terminal_copy_all">Copy all</string>
-    <string name="terminal_share">Share</string>
+    <string name="terminal_share">Share selected text</string>
+    <string name="terminal_share_transcript">Share transcript</string>
+    <string name="terminal_share_title">Share terminal text</string>
+    <string name="terminal_share_failed">Could not share this text</string>
+    <string name="terminal_select_url">Select URL</string>
+    <string name="terminal_select_url_empty">No links in this terminal yet.</string>
+    <string name="terminal_select_url_open">Open</string>
+    <string name="terminal_select_url_close">Close</string>
     <string name="terminal_reset">Reset</string>
     <string name="import_zip_failed">Could not import this ZIP. It is empty or damaged.</string>
     <string name="import_file_failed">Could not import the shared file</string>

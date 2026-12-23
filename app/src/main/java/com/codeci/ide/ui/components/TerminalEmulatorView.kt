@@ -76,6 +76,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.codeci.ide.R
+import com.codeci.ide.ui.editor.DiagnosticSpan
+import com.codeci.ide.ui.editor.SourceSpan
 import com.codeci.ide.ui.terminal.AltScroll
 import com.codeci.ide.ui.terminal.CellFlags
 import com.codeci.ide.ui.terminal.CellMetrics
@@ -87,12 +89,15 @@ import com.codeci.ide.ui.terminal.TermSelection
 import com.codeci.ide.ui.terminal.absoluteLine
 import com.codeci.ide.ui.terminal.GlyphSpans
 import com.codeci.ide.ui.terminal.MouseEncoding
+import com.codeci.ide.ui.terminal.LogicalLines
 import com.codeci.ide.ui.terminal.MouseModes
 import com.codeci.ide.ui.terminal.PtyWinSize
 import com.codeci.ide.ui.terminal.ScrollMath
 import com.codeci.ide.ui.terminal.StyleRun
+import com.codeci.ide.ui.terminal.TapReach
 import com.codeci.ide.ui.terminal.TerminalLine
 import com.codeci.ide.ui.terminal.TerminalSnapshot
+import com.codeci.ide.ui.terminal.UrlScan
 import com.codeci.ide.ui.terminal.XtermColors
 import com.codeci.ide.ui.theme.DraculaTerminalTheme
 import com.codeci.ide.ui.theme.TerminalThemeColors
@@ -117,15 +122,7 @@ data class GridSelection(
     val y2: Int
 )
 
-fun findUrlAt(text: String, col: Int): String? {
-    val regex = Regex("https?://[^\\s<>\"]+")
-    for (match in regex.findAll(text)) {
-        if (col in match.range.first..match.range.last) {
-            return match.value
-        }
-    }
-    return null
-}
+fun findUrlAt(text: String, col: Int): String? = UrlScan.at(text, col)
 
 fun findWordBoundaries(text: String, col: Int): Pair<Int, Int> {
     if (text.isEmpty() || col !in text.indices) return col to col
@@ -143,6 +140,23 @@ fun openTerminalUrl(context: Context, url: String) {
     // apart on how a URL is opened; this keeps the terminal's own failure text.
     if (!com.codeci.ide.ui.services.OpenInBrowser.open(context, url)) {
         Toast.makeText(context, "Cannot open URL: $url", Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Phase 105.3 — hands [text] to Android's share sheet, or says it could not. */
+fun shareTerminalText(context: Context, text: String) {
+    val shared = text.isNotBlank() && runCatching {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(
+            Intent.createChooser(intent, context.getString(R.string.terminal_share_title))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.isSuccess
+    if (!shared) {
+        Toast.makeText(context, context.getString(R.string.terminal_share_failed), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -184,6 +198,13 @@ fun TerminalEmulatorView(
     /** A long-press just selected something; the screen answers with its tick. */
     onSelectionStarted: () -> Unit = {},
     onUrlClick: (String) -> Unit = {},
+    /** Phase 105.3 — the selection menu asked for the list of links. */
+    onSelectUrl: () -> Unit = {},
+    /**
+     * Phase 105.1 — a tap on a `file:line`. Answers true when it opened a real
+     * file; otherwise the tap means what it always did.
+     */
+    onSourceTap: (List<SourceSpan>) -> Boolean = { false },
     /** Phase 19.5: raw mouse-reporting bytes for the running program. */
     onMouseEvent: (String) -> Unit = {},
     /** Phase 19.5: terminal RESET (RIS) from the context menu. */
@@ -541,6 +562,19 @@ fun TerminalEmulatorView(
             menu = false
             selection != null
         }
+        // Phase 105.1 — a tap on `main.py:3` or a traceback line. [y] is in grid
+        // pixels; a row is too thin for a finger, so the near rows count too.
+        val rowReachPx = with(density) { ((48.dp.toPx() - cellH) / 2f).coerceAtLeast(0f) }
+        val openSourceAt: (Float, Int) -> Boolean = { y, col ->
+            val snap = latestSnapshot
+            TapReach.rows(y, cellH, rowReachPx, rows, cursorRow = snap.cursorY - topRow).any { row ->
+                val line = LogicalLines.at(snap, snap.absRowOf(topRow + row), col)
+                val spans = line?.let {
+                    DiagnosticSpan.candidates(it.text, it.offset, wholeLine = false)
+                }.orEmpty()
+                spans.isNotEmpty() && onSourceTap(spans)
+            }
+        }
         // A program that owns the mouse, or the whole screen, gets every tap at
         // once: waiting for a second tap would only delay its clicks.
         val doubleTapSelects = !snapshot.altScreen &&
@@ -581,14 +615,15 @@ fun TerminalEmulatorView(
                                     selection = null
                                     return@detectTapGestures
                                 }
-                                val line = snap.lineAt(topRow + row)
-                                val url = if (line != null) {
-                                    findUrlAt(line.text, col)
-                                } else null
+                                // Phase 105 — read the line the program printed, not
+                                // the row it was cut into: a long link or path
+                                // continues on the next row.
+                                val line = LogicalLines.at(snap, snap.absRowOf(topRow + row), col)
+                                val url = line?.let { findUrlAt(it.text, it.offset) }
 
                                 if (url != null) {
                                     onUrlClick(url)
-                                } else {
+                                } else if (!openSourceAt(pos.y + scrollSubPx, col)) {
                                     keyView?.showIme()
                                 }
                             },
@@ -861,21 +896,20 @@ fun TerminalEmulatorView(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.terminal_share)) },
+                                    text = { Text(stringResource(R.string.terminal_select_url)) },
                                     onClick = {
                                         menu = false
-                                        val text = selectedText ?: snapshot.transcriptText()
-                                        runCatching {
-                                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, text)
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            }
-                                            context.startActivity(
-                                                Intent.createChooser(intent, "Share terminal text")
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                        }
+                                        onSelectUrl()
+                                    }
+                                )
+                                // Phase 105.3 — the selection or nothing, like Copy.
+                                // The whole transcript has its own, named entry.
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.terminal_share)) },
+                                    enabled = selectedText != null,
+                                    onClick = {
+                                        menu = false
+                                        selectedText?.let { shareTerminalText(context, it) }
                                     }
                                 )
                                 DropdownMenuItem(

@@ -197,6 +197,7 @@ import com.codeci.ide.ui.editor.EditorChromeState
 import com.codeci.ide.ui.editor.EditorDiagnostic
 import com.codeci.ide.ui.editor.EditorOpenMode
 import com.codeci.ide.ui.editor.EditorOpenModePolicy
+import com.codeci.ide.ui.editor.EditorJump
 import com.codeci.ide.ui.editor.EditorRouteOpen
 import com.codeci.ide.ui.editor.KeysStayPolicy
 import com.codeci.ide.ui.editor.OutputPanelHeight
@@ -232,7 +233,9 @@ import com.codeci.ide.ui.settings.SettingsManager
 import com.codeci.ide.ui.theme.EditorThemeType
 import com.codeci.ide.ui.theme.ThemeManager
 import com.codeci.ide.ui.theme.getEditorTheme
+import com.codeci.ide.ui.terminal.SendToTerminal
 import com.codeci.ide.ui.terminal.TerminalHandoff
+import com.codeci.ide.ui.terminal.TerminalInput
 import com.codeci.ide.ui.utils.FileManager
 import com.codeci.ide.ui.utils.LanguageType
 import com.codeci.ide.ui.utils.WebFileSupport
@@ -270,6 +273,11 @@ fun EditorScreen(
     onFileRenamed: (String) -> Unit = {},
     onProjectSelected: (ProjectInfo) -> Unit = {},
     onOpenInTerminal: (String?) -> Unit = {},
+    /**
+     * Phase 105.2 — the ⋮ menu's two send actions: the open file's path at the
+     * prompt, or the selected text as a command. The terminal comes forward.
+     */
+    onSendToTerminal: (TerminalInput) -> Unit = {},
     /**
      * Opens the static Web Preview. The project travels with the file because
      * the Nav route argument can be stale after an in-editor folder switch
@@ -386,6 +394,15 @@ fun EditorScreen(
         } else if (fileName != null) {
             viewModel.openFile(context, null, fileName)
         }
+    }
+    // Phase 105.1 — a location tapped in the terminal. Declared after the
+    // route-open effect on purpose: effects start in this order, so on a fresh
+    // editor the tapped file opens over the route's own, never under it.
+    val pendingJump by EditorJump.pending.collectAsState()
+    LaunchedEffect(pendingJump) {
+        val target = pendingJump ?: return@LaunchedEffect
+        EditorJump.consume(target)
+        viewModel.openSource(context, target)
     }
 
     val codeText by viewModel.codeText.collectAsState()
@@ -2321,6 +2338,34 @@ fun EditorScreen(
                                         }
                                     )
                                 }
+                                // Phase 105.2 — the path is saved first, so the
+                                // shell can really list the file it is given.
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.send_path_to_terminal)) },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        val input = SendToTerminal.path(viewModel.saveAndAbsolutePath(context))
+                                        if (input != null) {
+                                            onSendToTerminal(input)
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.file_save_failed),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.run_selection_in_terminal)) },
+                                    enabled = !codeText.selection.collapsed,
+                                    onClick = {
+                                        showMoreMenu = false
+                                        SendToTerminal.selection(
+                                            codeText.text, codeText.selection.start, codeText.selection.end
+                                        )?.let(onSendToTerminal)
+                                    }
+                                )
                                 // 46.2 device round — "Save to project" is the
                                 // scratch/PROJECT session's move-into-a-project
                                 // action; a SINGLE_FILE peek already saves into
@@ -2826,11 +2871,20 @@ fun EditorScreen(
                         // Phase 70.1 — Q6: tapping an error line takes you to
                         // its line and puts the panel away, so the code the
                         // error is about gets the screen back.
+                        // Phase 105.1 — a tap that opened nothing leaves the
+                        // panel up: closing it would look like a jump.
                         onDiagnosticTap = {
-                            viewModel.jumpToOutputDiagnostic(context, it)
-                            if (outputExpanded) viewModel.toggleOutput()
+                            if (viewModel.jumpToOutputDiagnostic(context, it)) {
+                                if (outputExpanded) viewModel.toggleOutput()
+                            }
                         },
                         onApplyFix = { viewModel.applyFixForOutputDiagnostic(context, it) },
+                        sourceTargetFor = { viewModel.sourceTargetFor(context, it) },
+                        onSourceTap = {
+                            if (viewModel.openSource(context, it)) {
+                                if (outputExpanded) viewModel.toggleOutput()
+                            }
+                        },
                         onInputChange = { viewModel.onInputChange(it) },
                         onSubmitInput = { viewModel.submitInput(context) },
                         // The Output Panel's "open URL" button carries the same
@@ -2862,11 +2916,10 @@ fun EditorScreen(
                     onClear = { viewModel.clearOutput() },
                     onToggleExpand = { viewModel.toggleOutput() },
                     onOpenInTerminal = { outputState.lastTerminalCommand?.let(onOpenInTerminal) },
-                    onDiagnosticTap = {
-                        viewModel.jumpToOutputDiagnostic(context, it)
-                        if (outputExpanded) viewModel.toggleOutput()
-                    },
+                    onDiagnosticTap = { viewModel.jumpToOutputDiagnostic(context, it) },
                     onApplyFix = { viewModel.applyFixForOutputDiagnostic(context, it) },
+                    sourceTargetFor = { viewModel.sourceTargetFor(context, it) },
+                    onSourceTap = { viewModel.openSource(context, it) },
                     onInputChange = { viewModel.onInputChange(it) },
                     onSubmitInput = { viewModel.submitInput(context) },
                     onOpenPreviewUrl = { url -> onOpenPreviewUrl(currentProject, url) },

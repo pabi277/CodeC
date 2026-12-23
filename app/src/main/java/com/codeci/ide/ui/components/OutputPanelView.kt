@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -47,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,20 +77,23 @@ import com.codeci.ide.ui.theme.CodecType
 import com.codeci.ide.R
 import com.codeci.ide.ui.editor.CompilerDiagnostics
 import com.codeci.ide.ui.theme.CodecPalette
+import com.codeci.ide.ui.editor.DiagnosticSpan
 import com.codeci.ide.ui.editor.OutputDiagnostic
 import com.codeci.ide.ui.editor.OutputHead
 import com.codeci.ide.ui.editor.OutputLineParser
 import com.codeci.ide.ui.editor.OutputPanelStatus
+import com.codeci.ide.ui.editor.SourceSpan
+import com.codeci.ide.ui.editor.SourceTarget
+import com.codeci.ide.ui.terminal.UrlScan
 import com.codeci.ide.ui.viewmodels.OutputLine
 import com.codeci.ide.ui.viewmodels.OutputLineKind
 import com.codeci.ide.ui.viewmodels.OutputPhase
 import com.codeci.ide.ui.viewmodels.OutputRunState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Phase 6.1: URL detection helper for terminal text
-fun extractUrls(text: String): List<String> {
-    val regex = Regex("https?://[^\\s<>\"]+")
-    return regex.findAll(text).map { it.value }.toList()
-}
+fun extractUrls(text: String): List<String> = UrlScan.inText(text)
 
 /**
  * The panel's palette. Phase 70.1 keeps it (this is a terminal surface, not a
@@ -136,6 +142,13 @@ fun OutputPanelView(
     onOpenInTerminal: () -> Unit,
     onDiagnosticTap: (OutputDiagnostic) -> Unit,
     onApplyFix: (OutputDiagnostic) -> Unit = {},
+    /**
+     * Phase 105.1 — a `file:line` in ordinary output (a Python traceback,
+     * `grep -n`). [sourceTargetFor] says which file the spans name, or null;
+     * only a line that names a real file is underlined and takes a tap.
+     */
+    sourceTargetFor: (List<SourceSpan>) -> SourceTarget? = { null },
+    onSourceTap: (SourceTarget) -> Unit = {},
     /** Phase 23.1 — the panel's line changed (mirrored into the VM). */
     onInputChange: (String) -> Unit = {},
     /**
@@ -254,7 +267,9 @@ fun OutputPanelView(
                             OutputLineItem(
                                 line = line,
                                 onDiagnosticTap = onDiagnosticTap,
-                                onApplyFix = onApplyFix
+                                onApplyFix = onApplyFix,
+                                sourceTargetFor = sourceTargetFor,
+                                onSourceTap = onSourceTap
                             )
                         }
                     }
@@ -269,7 +284,12 @@ fun OutputPanelView(
                     onSubmit = onSubmitInput
                 )
             } else {
-                CollapsedStrip(state = state, onDiagnosticTap = onDiagnosticTap)
+                CollapsedStrip(
+                    state = state,
+                    onDiagnosticTap = onDiagnosticTap,
+                    sourceTargetFor = sourceTargetFor,
+                    onSourceTap = onSourceTap
+                )
             }
         }
     }
@@ -499,7 +519,12 @@ private fun OutputErrorBanner(counts: OutputPanelStatus.Counts) {
 
 /** Q3 — while a program waits, the strip says what to do. */
 @Composable
-private fun CollapsedStrip(state: OutputRunState, onDiagnosticTap: (OutputDiagnostic) -> Unit) {
+private fun CollapsedStrip(
+    state: OutputRunState,
+    onDiagnosticTap: (OutputDiagnostic) -> Unit,
+    sourceTargetFor: (List<SourceSpan>) -> SourceTarget?,
+    onSourceTap: (SourceTarget) -> Unit
+) {
     if (state.waitingForInput) {
         Text(
             text = stringResource(R.string.output_waiting_tap),
@@ -517,6 +542,8 @@ private fun CollapsedStrip(state: OutputRunState, onDiagnosticTap: (OutputDiagno
         OutputLineItem(
             line = last,
             onDiagnosticTap = onDiagnosticTap,
+            sourceTargetFor = sourceTargetFor,
+            onSourceTap = onSourceTap,
             singleLine = true,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
@@ -536,6 +563,8 @@ private fun OutputLineItem(
     line: OutputLine,
     onDiagnosticTap: (OutputDiagnostic) -> Unit,
     onApplyFix: (OutputDiagnostic) -> Unit = {},
+    sourceTargetFor: (List<SourceSpan>) -> SourceTarget? = { null },
+    onSourceTap: (SourceTarget) -> Unit = {},
     singleLine: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -551,7 +580,15 @@ private fun OutputLineItem(
         // severity on their own row, then the message, then the fix.
         val color = if (diagnostic.isError) Color(0xFFFF5555) else Color(0xFFFFB347)
         val fixable = CompilerDiagnostics.semicolonFixLabel(diagnostic) != null
-        Column(modifier = modifier.padding(vertical = 2.dp)) {
+        // Phase 105.1 — the whole row is the target, not only the underlined
+        // message: the location is what a finger aims at.
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable { onDiagnosticTap(diagnostic) }
+                .padding(vertical = 2.dp)
+        ) {
             Text(
                 text = diagnosticLocation(diagnostic),
                 color = Color(CodecPalette.MUTED_TEXT),
@@ -603,13 +640,66 @@ private fun OutputLineItem(
         )
         return
     }
-    Text(
-        text = line.text,
-        style = style,
-        maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-        overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
-        modifier = modifier
-    )
+    // Phase 105.1 — a traceback or a `grep -n` hit is not a compiler
+    // diagnostic, but it does name a line of the user's file. The echoed
+    // command is what the user typed, never a location.
+    val spans = remember(line) {
+        if (line.kind == OutputLineKind.COMMAND) emptyList() else DiagnosticSpan.find(line.text)
+    }
+    val maxLines = if (singleLine) 1 else Int.MAX_VALUE
+    val overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip
+    if (spans.isEmpty()) {
+        Text(text = line.text, style = style, maxLines = maxLines, overflow = overflow, modifier = modifier)
+        return
+    }
+    SourceLine(line.text, spans, style, maxLines, overflow, sourceTargetFor, onSourceTap, modifier)
+}
+
+/**
+ * Phase 105.1 — one line that names a source location. The underline appears
+ * once the disk has said the file is there, so what looks tappable is; a tap
+ * anywhere on the row counts, and the location under the finger wins.
+ */
+@Composable
+private fun SourceLine(
+    text: String,
+    spans: List<SourceSpan>,
+    style: TextStyle,
+    maxLines: Int,
+    overflow: TextOverflow,
+    sourceTargetFor: (List<SourceSpan>) -> SourceTarget?,
+    onSourceTap: (SourceTarget) -> Unit,
+    modifier: Modifier
+) {
+    val openable by produceState(emptyList<SourceSpan>(), text) {
+        value = withContext(Dispatchers.IO) { spans.filter { sourceTargetFor(listOf(it)) != null } }
+    }
+    if (openable.isEmpty()) {
+        Text(text = text, style = style, maxLines = maxLines, overflow = overflow, modifier = modifier)
+        return
+    }
+    val open: (Int) -> Unit = { offset ->
+        sourceTargetFor(DiagnosticSpan.candidates(text, offset, wholeLine = true))?.let(onSourceTap)
+    }
+    // The collapsed strip is one text line high and cannot give a row 48 dp.
+    val target = if (maxLines == 1) modifier else modifier.fillMaxWidth().heightIn(min = 48.dp)
+    Box(
+        modifier = target.clickable { open(openable.first().start) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        ClickableText(
+            text = buildAnnotatedString {
+                append(text)
+                openable.forEach {
+                    addStyle(SpanStyle(textDecoration = TextDecoration.Underline), it.start, it.end)
+                }
+            },
+            style = style,
+            maxLines = maxLines,
+            overflow = overflow,
+            onClick = open
+        )
+    }
 }
 
 /** `main.c:12:5` — or `main.c:12` when the compiler printed no column (TCC). */
