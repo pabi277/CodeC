@@ -14,9 +14,11 @@ top-level areas. **If you are looking for one phase, use the
 | [phases/](phases/) | **Phases through 108** (103–108 📋 PLANNED), grouped into 14 topics — see the [phase tracker](phases/README.md) |
 | [reference/](reference/) | External reference material (Spck Editor screenshots) |
 | [brand/](brand/) | Brand assets — the app icon masters (load-bearing for the icon pipeline) |
+| [ui-redesign/](ui-redesign/) | UI redesign documentation: strict session rules, documentation brief, consistency lock, image audit — read first for all UI work |
 
 ## Where do new docs go?
 
+- **UI redesign work** → `docs/ui-redesign/` — start from its README and `SESSION_RULES.md`.
 - **New phase** → `docs/phases/<category>/chat-phaseNN/` — the ceremony is in
   [getting-started/HOW_TO_CREATE_A_PHASE.md](getting-started/HOW_TO_CREATE_A_PHASE.md).
 - **New roadmap** → `docs/roadmaps/`; **new research** → `docs/research/`.
