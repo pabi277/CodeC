@@ -1,6 +1,8 @@
 # Phase 103 — Terminal selection + scroll rebuild
 
 **Status:** 🚧 IMPLEMENTED — device pass owed (owner: "Start Phase 103", 2026-10-14).
+**Combined 2026-12-23** on `arena/36eb93c7-codec`, the branch meant for `main`; see
+[`## Combined version`](#combined-version-2026-12-23) and [`DEVICE_ROUND.md`](DEVICE_ROUND.md).
 Commit 1 = 103.1 pure selection layer; commit 2 = 103.2 view wiring (handles, toolbar,
 Copy law) + scroll physics. The series moves to Phase 104; see `## Implementation`.
 
@@ -85,3 +87,29 @@ is not changed here.
 PART_103_2 device list. Phase 103 is not closed until the owner's device pass is
 recorded.
 
+## Combined version (2026-12-23)
+
+Phase 103 was built three times, on `arena/d900b6b1-codec`, `arena/3f8a6afe-codec` and
+`arena/4baff5b7-codec`. The owner's decision: compare them, build the best of them on
+`arena/36eb93c7-codec`, and leave the three unmerged.
+
+| Taken from | What | Why |
+|---|---|---|
+| `4baff5b7` (base) | Buffer-absolute selection, fling on the frame clock, 48 dp handles, all of Phase 104 | A selection stays on its text without being shifted after each output; the only branch with 104 |
+| `3f8a6afe` | Touch slop, a band derived from the theme's text colour, ✕, clear after Copy, strings in `strings.xml` | The stored band colours are nearly invisible on three of four themes |
+| `d900b6b1` | Slide after a long-press extends, double-tap selects, long-press haptic, cleanup when a gesture is torn down | The owner reached for these gestures in his first report |
+
+**Found while combining, and fixed:**
+
+- **1 px claimed the gesture.** The scroll detector consumed the touch at the first pixel of
+  movement, which cancelled the long-press and the tap beside it. `main`, `d900b6b1` and
+  `4baff5b7` all have it. It is a likely cause of "No copy with long press", not a proven one:
+  that needs the device round.
+- A knob whose row scrolled out of view was removed while it still held the finger, so its drag
+  never ended and the toolbar stayed hidden. The held knob now stays composed, and a removed
+  knob ends its own drag.
+- **Zoom with a full history** kept the oldest lines and dropped the newest ones above the
+  screen (`TerminalBuffer.resize`; on `main` too).
+
+**Not done:** a selection over text that a program then overwrites stays, and Copy gives what is
+highlighted. Selecting inside a full-screen program (`less`, `vim`) is still refused.

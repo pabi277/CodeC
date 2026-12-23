@@ -61,3 +61,19 @@ scrolls with the wheel on the alternate screen; a dead session says so and Enter
 a new one; a new tab opens in the previous tab's directory.
 
 **Device pass required.** Not claimed by this phase's commits.
+
+## Corrections on `arena/36eb93c7-codec` (2026-12-23)
+
+Three things in this phase did not do what the records above say. Checked by running the real
+programs, not by reading:
+
+- **104.3 alt-scroll never fired for `less`.** It waited for DEC mode 1007, which `less` does not
+  send (a real `less` emits 1049 only). The alternate screen without mouse tracking is now enough,
+  as in Termux.
+- **104.3 new-tab folder was undone by the profile.** The login profile ends with
+  `cd "$CODEC_PROJECTS"`. The app now passes `CODEC_START_DIR`, and the profile chooses the folder
+  once per tab.
+- **The `\[ \]` prompt fix broke Android's sh.** Without an installed bash (every fresh install)
+  the prompt read `\[\]codec $`. Each shell now gets its own form; checked in bash, mksh and dash.
+
+Device rows: [`../chat-phase103/DEVICE_ROUND.md`](../chat-phase103/DEVICE_ROUND.md), section 3.
