@@ -1621,6 +1621,10 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         if (_projectName.value == projectName && _activeTabPath.value == null) {
             _codeText.value = TextFieldValue("")
             _isDirty.value = false
+            // Typing here creates a new file; it must not replace an existing one.
+            val root = ProjectManager(context).project(projectName)?.root ?: return
+            _fileName.value = (sequenceOf("main.c") + generateSequence(2) { it + 1 }.map { "main_$it.c" })
+                .first { !File(root, it).exists() }
         }
     }
 
@@ -2275,7 +2279,12 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             _projectName.value = info.name
             val entry = runCatching {
                 drawerEntries(FileTreeRepository.buildTree(info.root, include = { ProjectFilesPolicy.visible(it.name, it.isDirectory) }).children)
-                    .firstOrNull { !it.isDirectory && isTextLikeFile(it.name) }
+                    .firstOrNull { entry ->
+                        !entry.isDirectory && isTextLikeFile(entry.name) &&
+                            // One the editor can really show, not only one named like text.
+                            ProjectPathUtils.resolveInside(info.root, entry.relativePath)
+                                ?.let(EditorFileReader::readTextOrNull) != null
+                    }
             }.getOrNull()
             if (entry != null) {
                 openFile(appContext, info.name, entry.relativePath)
