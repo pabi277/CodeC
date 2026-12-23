@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-/** Crash #123: a file the editor cannot hold is refused or shown plain, never loaded blindly. */
+/** Crash #123: what the editor reads, and what it never loads blindly. */
 class EditorFileReaderTest {
 
     private lateinit var dir: File
@@ -51,10 +51,9 @@ class EditorFileReaderTest {
     }
 
     @Test
-    fun `a line too long to draw is refused even in a file of allowed size`() {
-        val limit = EditorFileLimits.MAX_LINE_CHARS
-        assertEquals(EditorFileRead.TooLarge, EditorFileReader.read(file("a.html", "x\n" + "A".repeat(limit + 1))))
-        assertTrue(EditorFileReader.read(file("b.html", "A".repeat(limit) + "\nx")) is EditorFileRead.Text)
+    fun `a page of many megabytes on one line is read, not refused`() {
+        val page = "x\n" + "A".repeat(12_000_000)
+        assertEquals(EditorFileRead.Text(page), EditorFileReader.read(file("a.html", page)))
     }
 
     @Test

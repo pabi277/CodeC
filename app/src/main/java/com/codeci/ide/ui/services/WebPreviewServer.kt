@@ -117,15 +117,22 @@ class WebPreviewServer private constructor(
             )
             return
         }
-        val bytes = runCatching { file.readBytes() }.getOrNull()
-        if (bytes == null) {
+        // Streamed, not read whole: a page with its images inside can be many MB.
+        val body = runCatching { file.inputStream() }.getOrNull()
+        if (body == null) {
             respond(
                 output, 500, "text/plain; charset=utf-8",
                 "Read failed".toByteArray(), withBody = method != "HEAD"
             )
             return
         }
-        respond(output, 200, contentTypeFor(file.name), bytes, withBody = method != "HEAD")
+        body.use { input ->
+            runCatching {
+                output.write(headerFor(200, contentTypeFor(file.name), file.length()))
+                if (method != "HEAD") input.copyTo(output)
+                output.flush()
+            }
+        }
     }
 
     private fun respond(
@@ -135,25 +142,28 @@ class WebPreviewServer private constructor(
         body: ByteArray,
         withBody: Boolean
     ) {
+        runCatching {
+            output.write(headerFor(status, contentType, body.size.toLong()))
+            if (withBody) output.write(body)
+            output.flush()
+        }
+    }
+
+    private fun headerFor(status: Int, contentType: String, length: Long): ByteArray {
         val reason = when (status) {
             200 -> "OK"
             404 -> "Not Found"
             405 -> "Method Not Allowed"
             else -> "Internal Server Error"
         }
-        val header = buildString {
+        return buildString {
             append("HTTP/1.1 $status $reason\r\n")
             append("Content-Type: $contentType\r\n")
-            append("Content-Length: ${body.size}\r\n")
+            append("Content-Length: $length\r\n")
             append("Cache-Control: no-store\r\n")
             append("Connection: close\r\n")
             append("\r\n")
         }.toByteArray(Charsets.ISO_8859_1)
-        runCatching {
-            output.write(header)
-            if (withBody) output.write(body)
-            output.flush()
-        }
     }
 
     companion object {

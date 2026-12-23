@@ -82,4 +82,17 @@ class ProjectEntryFileTest {
         // full relative path: src/main.c before src/util.c.
         assertEquals("src/main.c", ProjectEntryFile.pick(candidates, null))
     }
+
+    @Test
+    fun `an imported project opens on its main file`() {
+        fun pick(vararg paths: String, default: String? = null) = ProjectEntryFile.pickImported(paths.toList(), default)
+        assertEquals("report.html", pick("findings.json", "meta.json", "report.html", "w360.png"))
+        assertEquals("site/index.html", pick("site/about.html", "site/index.html", "README.md"))
+        assertEquals("app/main.py", pick("a.py", "app/main.py", "app/util.py"))
+        assertEquals("a.py", pick("a.py", "app/main.py", default = "a.py"))
+        assertEquals("README.md", pick("LICENSE", "README.md", "data.json"))
+        assertEquals("a.txt", pick("node_modules/x/index.js", ".git/hooks/a.sh", "__MACOSX/a.c", "a.txt"))
+        assertEquals(null, pick("photo.png", "clip.mp4"))
+        assertEquals(null, pick())
+    }
 }

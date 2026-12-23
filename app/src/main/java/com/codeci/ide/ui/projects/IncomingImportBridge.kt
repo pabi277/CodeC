@@ -4,7 +4,6 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.codeci.ide.ui.editor.EditorFileReader
 import com.codeci.ide.ui.utils.AppLogger
 import com.codeci.ide.ui.utils.FileNameUtils
 import java.io.File
@@ -56,7 +55,7 @@ object IncomingImportBridge {
 
     /**
      * Extracts a shared ZIP into a fresh project under `CodeC/projects` and
-     * returns the first text file so the editor opens the import directly, or
+     * returns its main file so the editor opens the import directly, or
      * null when the archive is empty, damaged or cannot be read.
      */
     fun importZip(context: Context, uri: Uri): IncomingImport? = guarded(uri) {
@@ -92,7 +91,7 @@ object IncomingImportBridge {
             ProjectTransfer.importZip(source, projectRoot)
             IncomingImport(
                 projectName = projectRoot.name,
-                fileName = findFirstTextFile(projectRoot),
+                fileName = entryFile(projectRoot),
                 mimeType = "application/zip",
             )
         }
@@ -143,19 +142,14 @@ object IncomingImportBridge {
         queryDisplayName(resolver, uri)
             ?: uri.lastPathSegment?.substringAfterLast('/')?.let { Uri.decode(it) }
 
-    private fun findFirstTextFile(root: File): String {
-        val textExt = setOf(
-            "c", "h", "cpp", "hpp", "py", "js", "ts", "css", "html", "htm",
-            "json", "md", "txt", "sh", "go", "rs", "rb", "php", "lua", "java", "kt", "xml"
-        )
-        val candidates = root.walkTopDown()
-            .filter { it.isFile && it.extension.lowercase() in textExt }
-            .sortedBy { it.path }
-            .toList()
-        // One the editor can really show; else the first, so its refusal is explained.
-        val first = candidates.firstOrNull { EditorFileReader.readTextOrNull(it) != null }
-            ?: candidates.firstOrNull()
-        return first?.toRelativeString(root) ?: ""
+    /** The project's main file: opening it is what makes the project open directly. */
+    private fun entryFile(root: File): String {
+        val paths = root.walkTopDown().filter { it.isFile }
+            .map { it.relativeTo(root).invariantSeparatorsPath }.toList()
+        val launchDefault = runCatching {
+            ProjectConfig.fromJson(File(root, ".codec/project.json").readText(), root.name).launchDefault
+        }.getOrNull()
+        return ProjectEntryFile.pickImported(paths, launchDefault) ?: ""
     }
 
     private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? {

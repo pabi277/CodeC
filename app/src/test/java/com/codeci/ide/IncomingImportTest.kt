@@ -1,6 +1,5 @@
 package com.codeci.ide
 
-import com.codeci.ide.ui.editor.EditorFileLimits
 import com.codeci.ide.ui.projects.IncomingImportBridge
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -56,14 +55,19 @@ class IncomingImportTest {
 
     // Crash #123: a PagePulse report has its screenshots inlined on one huge line.
     @Test
-    fun `a zip opens a file the editor can hold`() {
-        val heavy = "<img src=" + "A".repeat(EditorFileLimits.MAX_LINE_CHARS + 1)
-        val mixed = zip("a-report.html" to heavy, "w360.png" to "\u0000", "z-notes.md" to "# hi")
-        val import = IncomingImportBridge.importZipFrom(root, "r.zip") { ByteArrayInputStream(mixed) }
-        assertEquals("z-notes.md", import?.fileName)
-        val only = zip("report.html" to heavy)
-        val refused = IncomingImportBridge.importZipFrom(root, "s.zip") { ByteArrayInputStream(only) }
-        assertEquals("still offered, so the editor can say why", "report.html", refused?.fileName)
+    fun `a report with megabytes on one line opens on the report`() {
+        val heavy = "<img src=" + "A".repeat(3_000_000)
+        val bytes = zip("findings.json" to "{}", "report.html" to heavy, "w360.png" to "\u0000")
+        val import = IncomingImportBridge.importZipFrom(root, "r.zip") { ByteArrayInputStream(bytes) }
+        assertEquals("report.html", import?.fileName)
+    }
+
+    @Test
+    fun `a zip with nothing to edit still opens its project`() {
+        val bytes = zip("w360.png" to "\u0000")
+        val import = IncomingImportBridge.importZipFrom(root, "pics.zip") { ByteArrayInputStream(bytes) }
+        assertEquals("pics", import?.projectName)
+        assertEquals("", import?.fileName)
     }
 
     @Test
@@ -83,7 +87,7 @@ class IncomingImportTest {
     }
 
     @Test
-    fun `a good zip opens on its first text file`() {
+    fun `a good zip opens on its main file`() {
         val imported = IncomingImportBridge.importZipFrom(root, "demo.zip") {
             ByteArrayInputStream(zip("main.c" to "int main(){}", "a.bin" to "x"))
         }

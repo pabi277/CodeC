@@ -100,7 +100,7 @@ class AiLevel2WiringTest {
         // (agentAsk), which takes the same live buffer into the same preview
         // gate. The Level 2 method stays compiled as the documented rollback.
         assertTrue(editor.contains("aiViewModel.agentAsk("))
-        assertTrue(editor.contains("openText = buffer.text"))
+        assertTrue(editor.contains("openText = viewModel.completeCode()"))
         assertTrue(editor.contains("openDirty = viewModel.isDirty.value"))
         assertEquals(1, Regex("onAskProject = aiAskProject").findAll(editor).count())
         assertEquals(1, Regex("aiViewModel\\.agentAsk\\(").findAll(editor).count())

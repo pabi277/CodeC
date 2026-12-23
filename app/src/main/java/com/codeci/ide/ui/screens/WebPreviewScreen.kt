@@ -90,6 +90,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+import com.codeci.ide.ui.editor.EditorImageFiles
 import com.codeci.ide.ui.projects.ProjectManager
 import com.codeci.ide.ui.projects.ProjectPathUtils
 import com.codeci.ide.ui.utils.FileManager
@@ -692,7 +693,7 @@ fun WebPreviewScreen(
         when {
             file == null -> viewModel.reportError("Cannot resolve file: ${fileName ?: ""}")
             !file.exists() || !file.isFile -> viewModel.reportError("File not found: ${file.name}")
-            !WebFileSupport.isPreviewable(file.name) ->
+            !WebFileSupport.isPreviewable(file.name) && !EditorImageFiles.isImage(file.name) ->
                 viewModel.reportError("Preview supports HTML and Markdown files")
             else -> {
                 viewModel.clearError()

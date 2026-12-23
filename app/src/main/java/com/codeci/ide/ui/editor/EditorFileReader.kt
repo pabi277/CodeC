@@ -9,19 +9,17 @@ import java.io.File
  * Crash #123 (2026-12-23): a shared ZIP held a `report.html` with its
  * screenshots inlined as base64, megabytes of text on single lines. The syntax
  * analyser copies every line several times and the renderer needs four bytes
- * per character of a drawn line, so the app's 256 MB heap ran out.
+ * per character of a drawn line, so the app's 256 MB heap ran out. Such a file
+ * opens with that data hidden ([HiddenText]); it is not refused.
  *
  * Pure Kotlin and `java.io` only: host-tested.
  */
 object EditorFileLimits {
 
-    /** Larger files are not opened. The buffer lives in several copies at once. */
-    const val MAX_FILE_BYTES = 4L * 1024L * 1024L
+    /** Larger files are not edited: their text alone would not fit in memory safely. */
+    const val MAX_FILE_BYTES = 32L * 1024L * 1024L
 
-    /** A longer line cannot be laid out and drawn safely, whatever the file size. */
-    const val MAX_LINE_CHARS = 1_000_000
-
-    /** Above either of these a file opens as plain text, without colours. */
+    /** Above either of these the buffer is shown as plain text, without colours. */
     const val MAX_HIGHLIGHT_CHARS = 1_000_000
     const val MAX_HIGHLIGHT_LINE_CHARS = 50_000
 
@@ -51,11 +49,18 @@ object EditorFileLimits {
     }
 }
 
+/** Files that are looked at, not edited: the preview shows them. */
+object EditorImageFiles {
+    private val EXTENSIONS = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "ico")
+
+    fun isImage(path: String): Boolean = path.substringAfterLast('.', "").lowercase() in EXTENSIONS
+}
+
 /** The answer to "can the editor show this file?". */
 sealed interface EditorFileRead {
     data class Text(val text: String) : EditorFileRead
 
-    /** Too many bytes, or a line too long to draw. */
+    /** Over [EditorFileLimits.MAX_FILE_BYTES]. */
     data object TooLarge : EditorFileRead
 
     /** An image, a compiled program, an archive: editing it as text would damage it. */
@@ -74,14 +79,8 @@ object EditorFileReader {
             when {
                 EditorFileLimits.looksBinary(sample(file)) -> EditorFileRead.NotText
                 tooLarge -> EditorFileRead.TooLarge
-                else -> {
-                    val text = file.readText()
-                    if (EditorFileLimits.hasLineLongerThan(text, EditorFileLimits.MAX_LINE_CHARS)) {
-                        EditorFileRead.TooLarge
-                    } else {
-                        EditorFileRead.Text(text)
-                    }
-                }
+                // Not readText(): its growing buffer needs several times the file's size.
+                else -> EditorFileRead.Text(String(file.readBytes(), Charsets.UTF_8))
             }
         } catch (e: Exception) {
             EditorFileRead.Unreadable

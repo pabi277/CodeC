@@ -31,6 +31,7 @@ import com.codeci.ide.ui.editor.DiagnosticSeverity
 import com.codeci.ide.ui.editor.EditorDiagnostic
 import com.codeci.ide.ui.editor.EditorFileRead
 import com.codeci.ide.ui.editor.EditorFileReader
+import com.codeci.ide.ui.editor.EditorImageFiles
 import com.codeci.ide.ui.editor.EditorLineOps
 import com.codeci.ide.ui.editor.EditorOpenMode
 import com.codeci.ide.ui.editor.InstallResumePolicy
@@ -43,6 +44,7 @@ import com.codeci.ide.ui.editor.EditorUndoManager
 import com.codeci.ide.ui.editor.FileTreeCollapse
 import com.codeci.ide.ui.editor.FileTreeMemory
 import com.codeci.ide.ui.editor.FindOptions
+import com.codeci.ide.ui.editor.HiddenText
 import com.codeci.ide.ui.editor.FindOutcome
 import com.codeci.ide.ui.editor.FindReplaceEngine
 import com.codeci.ide.ui.editor.LineEndings
@@ -349,11 +351,36 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         noticeFor(NoticePolicy.openFailureNotice(name))
     }
 
+    /** Stretches of text too long to draw; put back whenever a buffer is written (#123). */
+    private val hiddenText = HiddenText()
+
+    /** File text → buffer text: LF endings, with oversized data hidden behind markers. */
+    private fun bufferText(text: String): String = hiddenText.hide(LineEndings.normalizeToLf(text))
+
     /**
-     * The one way a file's text enters a buffer when the user opens it. A file
-     * the editor cannot hold is refused with its own message (crash #123).
+     * Buffer text → the complete text for the disk, or null when a marker was
+     * changed. Writing then would destroy the user's data, so the save stops.
      */
-    private fun readForEditor(file: File, name: String): String? =
+    private fun completeText(context: Context, text: String): String? =
+        hiddenText.restore(text) ?: run {
+            _userMessage.value = context.getString(R.string.hidden_text_damaged)
+            null
+        }
+
+    /** Why a save failed, in the words that tell the user what to do about it. */
+    private fun saveFailure(context: Context): String = context.getString(
+        if (hiddenText.restore(_codeText.value.text) == null) R.string.hidden_text_damaged
+        else R.string.file_save_failed
+    )
+
+    /** The active buffer with everything in it: what the AI must read, never a marker. */
+    fun completeCode(): String = _codeText.value.text.let { hiddenText.restore(it) ?: it }
+
+    /**
+     * The one way a file's text enters a buffer when the user opens it. What is
+     * not text goes to the preview when the preview can show it.
+     */
+    private fun readForEditor(file: File, name: String, project: String?): String? =
         when (val read = EditorFileReader.read(file)) {
             is EditorFileRead.Text -> read.text
             EditorFileRead.Unreadable -> {
@@ -361,7 +388,12 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
                 null
             }
             else -> {
-                noticeFor(NoticePolicy.refusedOpenNotice(read))
+                val preview = webPreviewHandler
+                if (preview != null && (EditorImageFiles.isImage(name) || WebFileSupport.isHtml(name))) {
+                    preview(project, name)
+                } else {
+                    noticeFor(NoticePolicy.refusedOpenNotice(read))
+                }
                 null
             }
         }
@@ -1576,6 +1608,18 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         }
     }
 
+    /** Opens [projectName] with an empty buffer: it has no file the editor can show. */
+    fun openProjectWithoutFile(context: Context, projectName: String) {
+        captureContext(context)
+        switchContext(context, projectName)
+        // switchContext keeps the old buffer for an empty project; that text
+        // belongs to the project the user just left.
+        if (_projectName.value == projectName && _activeTabPath.value == null) {
+            _codeText.value = TextFieldValue("")
+            _isDirty.value = false
+        }
+    }
+
     private fun openProjectFile(context: Context, projectName: String, relativePath: String) {
         val safe = ProjectPathUtils.sanitizeRelativePath(relativePath) ?: return failOpen(relativePath)
         val info = ProjectManager(context).project(projectName) ?: return failOpen(relativePath)
@@ -1585,7 +1629,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             (_activeTabPath.value == safe || _openTabs.value.any { it.relativePath == safe })
         val content = if (alreadyOpen) "" else {
             val file = ProjectPathUtils.resolveInside(info.root, safe) ?: return failOpen(safe)
-            readForEditor(file, safe) ?: return
+            readForEditor(file, safe, info.name) ?: return
         }
         // Phase 46.2 — arriving here from another mode is a mode flip; the
         // PROJECT side of it is decided before any early return.
@@ -1628,7 +1672,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         // Phase 16: the buffer always lives in LF; the file's native ending is
         // remembered on the tab and re-expanded on save (Spck-style, no reflow).
         val ending = LineEndings.detect(content)
-        val normalized = LineEndings.normalizeToLf(content)
+        val normalized = bufferText(content)
         stashActiveTabBuffer(_codeText.value)
         resetCaretForOpen()
         val tab = EditorTab(safe, TextFieldValue(normalized), normalized, ending)
@@ -1673,9 +1717,9 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         // autosave so un-typed keystrokes land on disk, then read the file's
         // truth from disk (PART_46_2 exit 6; the money test).
         flushAutoSave()
-        val content = readForEditor(file, safe) ?: return
+        val content = readForEditor(file, safe, info.name) ?: return
         val ending = LineEndings.detect(content)
-        val normalized = LineEndings.normalizeToLf(content)
+        val normalized = bufferText(content)
         resetCaretForOpen()
         val tab = EditorTab(safe, TextFieldValue(normalized), normalized, ending)
         _openTabs.value = listOf(tab)
@@ -1710,7 +1754,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             return
         }
         val file = FileManager(context).fileFor(safe) ?: return failOpen(safe)
-        val content = readForEditor(file, safe) ?: return
+        val content = readForEditor(file, safe, null) ?: return
         _openMode.value = EditorOpenMode.SCRATCH
         stashActiveTabBuffer(_codeText.value)
         resetCaretForOpen()
@@ -1719,7 +1763,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         _fileName.value = safe
         // Phase 16: scratch files display normalized too, but they always
         // save LF (the single-files folder has no config to carry an ending).
-        val normalized = LineEndings.normalizeToLf(content)
+        val normalized = bufferText(content)
         _codeText.value = TextFieldValue(normalized)
         scratchSavedText = normalized
         _activeLineEnding.value = LineEndings.LF
@@ -1747,7 +1791,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val loaded = candidates.mapNotNull { leaf ->
             val content = EditorFileReader.readTextOrNull(leaf.file) ?: return@mapNotNull null
             val ending = LineEndings.detect(content)
-            val normalized = LineEndings.normalizeToLf(content)
+            val normalized = bufferText(content)
             EditorTab(leaf.relativePath, TextFieldValue(normalized), normalized, ending)
         }
         if (loaded.isEmpty()) return
@@ -1808,7 +1852,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val path = _activeTabPath.value ?: return
         if (_openTabs.value.size <= 1) return
         if (!saveFile(context)) {
-            _userMessage.value = context.getString(R.string.file_save_failed)
+            _userMessage.value = saveFailure(context)
             return
         }
         closeTab(context, path, saveFirst = false)
@@ -1853,7 +1897,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         if (dirty && saveFirst) {
             val project = _projectName.value
             if (project == null || !writeProjectFile(context, project, path, text)) {
-                _userMessage.value = context.getString(R.string.file_save_failed)
+                _userMessage.value = saveFailure(context)
                 return
             }
         }
@@ -2556,7 +2600,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         updateTab(path) { it.copy(lineEnding = next) }
         val tab = _openTabs.value.firstOrNull { it.relativePath == path } ?: return
         if (!writeProjectFile(appContext, project, path, tab.savedText, next)) {
-            _userMessage.value = appContext.getString(R.string.file_save_failed)
+            _userMessage.value = saveFailure(appContext)
         }
     }
 
@@ -2672,9 +2716,10 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val safe = ProjectPathUtils.sanitizeRelativePath(relativePath) ?: return false
         if (com.codeci.ide.ui.projects.GitDiscardEditors.blocks(info.root, safe)) return false
         val file = ProjectPathUtils.resolveInside(info.root, safe) ?: return false
+        val complete = completeText(context, text) ?: return false
         return runCatching {
             file.parentFile?.mkdirs()
-            file.writeText(LineEndings.toNative(text, lineEnding))
+            file.writeText(LineEndings.toNative(complete, lineEnding))
         }.isSuccess
     }
 
@@ -2709,7 +2754,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         }
         val safe = FileNameUtils.sanitizeFileName(nameToSave) ?: return false
         val fm = FileManager(context)
-        val success = fm.saveFile(safe, text)
+        val success = fm.saveFile(safe, completeText(context, text) ?: return false)
         if (success) {
             _fileName.value = WebFileSupport.normalizeFileName(safe)
             scratchSavedText = text
@@ -2771,7 +2816,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
                 "Could not reload the restored file. Reopen it before editing."
             }
             val ending = LineEndings.detect(content)
-            val normalized = LineEndings.normalizeToLf(content)
+            val normalized = bufferText(content)
             val restored = EditorTab(path, TextFieldValue(normalized), normalized, ending)
             updateTab(path) { restored }
             undoManagers.remove(path) // Never clear another tab's history.
@@ -2798,7 +2843,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             if (!file.isFile || !file.canRead()) return
             val content = EditorFileReader.readTextOrNull(file) ?: return
             val ending = LineEndings.detect(content)
-            val normalized = LineEndings.normalizeToLf(content)
+            val normalized = bufferText(content)
             val tab = EditorTab(path, TextFieldValue(normalized), normalized, ending)
             updateTab(path) { tab }
             _fileName.value = path
@@ -2808,7 +2853,8 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             _isDirty.value = false
         } else {
             val fm = FileManager(context)
-            val content = fm.fileFor(_fileName.value)?.let(EditorFileReader::readTextOrNull) ?: return
+            val raw = fm.fileFor(_fileName.value)?.let(EditorFileReader::readTextOrNull) ?: return
+            val content = bufferText(raw)
             scratchSavedText = content
             resetCaretForOpen()
             _codeText.value = TextFieldValue(content)
@@ -2833,10 +2879,10 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         for (tab in _openTabs.value) {
             if (tab.relativePath == active) {
                 if (_isDirty.value) {
-                    out[tab.relativePath] = _codeText.value.text
+                    out[tab.relativePath] = completeCode()
                 }
             } else if (tab.buffer.text != tab.savedText) {
-                out[tab.relativePath] = tab.buffer.text
+                out[tab.relativePath] = hiddenText.restore(tab.buffer.text) ?: tab.buffer.text
             }
         }
         return out
@@ -2889,7 +2935,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             if (!file.isFile || !file.canRead()) continue
             val raw = EditorFileReader.readTextOrNull(file) ?: continue
             val ending = LineEndings.detect(raw)
-            val normalized = LineEndings.normalizeToLf(raw)
+            val normalized = bufferText(raw)
             expandAncestors(path.substringBeforeLast('/', ""))
             val existing = _openTabs.value.firstOrNull { it.relativePath == path }
             if (existing != null) {
@@ -2979,7 +3025,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             if (file == null || !file.isFile || !file.canRead()) return@mapNotNull null
             val content = EditorFileReader.readTextOrNull(file) ?: return@mapNotNull null
             val ending = LineEndings.detect(content)
-            val normalized = LineEndings.normalizeToLf(content)
+            val normalized = bufferText(content)
             EditorTab(tab.relativePath, TextFieldValue(normalized), normalized, ending)
         }
         _openTabs.value = reloaded
@@ -3053,7 +3099,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val appContext = context.applicationContext
         captureContext(appContext)
         if (!saveFile(appContext)) {
-            _userMessage.value = appContext.getString(R.string.file_save_failed)
+            _userMessage.value = saveFailure(appContext)
             return
         }
         val profile = LanguageRegistry.forFile(_fileName.value)
@@ -3146,7 +3192,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val file = if (sourceRef.startsWith('/')) File(sourceRef) else File(workDir, sourceRef)
         val text = runCatching { file.readText() }.getOrNull() ?: return
         val before = _codeText.value
-        val normalized = LineEndings.normalizeToLf(text)
+        val normalized = bufferText(text)
         if (normalized == before.text) {
             _outputState.value = _outputState.value.copy(
                 phase = OutputPhase.DONE,
@@ -3174,7 +3220,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val appContext = context.applicationContext
         captureContext(appContext)
         if (!saveFile(appContext)) {
-            _userMessage.value = appContext.getString(R.string.file_save_failed)
+            _userMessage.value = saveFailure(appContext)
             return
         }
         val profile = LanguageRegistry.testProfileForFile(_fileName.value)
@@ -3531,7 +3577,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         val appContext = context.applicationContext
         captureContext(appContext)
         if (!saveFile(appContext)) {
-            _userMessage.value = appContext.getString(R.string.file_save_failed)
+            _userMessage.value = saveFailure(appContext)
             return
         }
         // A targeted run compiles the TARGET file's on-disk content. If that
