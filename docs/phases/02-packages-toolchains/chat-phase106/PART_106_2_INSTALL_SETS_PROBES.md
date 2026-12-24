@@ -65,14 +65,24 @@ breaking one root's binary flips its card back to unverified with the root named
 - **Language servers.** The three `vscode-*` servers have no version flag; a healthy one stops with
   "Use arguments of createConnection". That sentence is their check.
 
-## Found, not fixed: the CSS and JSON language servers
+## The CSS and JSON language servers: found broken, fixed 2026-12-23
 
-Their npm package, `@zed-industries/vscode-langservers-extracted`, is broken: in 4.10.8, 4.10.7, 4.10.4
-and 4.10.2 the CSS and JSON servers stop with "Cannot find module" (HTML works in 4.10.8 and 4.10.7; run
-in the sandbox, not on a phone). The two cards install and then honestly say *not verified*. The original
-package, `vscode-langservers-extracted` 4.10.0, starts all three. Changing the publisher of a package
-that users install is the owner's decision, and `IntelliSenseCatalogTest` pins the present one.
+**Found.** Their npm package was `@zed-industries/vscode-langservers-extracted`. In 4.10.8, 4.10.7, 4.10.4
+and 4.10.2 the CSS and JSON servers stop with "Cannot find module" (HTML works in 4.10.8 and 4.10.7). The
+two cards installed and honestly said *not verified*; the owner saw that on his phone (row 28).
 
-**For the fix:** both packages claim the same program names, so `npm install -g` of the original stops with
-`EEXIST` where the broken one is installed. `npm uninstall -g @zed-industries/vscode-langservers-extracted`
-first (it succeeds when nothing is there), then the install: all three start (tried in the sandbox).
+**Fixed** on his answer *"Yes, fix it"*: the cards install the original, `vscode-langservers-extracted`
+4.10.0 (MIT, same program names). Tried in the sandbox with the phone's versions, Node 26.4.0 and npm
+11.19.0; **the phone itself is owed** (device rows 30–32).
+
+- **The old package goes first.** Both own the same program names: npm refuses the new one with `EEXIST`,
+  and installing it with `--force` before removing the old one deletes all three programs. So RETRY and
+  REINSTALL run `npm cache add` (stops here without internet, nothing lost), `npm uninstall -g` of the old
+  one, then the install. UNINSTALL names both packages.
+- **One install, three cards.** The package holds the HTML, CSS and JSON servers. After an install for one
+  card, all three programs are checked; before, the other two kept their old verdict.
+- **The JSON card promised too much.** The server offers nothing special for `package.json`: CodeC
+  configures no schemas. The card now names what it does: completion from the `$schema` a file names, and
+  of names already used in the file.
+- **Security notices** (`npm audit`): the same six in both packages; the two severe ones are in the
+  Markdown server's parser, which CodeC does not start.

@@ -233,6 +233,38 @@ class InstallSetTest {
     }
 
     @Test
+    fun `a retry on CSS clears the broken package first and checks its two neighbours`() {
+        val servers = listOf("html", "css", "json").map { card("intellisense-$it-vscode") }
+        val (html, css, json) = servers.map { it.roots.last() }
+        fun disk(written: String) = mapOf(npmKey to there("p1")) +
+            listOf(html, css, json).associate { it.key to RootFacts(true, true, "s$written", written = written) }
+
+        // The phone as it is: the old package, HTML runs, the other two do not.
+        val old = disk("1")
+        val before = PackagesState(
+            loaded = true, cards = servers + node, facts = old,
+            records = mapOf(html.key to ok("s1"), css.key to bad("s1"), json.key to bad("s1"), npmKey to ok("p1")),
+        )
+        assertEquals(CardFace.FAILED, before.statusOf(servers[1]).face)
+        var s = before.starting(servers[1], 100)
+        assertEquals(
+            "npm cache add vscode-langservers-extracted && " +
+                "npm uninstall -g @zed-industries/vscode-langservers-extracted && " +
+                "npm install -g --force vscode-langservers-extracted",
+            InstallSets.fixCommand(s.runs.getValue(servers[1].id).roots, s.facts),
+        )
+
+        // Between the two npm steps the programs are gone: not the end of the install.
+        s = s.look(mapOf(npmKey to there("p1")), null, 110)
+        assertTrue(s.busy)
+        s = s.look(disk("2"), null, 130)
+        assertFalse(s.busy)
+        assertEquals("all three programs were replaced; npm was not", setOf(html.key, css.key, json.key), s.checking)
+        for (root in listOf(html, css, json)) s = s.checked(root, ok("s2"))
+        for (card in servers) assertEquals(card.id, CardFace.VERIFIED, s.statusOf(card).face)
+    }
+
+    @Test
     fun `a manual refresh frees a tool install that failed in silence`() {
         val tool = tsServer.roots.last()
         val run = InstallRun(tsServer.id, listOf(tool), startedAtSec = 100)
@@ -250,6 +282,11 @@ class InstallSetTest {
         assertEquals("pkg uninstall -y npm && pkg uninstall -y nodejs", InstallSets.removeCommand(node.roots))
         assertEquals("pkg uninstall -y lua54", InstallSets.removeCommand(card("lua54").roots))
         assertEquals("npm uninstall -g typescript typescript-language-server", InstallSets.removeCommand(tsServer.roots))
+        assertEquals(
+            "whichever of the two packages the phone has",
+            "npm uninstall -g vscode-langservers-extracted @zed-industries/vscode-langservers-extracted",
+            InstallSets.removeCommand(card("intellisense-css-vscode").roots),
+        )
         for (id in listOf("bash", "coreutils", "curl", "tcc")) assertNull(id, InstallSets.removeCommand(card(id).roots))
     }
 

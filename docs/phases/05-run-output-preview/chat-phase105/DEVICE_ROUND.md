@@ -56,6 +56,16 @@ print(y)
 | 28 | Install cards you do not have yet, as many as you like. | Each one installs and ends with ✓. **Known exception:** the CSS and JSON language servers end as NOT VERIFIED. |
 | 29 | The Git panel's own install button, if Git is not installed. | Works as before. |
 
+### CSS and JSON helpers, after the fix (not reported yet)
+
+Needs the build made after the fix, and internet.
+
+| # | Do | Expect |
+|---|---|---|
+| 30 | In Packages, tap **RETRY** on *IntelliSense: CSS*. | It ends with ✓. *IntelliSense: JSON* and *HTML* are checked by themselves and get ✓ too. |
+| 31 | Open a `.css` file, type `a { mar` | Suggestions such as `margin`. |
+| 32 | **UNINSTALL** on one of the three, then **INSTALL**. | All three go, then all three come back with ✓. |
+
 *"Removing a package from the manifest removes its card"* cannot be tried on a phone without a publish.
 Row 17 shows it for the five packages that are not published; the rule itself is a host test
 (`ManifestCatalogTest`).

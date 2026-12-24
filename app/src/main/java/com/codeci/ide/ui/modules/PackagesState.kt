@@ -115,8 +115,12 @@ data class PackagesState(
             if (run.active) InstallSets.advance(run, decide(run), nowSec) else run
         }
         val ended = next.filter { (id, run) -> !run.active && runs[id]?.active == true }.values
-        val toCheck = ended.flatMap { it.roots }
-            .filter { !it.prerequisite && facts[it.key]?.executable == true }.map { it.key }
+        val touched = ended.flatMap { it.roots }.filterNot { it.prerequisite }
+        // One npm package holds the HTML, CSS and JSON servers: installing it for one
+        // card has replaced the programs of the other two as well.
+        val shared = touched.filter { it.source == RootSource.TOOL }.map { it.installCommand }.toSet()
+        val toCheck = (touched + roots.filter { it.source == RootSource.TOOL && it.installCommand in shared })
+            .map { it.key }.filter { facts[it]?.executable == true }
         val left = removals.filter { (id, since) ->
             val owned = cards.firstOrNull { it.id == id }?.roots.orEmpty().filterNot { it.prerequisite }
             nowSec - since < REMOVAL_LIMIT_SEC && owned.any { facts[it.key]?.present == true }

@@ -2412,8 +2412,11 @@ The screenshot observations and deterministic replay are kept separate in the [P
   missing. *NOT VERIFIED*: RETRY downloads and installs only that package again. In the Terminal the same
   is `pkg install --reinstall <name>`; without the flag `pkg` answers "already the newest version" and
   changes nothing.
-- **Known.** The CSS and JSON language servers stay NOT VERIFIED. Their npm package is broken
-  ("Cannot find module"), and RETRY does not help.
+- **The CSS and JSON language servers** were NOT VERIFIED in builds before 1563: the npm package CodeC
+  used has no files for them ("Cannot find module"). Newer builds use the original package. Tap RETRY on
+  one of the two cards, with internet: it removes the old package, installs the original, and checks HTML,
+  CSS and JSON. By hand, `npm install -g vscode-langservers-extracted` stops with `EEXIST` until
+  `npm uninstall -g @zed-industries/vscode-langservers-extracted` has run.
 
 ## 70. `pip install pandas` (or numpy, pillow, lxml …) fails with pages of build errors
 
