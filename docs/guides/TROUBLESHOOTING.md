@@ -2435,3 +2435,15 @@ The screenshot observations and deterministic replay are kept separate in the [P
 - **pandas.** Needs a package built by CodeC: see
   [Phase 108](../phases/02-packages-toolchains/chat-phase108/README.md).
 - **`pip install --upgrade pip` is forbidden.** That is intended: `pkg upgrade` updates pip.
+
+## 71. "App not installed" when a test build goes over CodeC
+
+- **Symptom.** `CodeC-IDE-debug` downloads, but Android ends with *App not installed* and gives no reason
+  (owner's phone, 2026-12-24, build 1563).
+- **Cause.** The debug and the release builds have the same app name but are signed with different keys, and
+  Android accepts an update only with the key of the version that is installed.
+- **Fix.** Install the same kind as before: `CodeC-IDE-release` over a release version. Both are made from
+  the same code in the same run.
+- **Do not uninstall CodeC to get past it.** That deletes the projects, the Terminal and every installed
+  package.
+- **For whoever asks for a device test:** name `CodeC-IDE-release` for the owner's phone.

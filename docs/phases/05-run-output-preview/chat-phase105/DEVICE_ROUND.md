@@ -7,7 +7,8 @@
 > [TROUBLESHOOTING §70](../../../guides/TROUBLESHOOTING.md).
 
 **Build:** GitHub → Actions → newest green *Build APK* run on `arena/0d5bbd40-codec` →
-Artifacts → `CodeC-IDE-debug`.
+Artifacts → `CodeC-IDE-release`: the owner's phone has the release version, and `CodeC-IDE-debug` cannot be
+installed over it ([TROUBLESHOOTING §71](../../../guides/TROUBLESHOOTING.md)). Do not uninstall CodeC.
 
 ## 1. Editor and terminal (Phase 105)
 
