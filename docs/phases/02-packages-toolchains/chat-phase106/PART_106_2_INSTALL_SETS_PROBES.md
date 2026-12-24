@@ -72,3 +72,7 @@ and 4.10.2 the CSS and JSON servers stop with "Cannot find module" (HTML works i
 in the sandbox, not on a phone). The two cards install and then honestly say *not verified*. The original
 package, `vscode-langservers-extracted` 4.10.0, starts all three. Changing the publisher of a package
 that users install is the owner's decision, and `IntelliSenseCatalogTest` pins the present one.
+
+**For the fix:** both packages claim the same program names, so `npm install -g` of the original stops with
+`EEXIST` where the broken one is installed. `npm uninstall -g @zed-industries/vscode-langservers-extracted`
+first (it succeeds when nothing is there), then the install: all three start (tried in the sandbox).

@@ -42,7 +42,9 @@ comes after 108, because it is the most time-consuming work; 108 itself touches 
 | [108.3](PART_108_3_K3_NETWORK_SSH.md) | K3 network·ssh | 14 | named |
 | [108.4](PART_108_4_K4_CENSUS_PENDING.md) … [108.15](PART_108_15_K15_CENSUS_PENDING.md) | K4–K15 | — | census pending |
 
-## Asked for by the owner's device round (2026-12-23), not commanded
+## pandas: approved by the owner for right after 105 + 106 are merged, ahead of 107
+
+His answer to that question, 2026-12-23: *"Yes you do"*. The approval covers this package only.
 
 **`pandas`, and `numpy` under it.** `pip install pandas` cannot work on the phone today: there is no
 ready-made Android build for Python 3.14, so pip compiles pandas, then numpy, then `ninja`, then `cmake`.

@@ -1,4 +1,4 @@
-**Latest state — 2026-12-23: Phase 105 ✅ device-accepted, Phase 106 🚧 waiting for device rows 17–29; both on `arena/0d5bbd40-codec`, not merged. Next free phase number: 109.** Items 128 and 129 below.
+**Latest state — 2026-12-23: Phases 105 + 106 ✅ device-accepted; both on `arena/0d5bbd40-codec`, waiting for the merge command. Next free phase number: 109.** Items 128 and 129 below.
 
 **Latest state — 2026-12-23: Phases 103 + 104 ✅ CLOSED and merged to `main` with the shared-ZIP and long-file fixes, on the owner's device acceptance (build 1546) and merge command. Next: Phase 105, only on "Start Phase 105". Next free phase number: 109.** Item 127 below.
 
