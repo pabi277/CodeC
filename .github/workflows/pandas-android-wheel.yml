@@ -1,0 +1,79 @@
+name: pandas Android wheel
+
+# pandas, approved by the owner 2026-12-23 ("Yes you do") to run right after
+# the 105 + 106 merge, ahead of 107. This workflow only BUILDS a wheel and
+# stores it as a run artifact — no release, no publication, no package
+# repository change. Hosting on the Pages pip index and the app's pip config
+# are separate, later steps.
+# Record: docs/phases/02-packages-toolchains/chat-phase108/PANDAS_WHEEL.md
+
+on:
+  workflow_dispatch:
+    inputs:
+      pandas_ref:
+        description: "pandas git tag or commit to build"
+        required: true
+        default: "v3.1.2"
+      archs:
+        description: "Android architectures, space separated (CIBW_ARCHS_ANDROID)"
+        required: true
+        default: "arm64_v8a"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build cp314 Android wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Clean tag checkout matters: pandas derives its version from git
+      # (versioneer), and a dirty tree would bake a wrong version into the wheel.
+      - uses: actions/checkout@v4
+        with:
+          repository: pandas-dev/pandas
+          ref: ${{ inputs.pandas_ref }}
+          path: pandas-src
+
+      # cibuildwheel's Android support needs java on PATH for sdkmanager; the
+      # runner's preinstalled Android SDK is used via ANDROID_HOME and the
+      # NDK is installed from it (dl.google.com works on the runner).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Report the Android SDK the runner already has
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          test -n "$ANDROID_HOME" && test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME"
+
+      # Pinned: the exact version this route was researched against.
+      - name: Install cibuildwheel
+        run: python3 -m pip install --quiet cibuildwheel==4.4.0
+
+      - name: Build the wheel
+        env:
+          # CodeC runs CPython 3.14 (python 3.14.6), so only cp314.
+          CIBW_BUILD: "cp314-android_*"
+          CIBW_ARCHS_ANDROID: "${{ inputs.archs }}"
+          # Round 1: no emulator tests — the phone is the test ground
+          # (pandas' own test-command would otherwise run pd.test() on an
+          # emulator; the PR author skipped it too).
+          CIBW_TEST_SKIP: "*"
+          CIBW_BUILD_VERBOSITY: "1"
+          # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
+          # matches CodeC's minSdk 24 — do not raise it.
+        run: python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src
+
+      - name: List what was built
+        run: ls -l wheelhouse
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pandas-android-wheel
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+          retention-days: 30
