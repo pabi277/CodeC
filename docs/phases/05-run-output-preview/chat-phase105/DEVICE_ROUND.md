@@ -3,7 +3,8 @@
 > **Section 1 (105), rows 1–16: ✅ passed** (owner, 2026-12-23: *"105 all pass"*).
 > **Section 2 (106), rows 17–29: ✅ passed** (owner; build 1561 was the one asked for:
 > *"I tryed all worked but ison and css i don't understand"*). CSS and JSON are
-> the known exception of row 28. With the results came a `pip install pandas` that fails: not a row here, answered in
+> the known exception of row 28 — **fixed, and rows 30–32 passed** (owner, 2026-12-24: *"Yes it worked"*, build
+> 1563). With the results came a `pip install pandas` that fails: not a row here, answered in
 > [TROUBLESHOOTING §70](../../../guides/TROUBLESHOOTING.md).
 
 **Build:** GitHub → Actions → newest green *Build APK* run on `arena/0d5bbd40-codec` →
@@ -54,12 +55,12 @@ print(y)
 | 25 | Expand **GNU Bash**. | No UNINSTALL. |
 | 26 | Start an install, go to another screen, come back. | The card still knows where the install is. |
 | 27 | Airplane mode, close CodeC fully, open Packages. | The same cards with a note: the list is from a date and may be out of date. |
-| 28 | Install cards you do not have yet, as many as you like. | Each one installs and ends with ✓. **Known exception:** the CSS and JSON language servers end as NOT VERIFIED. |
+| 28 | Install cards you do not have yet, as many as you like. | Each one installs and ends with ✓. **Then:** the CSS and JSON language servers ended NOT VERIFIED — fixed, rows 30–32 passed (2026-12-24). |
 | 29 | The Git panel's own install button, if Git is not installed. | Works as before. |
 
-### CSS and JSON helpers, after the fix (not reported yet)
+### CSS and JSON helpers, after the fix ✅ passed (owner, 2026-12-24: *"Yes it worked"*, build 1563)
 
-Needs the build made after the fix, and internet.
+Ran on build 1563 with internet.
 
 | # | Do | Expect |
 |---|---|---|

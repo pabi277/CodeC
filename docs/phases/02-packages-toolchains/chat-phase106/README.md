@@ -67,7 +67,7 @@ manifest. Before Phase 108 publishes its first chunk this has to have happened, 
 setup script turns the notice off, and CodeC strips setup scripts. The shell now sets
 `PIP_DISABLE_PIP_VERSION_CHECK=1`.
 
-**After the acceptance:** the CSS and JSON language servers fixed (Part 106.2, last section); device rows
-30–32 are owed.
+**After the acceptance:** the CSS and JSON language servers fixed and device-accepted (Part 106.2, last
+section); device rows 30–32 passed (owner, 2026-12-24: "Yes it worked", build 1563).
 
 **Not claimed:** the exit condition. It needs the owner's phone.
