@@ -98,7 +98,24 @@ jobs:
           CIBW_ENVIRONMENT_ANDROID: "PIP_CONSTRAINT=${{ runner.temp }}/pandas-constraints.txt PIP_PRE=1 LDFLAGS=-Wl,--strip-all"
           # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
           # matches CodeC's minSdk 24 — do not raise it.
-        run: python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src
+        run: |
+          set -o pipefail
+          python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src 2>&1 \
+            | tee "${{ runner.temp }}/pandas-build.log"
+
+      # The Actions log CDN (results-receiver.actions.githubusercontent.com)
+      # is unreachable from the dev sandbox, so failures are re-surfaced as
+      # annotations, which the api.github.com endpoint can read.
+      - name: Surface build failures as annotations
+        if: failure()
+        run: |
+          f="${{ runner.temp }}/pandas-build.log"
+          if [ ! -f "$f" ]; then echo "::error::pandas-build: no log file was produced"; exit 0; fi
+          echo "log bytes: $(wc -c < "$f")"
+          tail -n 400 "$f" | grep -E "error:|Error|ERROR|fatal|Fatal|Traceback|Exception|FAILED|No such|not found|undefined reference|denied|Killed|WARNING: " \
+            | tail -n 30 | cut -c1-500 | sed 's/^/::error::pandas-build: /' || true
+          echo "::error::pandas-build: ---- last 20 lines ----"
+          tail -n 20 "$f" | cut -c1-500 | sed 's/^/::error::pandas-build: /' || true
 
       - name: List what was built
         run: ls -l wheelhouse
