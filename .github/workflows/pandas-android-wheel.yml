@@ -95,7 +95,16 @@ jobs:
           # requirement). This env REPLACES pandas' global environment for
           # Android, so LDFLAGS is restated here. Scoped to this build only —
           # the phone's pip is untouched by this.
-          CIBW_ENVIRONMENT_ANDROID: "PIP_CONSTRAINT=${{ runner.temp }}/pandas-constraints.txt PIP_PRE=1 LDFLAGS=-Wl,--strip-all"
+          CIBW_ENVIRONMENT_ANDROID: "PIP_CONSTRAINT=${{ runner.temp }}/pandas-constraints.txt PIP_PRE=1"
+          # Round 3/4 diagnosis: cibuildwheel's android env (from CPython's
+          # android-env.sh) OVERWRITES any LDFLAGS set here — the link runs
+          # with `-Wl,--no-undefined -L<prefix>/lib` but no `-lpython`, so the
+          # extensions die on undefined Py* symbols (PEP 738 requires explicit
+          # libpython linkage). The env cannot carry the flag, so it goes in
+          # as a meson built-in option through the build backend's setup-args.
+          # compile-args=-v restates what pandas' own pyproject sets, which
+          # this platform-specific value replaces.
+          CIBW_CONFIG_SETTINGS_ANDROID: "setup-args='-Dc_link_args=-lpython3.14' setup-args='-Dcpp_link_args=-lpython3.14' compile-args=-v"
           # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
           # matches CodeC's minSdk 24 — do not raise it.
         run: |
@@ -117,8 +126,9 @@ jobs:
           grep -E "^export (LDFLAGS|CFLAGS|CXXFLAGS|CPPFLAGS|PKG_CONFIG|PKG_CONFIG_PATH|CC|ANDROID)" "$f" \
             | cut -c1-600 | sed 's/^/::error::pandas-env: /' | head -n 20 || true
           # 2. meson's python-dependency decisions and every hard error
-          grep -n -E "error:|FAILED|Traceback|undefined symbol|Python dependency|dependency python|Run-time dependency python|build-details|link_libpython|Python.h|pkg-config|Sanity|sanity" "$f" \
-            | head -n 35 | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
+          grep -n -E "error:|FAILED|Traceback|undefined symbol|Python dependency|dependency python|Run-time dependency python|build-details|link_libpython|Python.h|pkg-config|Sanity|sanity|development files" "$f" \
+            | head -n 30 | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
+          grep -n -A6 "development files" "$f" | head -n 20 | cut -c1-600 | sed 's/^/::error::pandas-ctx: /' || true
           echo "::error::pandas-build: ---- last 30 lines ----"
           tail -n 30 "$f" | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
 
