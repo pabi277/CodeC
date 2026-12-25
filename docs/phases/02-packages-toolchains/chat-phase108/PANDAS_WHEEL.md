@@ -25,7 +25,8 @@ CodeC builds pandas itself; numpy already works from the official Android wheel
   `-L<sysconfig LIBDIR> -lpython3.14`, path known only inside the run) passed
   via `CIBW_CONFIG_SETTINGS_ANDROID`. meson's python-dependency probe alone
   resolved nothing usable — the explicit pair is what links.
-- **Step 2 DONE (this turn, awaiting green Pages run):** `website-pages.yml`
+- **Step 2 DONE (this turn, green Pages run `51792278307` — all three new
+  steps executed: locate → download → write index):** `website-pages.yml`
   composes the newest successful wheel artifact into the site as
   `pip/simple/pandas/` + `pip/packages/` (PEP 503, sha256 in the link; the
   wheel never enters git); `ShellEnvironment.buildEnv` sets
