@@ -61,6 +61,25 @@ jobs:
       - name: Install cibuildwheel
         run: python3 -m pip install --quiet cibuildwheel==4.4.0
 
+      # Round 1 failure, diagnosed 2026-12-24: pandas' build requires resolved
+      # numpy to 2.5.5 (newest final), which has no Android wheel, so
+      # cibuildwheel's xbuild-files step died downloading it for the target.
+      # The constraints force numpy to 2.6.0rc1 (the only Android wheel) and
+      # pin the other build deps to their current stables so PIP_PRE cannot
+      # pull an alpha of Cython/meson. The file lives OUTSIDE the source tree:
+      # an extra file in the checkout would make versioneer mark the tree
+      # dirty and bake a wrong version into the wheel.
+      - name: Write build constraints (outside the pandas checkout)
+        run: |
+          cat > "${{ runner.temp }}/pandas-constraints.txt" <<'CONFLICTS'
+          numpy==2.6.0rc1
+          Cython==3.3.2
+          meson==1.13.1
+          meson-python==0.22.1
+          wheel==0.48.0
+          CONFLICTS
+          cat "${{ runner.temp }}/pandas-constraints.txt"
+
       - name: Build the wheel
         env:
           # CodeC runs CPython 3.14 (python 3.14.6), so only cp314.
@@ -71,6 +90,12 @@ jobs:
           # emulator; the PR author skipped it too).
           CIBW_TEST_SKIP: "*"
           CIBW_BUILD_VERBOSITY: "1"
+          # PIP_PRE makes the explicit numpy==2.6.0rc1 constraint eligible
+          # (without it pip refuses pre-releases while 2.5.5 satisfies the
+          # requirement). This env REPLACES pandas' global environment for
+          # Android, so LDFLAGS is restated here. Scoped to this build only —
+          # the phone's pip is untouched by this.
+          CIBW_ENVIRONMENT_ANDROID: "PIP_CONSTRAINT=${{ runner.temp }}/pandas-constraints.txt PIP_PRE=1 LDFLAGS=-Wl,--strip-all"
           # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
           # matches CodeC's minSdk 24 — do not raise it.
         run: python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src
