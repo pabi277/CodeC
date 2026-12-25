@@ -222,6 +222,49 @@ jobs:
           print('::error title=pandas-elf::' + encoded)
           PY
 
+      # The broad report above is truncated before it reaches the parser.
+      # Keep this second report deliberately small: it identifies whether the
+      # tokenizer symbols were linked and which linker arguments produced the
+      # malformed runpath, without needing access to the Actions log CDN.
+      - name: Inspect parser ELF details
+        run: |
+          python3 - <<'PY'
+          import glob, os, subprocess, tempfile, zipfile
+          wheels = glob.glob('wheelhouse/*.whl')
+          if len(wheels) != 1:
+              raise SystemExit(f'expected one wheel, got {wheels}')
+          report = []
+          wanted = ('pandas_parser', 'parsers.cpython', 'lib.cpython', 'algos.cpython')
+          symbol_terms = ('uint_state', 'parser_new', 'tokenize_all_rows', 'coliter')
+          with zipfile.ZipFile(wheels[0]) as archive, tempfile.TemporaryDirectory() as tmp:
+              names = sorted((n for n in archive.namelist()
+                              if n.endswith('.so') and any(w in n for w in wanted)),
+                             key=lambda n: (0 if 'pandas_parser' in n else 1, n))
+              for name in names:
+                  path = os.path.join(tmp, name.replace('/', '__'))
+                  with open(path, 'wb') as fh:
+                      fh.write(archive.read(name))
+                  dynamic = subprocess.run(['readelf', '-d', path], capture_output=True, text=True).stdout
+                  symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
+                  dyn_lines = [line.strip() for line in dynamic.splitlines()
+                               if any(tag in line for tag in ('NEEDED', 'RPATH', 'RUNPATH', 'SONAME'))]
+                  sym_lines = [line.strip() for line in symbols.splitlines()
+                               if any(term in line for term in symbol_terms)]
+                  report.append(name + '\n  DYNAMIC\n  ' + '\n  '.join(dyn_lines)
+                                + '\n  SYMBOLS\n  ' + '\n  '.join(sym_lines))
+          log_path = os.path.join(os.environ['RUNNER_TEMP'], 'pandas-build.log')
+          if os.path.exists(log_path):
+              with open(log_path, errors='replace') as fh:
+                  for line in fh:
+                      if any(term in line for term in
+                             ('libpandas_tokenizer.a', 'libmoments_neon.a',
+                              'pandas_parser.cpython', 'parsers.cpython')):
+                          report.append('BUILD ' + line.strip()[:1800])
+          text = '\n'.join(report) or 'no parser ELF entries found'
+          encoded = text[:12000].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          print('::error title=pandas-parser-elf::' + encoded)
+          PY
+
       - uses: actions/upload-artifact@v4
         with:
           name: pandas-android-wheel
