@@ -229,39 +229,63 @@ jobs:
       - name: Inspect parser ELF details
         run: |
           python3 - <<'PY'
-          import glob, os, subprocess, tempfile, zipfile
+          import glob, json, os, shlex, subprocess, tempfile, zipfile
           wheels = glob.glob('wheelhouse/*.whl')
           if len(wheels) != 1:
               raise SystemExit(f'expected one wheel, got {wheels}')
           report = []
-          wanted = ('pandas_parser', 'parsers.cpython', 'lib.cpython', 'algos.cpython')
-          symbol_terms = ('uint_state', 'parser_new', 'tokenize_all_rows', 'coliter')
-          with zipfile.ZipFile(wheels[0]) as archive, tempfile.TemporaryDirectory() as tmp:
-              names = sorted((n for n in archive.namelist()
-                              if n.endswith('.so') and any(w in n for w in wanted)),
-                             key=lambda n: (0 if 'pandas_parser' in n else 1, n))
-              for name in names:
-                  path = os.path.join(tmp, name.replace('/', '__'))
-                  with open(path, 'wb') as fh:
-                      fh.write(archive.read(name))
-                  dynamic = subprocess.run(['readelf', '-d', path], capture_output=True, text=True).stdout
-                  symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
-                  dyn_lines = [line.strip() for line in dynamic.splitlines()
-                               if any(tag in line for tag in ('NEEDED', 'RPATH', 'RUNPATH', 'SONAME'))]
-                  sym_lines = [line.strip() for line in symbols.splitlines()
-                               if any(term in line for term in symbol_terms)]
-                  report.append(name + '\n  DYNAMIC\n  ' + '\n  '.join(dyn_lines)
-                                + '\n  SYMBOLS\n  ' + '\n  '.join(sym_lines))
           log_path = os.path.join(os.environ['RUNNER_TEMP'], 'pandas-build.log')
           if os.path.exists(log_path):
               with open(log_path, errors='replace') as fh:
                   for line in fh:
-                      if any(term in line for term in
-                             ('libpandas_tokenizer.a', 'libmoments_neon.a',
-                              'pandas_parser.cpython', 'parsers.cpython')):
-                          report.append('BUILD ' + line.strip()[:1800])
-          text = '\n'.join(report) or 'no parser ELF entries found'
-          encoded = text[:12000].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+                      if 'pandas_parser.cpython' not in line or ' -o ' not in line:
+                          continue
+                      try:
+                          tokens = shlex.split(line)
+                      except ValueError:
+                          tokens = line.split()
+                      interesting = ('rpath', '.a', 'libpython', '-L', '-lpython',
+                                     'pandas_parser', 'libpandas_tokenizer', ' -o ')
+                      kept = [t for t in tokens
+                              if any(term in t for term in interesting)]
+                      report.append('PARSER LINK ' + ' '.join(kept))
+                      break
+          intros = glob.glob('/tmp/cibw-run-*/**/meson-info/intro-targets.json', recursive=True)
+          intros += glob.glob(os.path.join(os.environ['RUNNER_TEMP'], '**', 'meson-info', 'intro-targets.json'), recursive=True)
+          for intro in intros:
+              try:
+                  with open(intro) as fh:
+                      targets = json.load(fh)
+              except (OSError, ValueError):
+                  continue
+              selected = [t for t in targets if any(term in str(t.get('name', ''))
+                                                   for term in ('pandas_parser', 'pandas_tokenizer', 'moments'))]
+              if not selected:
+                  continue
+              report.append('MESON INTRO ' + intro)
+              for target in selected:
+                  report.append(json.dumps({k: target.get(k) for k in
+                                            ('name', 'type', 'filename', 'build_rpaths', 'install_rpath')},
+                                           sort_keys=True))
+              break
+          with zipfile.ZipFile(wheels[0]) as archive, tempfile.TemporaryDirectory() as tmp:
+              name = next(n for n in archive.namelist()
+                          if n.endswith('.so') and 'pandas_parser' in n)
+              path = os.path.join(tmp, name.replace('/', '__'))
+              with open(path, 'wb') as fh:
+                  fh.write(archive.read(name))
+              dynamic = subprocess.run(['readelf', '-d', path], capture_output=True, text=True).stdout
+              symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
+              dyn_lines = [line.strip() for line in dynamic.splitlines()
+                           if any(tag in line for tag in ('NEEDED', 'RPATH', 'RUNPATH', 'SONAME'))]
+              sym_lines = []
+              for line in symbols.splitlines():
+                  if any(term in line for term in ('uint_state', 'parser_new', 'tokenize_all_rows', 'coliter')):
+                      if line.strip() not in sym_lines:
+                          sym_lines.append(line.strip())
+              report.append(name + '\n  ' + '\n  '.join(dyn_lines + sym_lines))
+          text = '\n'.join(report) or 'no parser diagnostics found'
+          encoded = text[:3900].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
           print('::error title=pandas-parser-elf::' + encoded)
           PY
 
