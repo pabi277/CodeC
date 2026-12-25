@@ -84,3 +84,5 @@ jobs:
           path: wheelhouse/*.whl
           if-no-files-found: error
           retention-days: 30
+
+# Round 1 dispatch: push trigger above (branch), workflow_dispatch after merge.
