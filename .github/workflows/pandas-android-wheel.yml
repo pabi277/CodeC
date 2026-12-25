@@ -121,13 +121,22 @@ jobs:
           f="${{ runner.temp }}/pandas-build.log"
           if [ ! -f "$f" ]; then echo "::error::pandas-build: no log file was produced"; exit 0; fi
           echo "log bytes: $(wc -c < "$f")"
+          # The whole log into the check-run summary (readable via the API;
+          # annotations truncate and pattern-greps miss things).
+          {
+            echo "### pandas build log ($(wc -c < "$f") bytes)"
+            echo '```'
+            head -c 400000 "$f"
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           # 1. the env cibuildwheel actually ran with (it prints `export K=V`
           #    for every android_env key, including LDFLAGS/PKG_CONFIG)
           grep -E "^export (LDFLAGS|CFLAGS|CXXFLAGS|CPPFLAGS|PKG_CONFIG|PKG_CONFIG_PATH|CC|ANDROID)" "$f" \
             | cut -c1-600 | sed 's/^/::error::pandas-env: /' | head -n 20 || true
           # 2. meson's python-dependency decisions and every hard error
-          grep -n -E "error:|FAILED|Traceback|undefined symbol|Python dependency|dependency python|Run-time dependency python|build-details|link_libpython|Python.h|pkg-config|Sanity|sanity|development files" "$f" \
-            | head -n 30 | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
+          grep -n -E "error:|ERROR|Error|FAILED|failed|Traceback|undefined symbol|Python dependency|dependency python|build-details|link_libpython|pkg-config|development files" "$f" \
+            | head -n 35 | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
           grep -n -A6 "development files" "$f" | head -n 20 | cut -c1-600 | sed 's/^/::error::pandas-ctx: /' || true
           echo "::error::pandas-build: ---- last 30 lines ----"
           tail -n 30 "$f" | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
