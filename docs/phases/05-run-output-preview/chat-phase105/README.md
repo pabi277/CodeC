@@ -1,6 +1,6 @@
 # Phase 105 — Editor ⇄ terminal connection
 
-**Status:** ✅ ACCEPTED on the device (owner, 2026-12-23: *"105 all pass"*), on `arena/0d5bbd40-codec`, not merged.
+**Status:** ✅ ACCEPTED on the device (owner, 2026-12-23: *"105 all pass"*) and ✅ MERGED to `main` via [PR #126](https://github.com/pabi277/CodeC/pull/126) (owner: *"Merge it"*, 2026-12-24).
 **Owner command:** *"Ok you complete from 105 & 106 phase"*. Device rows for 105 and 106:
 [`DEVICE_ROUND.md`](DEVICE_ROUND.md). **Owner rows:** *"a powerful terminal directly connected with editor
 just like i want"* (2026-10-14) — the differentiator of the 103–108 series. Series roadmap:

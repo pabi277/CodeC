@@ -1,6 +1,6 @@
 # Phase 106 — Packages tell the truth (app-only)
 
-**Status:** ✅ DEVICE-ACCEPTED (2026-12-23), on `arena/0d5bbd40-codec`, waiting for the merge command.
+**Status:** ✅ DEVICE-ACCEPTED (2026-12-23, CSS/JSON rows 30–32 on 2026-12-24) and ✅ MERGED to `main` via [PR #126](https://github.com/pabi277/CodeC/pull/126) (owner: *"Merge it"*, 2026-12-24).
 **Owner command:** *"Ok you complete from 105 & 106 phase"*. Device rows:
 [`DEVICE_ROUND.md`](../../05-run-output-preview/chat-phase105/DEVICE_ROUND.md), section 2. **Owner rows:** *"the most used and working pkg will be great"* and
 *"a powerful terminal directly connected with editor just like i want"* (2026-10-14). Series
