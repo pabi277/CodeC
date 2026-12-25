@@ -2432,8 +2432,9 @@ The screenshot observations and deterministic replay are kept separate in the [P
 - **numpy works: `pip install numpy==2.6.0rc1`** (owner's phone, 2026-12-23, arm64: installed from the
   ready-made file, imported, `np.arange(5).sum()` gave 10). Plain `pip install numpy` still takes 2.5.5,
   which has no Android file, until a stable numpy with one is released.
-- **pandas.** Needs a package built by CodeC: see
-  [Phase 108](../phases/02-packages-toolchains/chat-phase108/README.md).
+- **pandas now installs from CodeC's own index** (section 72). Everything
+  above still applies to pillow, lxml, scipy and the rest — no Android wheel
+  exists for them.
 - **`pip install --upgrade pip` is forbidden.** That is intended: `pkg upgrade` updates pip.
 
 ## 71. "App not installed" when a test build goes over CodeC
@@ -2447,3 +2448,33 @@ The screenshot observations and deterministic replay are kept separate in the [P
 - **Do not uninstall CodeC to get past it.** That deletes the projects, the Terminal and every installed
   package.
 - **For whoever asks for a device test:** name `CodeC-IDE-release` for the owner's phone.
+
+## 72. `pip install pandas` — CodeC's own wheel index and its pins
+
+- **What CodeC sets for every terminal** (`ShellEnvironment.buildEnv`, approved
+  by the owner 2026-12-23): `PIP_EXTRA_INDEX_URL` points at
+  `https://pabi277.github.io/CodeC/pip/simple`, a PEP 503 index on the Pages
+  site that carries the Android pandas wheel CodeC builds itself
+  (`.github/workflows/pandas-android-wheel.yml`, green run `51790749461`,
+  wheel `pandas-3.1.2` for `android_24_arm64_v8a`). PyPI stays the primary
+  index for everything else.
+- **The two pins are not decoration.** `PIP_CONSTRAINT` points at
+  `files/CodeC/pip/constraints.txt` (`pandas==3.1.2`, `numpy==2.6.0rc1`) and
+  `PIP_PRE=1` makes the numpy release candidate eligible. Without them pip
+  resolves numpy to 2.5.5 — no Android file — and compiles from source, which
+  fails (section 70). The constraint file is rewritten on every terminal
+  start, so hand edits to it do not stick.
+- **Expiry.** When numpy ships a final Android wheel, change the constraint
+  line to that version (or drop it) and consider dropping `PIP_PRE`. When a
+  newer pandas wheel is hosted, bump the `pandas==` line to match — a
+  mismatch makes pip stop at the pinned version with a clear conflict error
+  instead of silently compiling from source.
+- **If pip still downloads `pandas-...tar.gz` instead of an Android wheel:**
+  the public index is not deployed (or does not contain a compatible wheel).
+  Check `https://pabi277.github.io/CodeC/pip/simple/pandas/` in a browser.
+  The `website-pages.yml` upload/deploy steps run only on `main`; a green
+  Pages run on an `arena/*` branch does **not** publish anything. Also check
+  that the wheel filename ends in a tag pip accepts (for this phone,
+  `cp314 ... android_24_arm64_v8a`). Do not respond to this symptom by
+  installing `cmake` or `make`: that is only the next source-build failure.
+- **`pip install --upgrade pip` stays forbidden** (section 70).

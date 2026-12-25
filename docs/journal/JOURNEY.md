@@ -1703,3 +1703,50 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
   23 bytes as visible width. The base commit already had this.
 - **Fix.** Wrap the marker in `\[ \]` in both places the prompt is set. Pinned in
   `ShellEnvironmentTest` (CI).
+
+## 2026-12-24 — pandas on Android: eight CI rounds to one green wheel
+
+- **Owner's ask (2026-12-23, after 105/106):** make `pip install pandas` work
+  on the phone; CodeC builds it itself. numpy already installs from the
+  official Android wheel (`2.6.0rc1`).
+- **Round 1:** cibuildwheel's build-requires numpy pinned `==2.5.5` with
+  `--only-binary` — no Android wheel exists → constraints moved into
+  `${{ runner.temp }}/pandas-constraints.txt` (never inside the checkout:
+  versioneer would bake `+dirty`) with `PIP_PRE=1`.
+- **Rounds 2–7:** `python -m build` failed at link with
+  `ld.lld: undefined symbol: PyModule_GetDict …` — PEP 738 requires explicit
+  libpython, and cibuildwheel's android env **overwrites `LDFLAGS/CFLAGS`**
+  after `CIBW_ENVIRONMENT_ANDROID` is applied, so flag injection there is
+  dead on arrival. Diagnosis was hampered by two platform facts: Actions
+  logs are unreachable from the sandbox (annotations only) and workflow
+  commands cap at ~10 per step (payload first, `%`-escaped, `%0A` newlines).
+- **Round 8 (fix, green `51790749461`):** `CIBW_BEFORE_BUILD_ANDROID` writes
+  a second meson cross file at run time — the libpython directory only
+  exists inside the run — whose `[built-in options]` carry
+  `-L<sysconfig LIBDIR>` and `-lpython3.14`, passed to meson via
+  `CIBW_CONFIG_SETTINGS_ANDROID`. meson's python-dependency probe had been
+  resolving to nothing usable; the explicit pair links, and the result is a
+  14.75 MB wheel artifact.
+- **Same turn:** `website-pages.yml` composes the newest successful wheel
+  into a PEP 503 index (the wheel never enters git), and `buildEnv` points
+  pip at it with the numpy/pandas pins (TROUBLESHOOTING §72). Deploy safety
+  tests (14) still pass. Device smoke owed.
+
+## 2026-12-24 — pandas device attempt: branch CI green, but Pages not published
+
+- The owner ran `pip install pandas` after the app wiring was built. Pip did
+  advertise `https://pabi277.github.io/CodeC/pip/simple`, but downloaded
+  `pandas-3.1.2.tar.gz` from PyPI. Building pandas' backend dependencies then
+  tried to build `ninja` and `cmake` from source and failed with
+  `ValueError: Could not find a make program`.
+- **Root cause, confirmed from the Actions job state:** run `51792278307` on
+  `arena/0d5bbd40-codec` succeeded through locate/download/write-index, but
+  `Upload combined Pages artifact (main only)` and the deploy job were skipped
+  because `website-pages.yml` publishes only when
+  `github.ref == 'refs/heads/main'`. The public site therefore still lacks
+  the pip index. This is a deployment gate, not evidence that the Android
+  wheel is incompatible.
+- The hosting/app commit remains on the session branch. Per `rule.md` §3, no
+  PR, merge, or publication was made without the owner's explicit command.
+  Next: owner merge command → main Pages deployment → device retry. Do not
+  tell the owner to install make/cmake or uninstall the app for this symptom.

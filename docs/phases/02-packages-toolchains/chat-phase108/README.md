@@ -46,6 +46,9 @@ comes after 108, because it is the most time-consuming work; 108 itself touches 
 
 His answer to that question, 2026-12-23: *"Yes you do"*. The approval covers this package only.
 
+**Started 2026-12-24, right after the 105 + 106 merge (PR #126). Brief and decided route:
+[PANDAS_WHEEL.md](PANDAS_WHEEL.md).**
+
 **`pandas`, and `numpy` under it.** `pip install pandas` cannot work on the phone today: there is no
 ready-made Android build for Python 3.14, so pip compiles pandas, then numpy, then `ninja`, then `cmake`.
 Read on 2026-12-23:

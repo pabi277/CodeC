@@ -1,0 +1,195 @@
+name: pandas Android wheel
+
+# pandas, approved by the owner 2026-12-23 ("Yes you do") to run right after
+# the 105 + 106 merge, ahead of 107. This workflow only BUILDS a wheel and
+# stores it as a run artifact — no release, no publication, no package
+# repository change. Hosting on the Pages pip index and the app's pip config
+# are separate, later steps.
+# Record: docs/phases/02-packages-toolchains/chat-phase108/PANDAS_WHEEL.md
+
+on:
+  # workflow_dispatch only accepts workflows that are on the default branch,
+  # so while this lives on the session branch the push trigger (scoped to this
+  # file) is what actually runs it. Both stay: dispatch takes over once merged.
+  workflow_dispatch:
+    inputs:
+      pandas_ref:
+        description: "pandas git tag or commit to build"
+        required: true
+        default: "v3.1.2"
+      archs:
+        description: "Android architectures, space separated (CIBW_ARCHS_ANDROID)"
+        required: true
+        default: "arm64_v8a"
+  push:
+    branches: ["arena/*"]
+    paths:
+      - ".github/workflows/pandas-android-wheel.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build cp314 Android wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      # Clean tag checkout matters: pandas derives its version from git
+      # (versioneer), and a dirty tree would bake a wrong version into the wheel.
+      - uses: actions/checkout@v4
+        with:
+          repository: pandas-dev/pandas
+          ref: ${{ inputs.pandas_ref || 'v3.1.2' }}
+          path: pandas-src
+
+      # cibuildwheel's Android support needs java on PATH for sdkmanager; the
+      # runner's preinstalled Android SDK is used via ANDROID_HOME and the
+      # NDK is installed from it (dl.google.com works on the runner).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Report the Android SDK the runner already has
+        run: |
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          test -n "$ANDROID_HOME" && test -d "$ANDROID_HOME"
+          ls "$ANDROID_HOME"
+
+      # Pinned: the exact version this route was researched against.
+      - name: Install cibuildwheel
+        run: python3 -m pip install --quiet cibuildwheel==4.4.0
+
+      # Round 1 failure, diagnosed 2026-12-24: pandas' build requires resolved
+      # numpy to 2.5.5 (newest final), which has no Android wheel, so
+      # cibuildwheel's xbuild-files step died downloading it for the target.
+      # The constraints force numpy to 2.6.0rc1 (the only Android wheel) and
+      # pin the other build deps to their current stables so PIP_PRE cannot
+      # pull an alpha of Cython/meson. The file lives OUTSIDE the source tree:
+      # an extra file in the checkout would make versioneer mark the tree
+      # dirty and bake a wrong version into the wheel.
+      - name: Write build constraints (outside the pandas checkout)
+        run: |
+          cat > "${{ runner.temp }}/pandas-constraints.txt" <<'CONFLICTS'
+          numpy==2.6.0rc1
+          Cython==3.3.2
+          meson==1.13.1
+          meson-python==0.22.1
+          wheel==0.48.0
+          CONFLICTS
+          cat "${{ runner.temp }}/pandas-constraints.txt"
+
+      # The libpython directory only exists once cibuildwheel has downloaded
+      # the Android CPython (inside the run), so a script is staged here and
+      # executed by before-build, inside the cross environment where sysconfig
+      # knows the android prefix. It writes a SECOND meson cross file whose
+      # only section is [built-in options]: meson merges cross files, and the
+      # -L/-lpython3.14 pair makes PEP 738's explicit libpython linkage
+      # deterministic instead of depending on how meson's python dependency
+      # probe happens to resolve.
+      - name: Stage the cross-file writer
+        run: |
+          cat > "${{ runner.temp }}/write_python_cross.py" <<'PY'
+          import os, sysconfig
+          lib = sysconfig.get_config_var('LIBDIR')
+          if not lib:
+              raise SystemExit('sysconfig has no LIBDIR')
+          ini = (
+              "[built-in options]\n"
+              f"c_link_args = ['-L{lib}', '-lpython3.14']\n"
+              f"cpp_link_args = ['-L{lib}', '-lpython3.14']\n"
+          )
+          out = os.path.join(os.environ['RUNNER_TEMP'], 'codec-python-cross.ini')
+          with open(out, 'w') as fh:
+              fh.write(ini)
+          print(ini)
+          PY
+
+      - name: Build the wheel
+        env:
+          # CodeC runs CPython 3.14 (python 3.14.6), so only cp314.
+          CIBW_BUILD: "cp314-android_*"
+          CIBW_ARCHS_ANDROID: "${{ inputs.archs || 'arm64_v8a' }}"
+          # Round 1: no emulator tests — the phone is the test ground
+          # (pandas' own test-command would otherwise run pd.test() on an
+          # emulator; the PR author skipped it too).
+          CIBW_TEST_SKIP: "*"
+          CIBW_BUILD_VERBOSITY: "1"
+          # PIP_PRE makes the explicit numpy==2.6.0rc1 constraint eligible
+          # (without it pip refuses pre-releases while 2.5.5 satisfies the
+          # requirement). This env REPLACES pandas' global environment for
+          # Android, so LDFLAGS is restated here. Scoped to this build only —
+          # the phone's pip is untouched by this.
+          CIBW_ENVIRONMENT_ANDROID: "PIP_CONSTRAINT=${{ runner.temp }}/pandas-constraints.txt PIP_PRE=1"
+          # Round 7 showed the link line carries meson's python-dependency
+          # rpath but no findable -lpython (env LDFLAGS never reaches meson),
+          # so a second cross file supplies -L<LIBDIR> and -lpython3.14 as
+          # built-in options (written at run time by the staged script).
+          # compile-args=-v restates what pandas' own pyproject sets, which
+          # this platform-specific value replaces.
+          CIBW_BEFORE_BUILD_ANDROID: "python ${{ runner.temp }}/write_python_cross.py"
+          CIBW_CONFIG_SETTINGS_ANDROID: "setup-args=--cross-file=${{ runner.temp }}/codec-python-cross.ini compile-args=-v"
+          # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
+          # matches CodeC's minSdk 24 — do not raise it.
+        run: |
+          set -o pipefail
+          f="${{ runner.temp }}/pandas-build.log"
+          python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src 2>&1 | tee "$f" || rc=$?
+          if [ "${rc:-0}" -ne 0 ]; then
+            # Annotations per step are capped (~10), so the ONE thing that
+            # matters most goes FIRST: the tail of the log, where the process
+            # died (even a silent kill shows its last activity there).
+            python3 - "$f" <<'PY'
+          import sys
+          data = open(sys.argv[1], errors='replace').read()
+          print('log bytes:', len(data))
+          tail = data[-6000:]
+          msg = tail.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          print(f'::error title=pandas log tail::{msg}')
+          PY
+            grep -n -B2 -A8 -E "ERROR|error:|Traceback|Killed|FAILED|undefined symbol" "$f" \
+              | head -n 60 | cut -c1-800 | sed 's/^/::error::pandas-err: /' || true
+            exit "${rc}"
+          fi
+
+      # The Actions log CDN (results-receiver.actions.githubusercontent.com)
+      # is unreachable from the dev sandbox, so failures are re-surfaced as
+      # annotations, which the api.github.com endpoint can read.
+      - name: Surface build failures as annotations
+        if: failure()
+        run: |
+          f="${{ runner.temp }}/pandas-build.log"
+          if [ ! -f "$f" ]; then echo "::error::pandas-build: no log file was produced"; exit 0; fi
+          echo "log bytes: $(wc -c < "$f")"
+          # The whole log into the check-run summary (readable via the API;
+          # annotations truncate and pattern-greps miss things).
+          {
+            echo "### pandas build log ($(wc -c < "$f") bytes)"
+            echo '```'
+            head -c 400000 "$f"
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 1. the env cibuildwheel actually ran with (it prints `export K=V`
+          #    for every android_env key, including LDFLAGS/PKG_CONFIG)
+          grep -E "^export (LDFLAGS|CFLAGS|CXXFLAGS|CPPFLAGS|PKG_CONFIG|PKG_CONFIG_PATH|CC|ANDROID)" "$f" \
+            | cut -c1-600 | sed 's/^/::error::pandas-env: /' | head -n 20 || true
+          # 2. meson's python-dependency decisions and every hard error
+          grep -n -E "error:|ERROR|Error|FAILED|failed|Traceback|undefined symbol|Python dependency|dependency python|build-details|link_libpython|pkg-config|development files" "$f" \
+            | head -n 35 | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
+          grep -n -A6 "development files" "$f" | head -n 20 | cut -c1-600 | sed 's/^/::error::pandas-ctx: /' || true
+          echo "::error::pandas-build: ---- last 30 lines ----"
+          tail -n 30 "$f" | cut -c1-600 | sed 's/^/::error::pandas-build: /' || true
+
+      - name: List what was built
+        run: ls -l wheelhouse
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pandas-android-wheel
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+          retention-days: 30
+
+# Round 1 dispatch: push trigger above (branch), workflow_dispatch after merge.
