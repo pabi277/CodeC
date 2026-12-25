@@ -222,109 +222,57 @@ jobs:
       - name: List what was built
         run: ls -l wheelhouse
 
-      # Temporary device-import diagnostic. The Actions log CDN is not
-      # readable from the development sandbox, so emit a compact ELF report
-      # as an annotation while investigating the Android parser linkage.
-      - name: Inspect pandas wheel ELF metadata
+      # Fail the build if a wheel would reproduce the Android linker defect.
+      - name: Verify pandas Android wheel ELF
         run: |
           python3 - <<'PY'
-          import glob, os, subprocess, tempfile, zipfile
+          import glob, hashlib, os, subprocess, tempfile, zipfile
           wheels = glob.glob('wheelhouse/*.whl')
           if len(wheels) != 1:
               raise SystemExit(f'expected one wheel, got {wheels}')
-          report = []
+          required = ('uint_state_init', 'parser_new', 'coliter_setup', 'tokenize_all_rows')
+          problems = []
           with zipfile.ZipFile(wheels[0]) as archive, tempfile.TemporaryDirectory() as tmp:
               for name in archive.namelist():
-                  if name.endswith('.a'):
-                      report.append('ARCHIVE IN WHEEL: ' + name)
                   if not name.endswith('.so'):
                       continue
                   path = os.path.join(tmp, name.replace('/', '__'))
                   with open(path, 'wb') as fh:
                       fh.write(archive.read(name))
                   dynamic = subprocess.run(['readelf', '-d', path], capture_output=True, text=True).stdout
-                  symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
-                  interesting = [line.strip() for line in dynamic.splitlines()
-                                 if any(tag in line for tag in ('NEEDED', 'RPATH', 'RUNPATH'))
-                                 and any(text in line for text in ('.a', 'pandas', 'python'))]
-                  undefined = [line.strip() for line in symbols.splitlines()
-                               if 'UND' in line and any(text in line for text in
-                               ('uint_state', 'parser_', 'tokenize', 'coliter'))]
-                  if interesting or undefined or 'pandas_parser' in name or 'parsers.' in name:
-                      report.append(name + '\n  ' + '\n  '.join(interesting + undefined))
-          text = '\n'.join(report) or 'no matching ELF entries'
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as fh:
-              fh.write('### pandas ELF diagnostic\n```\n' + text + '\n```\n')
-          encoded = text[:5500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-          print('::error title=pandas-elf::' + encoded)
-          PY
-
-      # The broad report above is truncated before it reaches the parser.
-      # Keep this second report deliberately small: it identifies whether the
-      # tokenizer symbols were linked and which linker arguments produced the
-      # malformed runpath, without needing access to the Actions log CDN.
-      - name: Inspect parser ELF details
-        run: |
-          python3 - <<'PY'
-          import glob, json, os, shlex, subprocess, tempfile, zipfile
-          wheels = glob.glob('wheelhouse/*.whl')
-          if len(wheels) != 1:
-              raise SystemExit(f'expected one wheel, got {wheels}')
-          report = []
-          log_path = os.path.join(os.environ['RUNNER_TEMP'], 'pandas-build.log')
-          if os.path.exists(log_path):
-              with open(log_path, errors='replace') as fh:
-                  for line in fh:
-                      if 'pandas_parser.cpython' not in line or ' -shared ' not in line:
+                  for line in dynamic.splitlines():
+                      if 'RPATH' not in line and 'RUNPATH' not in line:
                           continue
-                      try:
-                          tokens = shlex.split(line)
-                      except ValueError:
-                          tokens = line.split()
-                      interesting = ('rpath', '.a', 'libpython', '-L', '-lpython',
-                                     'pandas_parser', 'libpandas_tokenizer', '-o', '-shared',
-                                     '--start-group', '--end-group')
-                      kept = [t for t in tokens
-                              if any(term in t for term in interesting)]
-                      report.append('PARSER LINK ' + ' '.join(kept))
-                      break
-          intros = glob.glob('/tmp/cibw-run-*/**/meson-info/intro-targets.json', recursive=True)
-          intros += glob.glob(os.path.join(os.environ['RUNNER_TEMP'], '**', 'meson-info', 'intro-targets.json'), recursive=True)
-          for intro in intros:
-              try:
-                  with open(intro) as fh:
-                      targets = json.load(fh)
-              except (OSError, ValueError):
-                  continue
-              selected = [t for t in targets if any(term in str(t.get('name', ''))
-                                                   for term in ('pandas_parser', 'pandas_tokenizer', 'moments'))]
-              if not selected:
-                  continue
-              report.append('MESON INTRO ' + intro)
-              for target in selected:
-                  report.append(json.dumps({k: target.get(k) for k in
-                                            ('name', 'type', 'filename', 'build_rpaths', 'install_rpath')},
-                                           sort_keys=True))
-              break
-          with zipfile.ZipFile(wheels[0]) as archive, tempfile.TemporaryDirectory() as tmp:
-              name = next(n for n in archive.namelist()
-                          if n.endswith('.so') and 'pandas_parser' in n)
-              path = os.path.join(tmp, name.replace('/', '__'))
-              with open(path, 'wb') as fh:
-                  fh.write(archive.read(name))
-              dynamic = subprocess.run(['readelf', '-d', path], capture_output=True, text=True).stdout
-              symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
-              dyn_lines = [line.strip() for line in dynamic.splitlines()
-                           if any(tag in line for tag in ('NEEDED', 'RPATH', 'RUNPATH', 'SONAME'))]
-              sym_lines = []
-              for line in symbols.splitlines():
-                  if any(term in line for term in ('uint_state', 'parser_new', 'tokenize_all_rows', 'coliter')):
-                      if line.strip() not in sym_lines:
-                          sym_lines.append(line.strip())
-              report.append(name + '\n  ' + '\n  '.join(dyn_lines + sym_lines))
-          text = '\n'.join(report) or 'no parser diagnostics found'
-          encoded = text[:3900].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-          print('::error title=pandas-parser-elf::' + encoded)
+                      value = line.split('[', 1)[1].rsplit(']', 1)[0] if '[' in line else ''
+                      if '.a' in value or value.startswith('/') or 'libpython' in value:
+                          problems.append(f'{name}: invalid runpath {value}')
+                  if any(term in name for term in ('pandas_parser', 'parsers.cpython', 'lib.cpython')):
+                      symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
+                      defined = set()
+                      for line in symbols.splitlines():
+                          parts = line.split()
+                          if len(parts) < 8:
+                              continue
+                          symbol = parts[-1].split('@')[0]
+                          if symbol not in required:
+                              continue
+                          if parts[6] == 'UND':
+                              problems.append(f'{name}: unresolved {symbol}')
+                          else:
+                              defined.add(symbol)
+                      if 'pandas_parser' in name:
+                          missing = [symbol for symbol in required if symbol not in defined]
+                          if missing:
+                              problems.append(f'{name}: missing definitions {missing}')
+          if problems:
+              raise SystemExit('\n'.join(problems))
+          with open(wheels[0], 'rb') as fh:
+              sha = hashlib.sha256(fh.read()).hexdigest()
+          message = (f'{os.path.basename(wheels[0])} sha256={sha}; '
+                     'parser symbols defined; no invalid runpaths')
+          print(message)
+          encoded = message.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          print('::notice title=pandas-wheel-verified::' + encoded)
           PY
 
       - uses: actions/upload-artifact@v4
