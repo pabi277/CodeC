@@ -109,8 +109,24 @@ jobs:
           # matches CodeC's minSdk 24 — do not raise it.
         run: |
           set -o pipefail
-          python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src 2>&1 \
-            | tee "${{ runner.temp }}/pandas-build.log"
+          f="${{ runner.temp }}/pandas-build.log"
+          python3 -m cibuildwheel --platform android --output-dir wheelhouse pandas-src 2>&1 | tee "$f" || rc=$?
+          if [ "${rc:-0}" -ne 0 ]; then
+            # Annotations per step are capped (~10), so the ONE thing that
+            # matters most goes FIRST: the tail of the log, where the process
+            # died (even a silent kill shows its last activity there).
+            python3 - "$f" <<'PY'
+          import sys
+          data = open(sys.argv[1], errors='replace').read()
+          print('log bytes:', len(data))
+          tail = data[-6000:]
+          msg = tail.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          print(f'::error title=pandas log tail::{msg}')
+          PY
+            grep -n -B2 -A8 -E "ERROR|error:|Traceback|Killed|FAILED|undefined symbol" "$f" \
+              | head -n 60 | cut -c1-800 | sed 's/^/::error::pandas-err: /' || true
+            exit "${rc}"
+          fi
 
       # The Actions log CDN (results-receiver.actions.githubusercontent.com)
       # is unreachable from the dev sandbox, so failures are re-surfaced as
