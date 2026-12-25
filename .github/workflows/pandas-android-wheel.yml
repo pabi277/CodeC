@@ -106,6 +106,43 @@ jobs:
           print(ini)
           PY
 
+          # Meson 1.13.1 can skip every absolute external runpath while
+          # cross-compiling, then still emit `-Wl,-rpath,` with no value.
+          # lld consumes the next input (often libpandas_tokenizer.a) as that
+          # value, leaving its symbols undefined. Patch only that empty case
+          # in the pinned build-tool package; pandas sources are untouched.
+          cat > "${{ runner.temp }}/patch_meson_rpath.py" <<'PY'
+          from pathlib import Path
+          import mesonbuild.linkers.linkers as linkers
+
+          path = Path(linkers.__file__)
+          text = path.read_text()
+          needle = (
+              "        if extra_paths:\n"
+              "            all_paths.update(extra_paths)\n"
+              "\n"
+              "        if m.is_dragonflybsd() or m.is_openbsd():\n"
+          )
+          replacement = (
+              "        if extra_paths:\n"
+              "            all_paths.update(extra_paths)\n"
+              "\n"
+              "        # Do not emit an empty -rpath argument on cross builds. lld would\n"
+              "        # consume the following archive or library as the runpath value.\n"
+              "        if not all_paths:\n"
+              "            return (args, rpath_dirs_to_remove)\n"
+              "\n"
+              "        if m.is_dragonflybsd() or m.is_openbsd():\n"
+          )
+          if replacement in text:
+              print('Meson empty-rpath guard is already present')
+          elif text.count(needle) != 1:
+              raise SystemExit(f'unexpected Meson linker source in {path}')
+          else:
+              path.write_text(text.replace(needle, replacement, 1))
+              print(f'Patched Meson empty-rpath guard in {path}')
+          PY
+
       - name: Build the wheel
         env:
           # CodeC runs CPython 3.14 (python 3.14.6), so only cp314.
@@ -128,7 +165,7 @@ jobs:
           # built-in options (written at run time by the staged script).
           # compile-args=-v restates what pandas' own pyproject sets, which
           # this platform-specific value replaces.
-          CIBW_BEFORE_BUILD_ANDROID: "python ${{ runner.temp }}/write_python_cross.py"
+          CIBW_BEFORE_BUILD_ANDROID: "python ${{ runner.temp }}/write_python_cross.py && python ${{ runner.temp }}/patch_meson_rpath.py"
           CIBW_CONFIG_SETTINGS_ANDROID: "setup-args=--cross-file=${{ runner.temp }}/codec-python-cross.ini compile-args=-v"
           # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
           # matches CodeC's minSdk 24 — do not raise it.
