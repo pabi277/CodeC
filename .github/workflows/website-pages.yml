@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # Shared with package-repository.yml's publishing job. Never cancel a publisher.
 concurrency:
@@ -39,6 +40,46 @@ jobs:
             --report "$RUNNER_TEMP/package-preservation.json"
       - name: Compose the website without changing any package or key bytes
         run: python3 web_docs/deploy/compose_site.py website "$RUNNER_TEMP/codec-pages"
+
+      # Pandas hosting (approved 2026-12-23): fold the newest successful
+      # pandas-android-wheel artifact into the site as a PEP 503 pip index.
+      # The wheel itself never enters git; download-artifact fetches it from
+      # the build run on this runner (where the artifact CDN is reachable).
+      # No publish trigger is involved — this only composes static files.
+      - name: Locate the newest successful pandas wheel build
+        id: pandas-wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rid=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pandas-android-wheel.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$rid" ]; then echo "wheel source run: $rid"; echo "rid=$rid" >> "$GITHUB_OUTPUT"; fi
+      - name: Download the pandas wheel artifact
+        if: steps.pandas-wheel.outputs.rid != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: pandas-android-wheel
+          run-id: ${{ steps.pandas-wheel.outputs.rid }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pandas-wheel
+      - name: Write the pip index beside the composed site
+        if: steps.pandas-wheel.outputs.rid != ''
+        run: |
+          set -euo pipefail
+          whl=$(find "${{ runner.temp }}/pandas-wheel" -name '*.whl' -type f | head -n 1)
+          if [ -z "$whl" ]; then echo "::error::pandas wheel artifact contains no .whl"; exit 1; fi
+          base=$(basename "$whl")
+          sha=$(sha256sum "$whl" | cut -d' ' -f1)
+          mkdir -p "$RUNNER_TEMP/codec-pages/pip/packages" "$RUNNER_TEMP/codec-pages/pip/simple/pandas"
+          cp "$whl" "$RUNNER_TEMP/codec-pages/pip/packages/$base"
+          cat > "$RUNNER_TEMP/codec-pages/pip/simple/pandas/index.html" <<EOF
+          <html>
+            <head><meta name="pypi:repository-version" content="1.0"><title>Simple index</title></head>
+            <body>
+              <a href="../../packages/$base#sha256=$sha">$base</a><br/>
+            </body>
+          </html>
+          EOF
+          echo "Hosted $base (sha256 $sha)"
       - name: Save preservation evidence
         uses: actions/upload-artifact@v4
         with:

@@ -10,6 +10,34 @@ repository `51781581431` green.
 CodeC builds pandas itself; numpy already works from the official Android wheel
 (`pip install numpy==2.6.0rc1` proven on the phone, 2026-12-23).
 
+## Status (2026-12-24)
+
+- **Step 1 DONE — the wheel builds green.** Run `51790749461` (artifact
+  `pandas-android-wheel`, 14,755,545 bytes) on `d3ccd9f`. Eight CI rounds
+  were needed: (1) build-requires numpy had no Android wheel → constraints +
+  `PIP_PRE=1` in `${{ runner.temp }}/pandas-constraints.txt`; (2) xbuild
+  passed, `python -m build` failed; (3) `ld.lld: undefined symbol Py*` —
+  PEP 738 wants explicit libpython, but cibuildwheel's android env
+  **overwrites `LDFLAGS`** so flag injection there is dead; (4–7) diagnosis
+  rounds through annotation limits (~10/step cap — payload goes FIRST, `%`
+  then `%0A` encoded); (8) fix: a **second meson cross file** written at run
+  time by `CIBW_BEFORE_BUILD_ANDROID` (its `[built-in options]` carries
+  `-L<sysconfig LIBDIR> -lpython3.14`, path known only inside the run) passed
+  via `CIBW_CONFIG_SETTINGS_ANDROID`. meson's python-dependency probe alone
+  resolved nothing usable — the explicit pair is what links.
+- **Step 2 DONE (this turn, awaiting green Pages run):** `website-pages.yml`
+  composes the newest successful wheel artifact into the site as
+  `pip/simple/pandas/` + `pip/packages/` (PEP 503, sha256 in the link; the
+  wheel never enters git); `ShellEnvironment.buildEnv` sets
+  `PIP_EXTRA_INDEX_URL=https://pabi277.github.io/CodeC/pip/simple`,
+  `PIP_PRE=1`, and `PIP_CONSTRAINT` → `CodeC/pip/constraints.txt`
+  (`pandas==3.1.2`, `numpy==2.6.0rc1` — see TROUBLESHOOTING §72 for expiry).
+  `web_docs/deploy/test_deploy.py` (14 tests) still green; no compose/verify
+  script was bypassed — the pip files are folded in after compose.
+- **Step 3 OWED — device smoke:** `pip install pandas` then
+  `python3 -c "import pandas as pd; print(pd.__version__)"` on the owner's
+  phone (release build).
+
 ## Why not the simple paths
 
 - **PyPI has no Android wheel for pandas** (any version) or for numpy except

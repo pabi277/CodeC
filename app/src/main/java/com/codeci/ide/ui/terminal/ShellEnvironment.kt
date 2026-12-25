@@ -2071,6 +2071,26 @@ HELP
             // upgrade. The recipe's postinst turns that notice off; CodeC packages
             // ship without maintainer scripts.
             put("PIP_DISABLE_PIP_VERSION_CHECK", "1")
+
+            // Pandas approval (2026-12-23): `pip install pandas` must work. The
+            // Android wheel is built by .github/workflows/pandas-android-wheel.yml
+            // and hosted by website-pages.yml as a PEP 503 index on Pages — an
+            // EXTRA index keeps PyPI primary for every other package.
+            put("PIP_EXTRA_INDEX_URL", "https://pabi277.github.io/CodeC/pip/simple")
+            // numpy has no final Android wheel yet (2.6.0rc1 is the only one), so
+            // plain resolution picks 2.5.5 and dies compiling from source. The
+            // pins mirror what the index actually carries; PIP_PRE makes the rc
+            // eligible. Both are dropped once 2.6.0 final ships an Android wheel
+            // (TROUBLESHOOTING section 72). A failed write (read-only filesDir)
+            // omits the constraint rather than pointing pip at a missing file.
+            val pipConstraints = File(filesDir, "CodeC/pip/constraints.txt")
+            if (runCatching {
+                pipConstraints.parentFile?.mkdirs()
+                pipConstraints.writeText("pandas==3.1.2\nnumpy==2.6.0rc1\n")
+            }.isSuccess) {
+                put("PIP_CONSTRAINT", pipConstraints.absolutePath)
+            }
+            put("PIP_PRE", "1")
         }
     }
 

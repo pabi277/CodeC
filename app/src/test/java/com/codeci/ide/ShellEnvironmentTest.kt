@@ -315,6 +315,34 @@ class ShellEnvironmentTest {
         // `pip install --upgrade pip` is refused by python-pip, so pip must not suggest it.
         assertEquals("1", env["PIP_DISABLE_PIP_VERSION_CHECK"])
         assertTrue(env.getValue("PYTHONPYCACHEPREFIX").replace('\\', '/').contains("CodeC/temp"))
+        // Pandas approval — pip must reach CodeC's own wheel index and must keep
+        // numpy on the one Android build that exists (rc) instead of the 2.5.5
+        // source tarball. The constraint file itself needs a writable filesDir,
+        // asserted separately with a temp dir.
+        assertEquals("https://pabi277.github.io/CodeC/pip/simple", env["PIP_EXTRA_INDEX_URL"])
+        assertEquals("1", env["PIP_PRE"])
+        assertNull(env["PIP_CONSTRAINT"]) // fake /data path is not writable in tests
+    }
+
+    @Test
+    fun `buildEnv writes the pip constraints file when filesDir is writable`() {
+        val files = java.nio.file.Files.createTempDirectory("codec-pip-constraints-").toFile()
+        try {
+            val env = ShellEnvironment.buildEnv(
+                filesDir = files,
+                nativeLibDir = File("/data/app/lib"),
+                tccBinary = null,
+                tccBundle = File(files, "CodeC/tcc"),
+                standard = "C11",
+                warnings = true,
+                optimization = 2
+            )
+            val constraints = File(files, "CodeC/pip/constraints.txt")
+            assertEquals(constraints.absolutePath, env["PIP_CONSTRAINT"])
+            assertEquals("pandas==3.1.2\nnumpy==2.6.0rc1\n", constraints.readText())
+        } finally {
+            files.deleteRecursively()
+        }
     }
 
     @Test
