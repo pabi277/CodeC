@@ -80,6 +80,32 @@ jobs:
           CONFLICTS
           cat "${{ runner.temp }}/pandas-constraints.txt"
 
+      # The libpython directory only exists once cibuildwheel has downloaded
+      # the Android CPython (inside the run), so a script is staged here and
+      # executed by before-build, inside the cross environment where sysconfig
+      # knows the android prefix. It writes a SECOND meson cross file whose
+      # only section is [built-in options]: meson merges cross files, and the
+      # -L/-lpython3.14 pair makes PEP 738's explicit libpython linkage
+      # deterministic instead of depending on how meson's python dependency
+      # probe happens to resolve.
+      - name: Stage the cross-file writer
+        run: |
+          cat > "${{ runner.temp }}/write_python_cross.py" <<'PY'
+          import os, sysconfig
+          lib = sysconfig.get_config_var('LIBDIR')
+          if not lib:
+              raise SystemExit('sysconfig has no LIBDIR')
+          ini = (
+              "[built-in options]\n"
+              f"c_link_args = ['-L{lib}', '-lpython3.14']\n"
+              f"cpp_link_args = ['-L{lib}', '-lpython3.14']\n"
+          )
+          out = os.path.join(os.environ['RUNNER_TEMP'], 'codec-python-cross.ini')
+          with open(out, 'w') as fh:
+              fh.write(ini)
+          print(ini)
+          PY
+
       - name: Build the wheel
         env:
           # CodeC runs CPython 3.14 (python 3.14.6), so only cp314.
@@ -96,15 +122,14 @@ jobs:
           # Android, so LDFLAGS is restated here. Scoped to this build only —
           # the phone's pip is untouched by this.
           CIBW_ENVIRONMENT_ANDROID: "PIP_CONSTRAINT=${{ runner.temp }}/pandas-constraints.txt PIP_PRE=1"
-          # Round 3/4 diagnosis: cibuildwheel's android env (from CPython's
-          # android-env.sh) OVERWRITES any LDFLAGS set here — the link runs
-          # with `-Wl,--no-undefined -L<prefix>/lib` but no `-lpython`, so the
-          # extensions die on undefined Py* symbols (PEP 738 requires explicit
-          # libpython linkage). The env cannot carry the flag, so it goes in
-          # as a meson built-in option through the build backend's setup-args.
+          # Round 7 showed the link line carries meson's python-dependency
+          # rpath but no findable -lpython (env LDFLAGS never reaches meson),
+          # so a second cross file supplies -L<LIBDIR> and -lpython3.14 as
+          # built-in options (written at run time by the staged script).
           # compile-args=-v restates what pandas' own pyproject sets, which
           # this platform-specific value replaces.
-          CIBW_CONFIG_SETTINGS_ANDROID: "setup-args='-Dc_link_args=-lpython3.14' setup-args='-Dcpp_link_args=-lpython3.14' compile-args=-v"
+          CIBW_BEFORE_BUILD_ANDROID: "python ${{ runner.temp }}/write_python_cross.py"
+          CIBW_CONFIG_SETTINGS_ANDROID: "setup-args=--cross-file=${{ runner.temp }}/codec-python-cross.ini compile-args=-v"
           # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
           # matches CodeC's minSdk 24 — do not raise it.
         run: |
