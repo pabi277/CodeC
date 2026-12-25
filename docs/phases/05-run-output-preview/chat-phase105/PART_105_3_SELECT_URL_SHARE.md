@@ -1,6 +1,6 @@
 # CodeC Phase 105.3 — Select URL + share
 
-> **Status:** 📋 PLANNED · **Cost:** `[client-only]` · **Effort:** S–M
+> **Status:** 🚧 IMPLEMENTED on `arena/0d5bbd40-codec` (2026-12-23), **device pass required**, not merged · **Cost:** `[client-only]` · **Effort:** S–M
 > **Owner row (verbatim):** "a powerful terminal directly connected with editor just like i want"
 
 ## First move: evidence, not code
@@ -42,3 +42,12 @@ URL on the clipboard; Share selected text sends only the selection.
 
 - **In-app URL preview** — rejected: WebPreviewScreen already covers preview; Select-URL is a
   picker, not a browser.
+
+## As built (2026-12-23)
+
+- `UrlScan` lists the links of the whole transcript once, in the order they first appeared, without
+  repeats and without closing punctuation. A link that wrapped on screen is one link.
+- **Select URL** is in the terminal's ⋮ menu and in the selection's *More* menu. Rows are shortened to 90
+  characters for reading; Copy and Open always use the whole link.
+- **Share selected text** sends only the selection. **Share transcript** is its own entry, so the two
+  cannot be confused.

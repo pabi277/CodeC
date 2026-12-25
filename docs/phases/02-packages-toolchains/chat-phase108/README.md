@@ -42,6 +42,26 @@ comes after 108, because it is the most time-consuming work; 108 itself touches 
 | [108.3](PART_108_3_K3_NETWORK_SSH.md) | K3 network·ssh | 14 | named |
 | [108.4](PART_108_4_K4_CENSUS_PENDING.md) … [108.15](PART_108_15_K15_CENSUS_PENDING.md) | K4–K15 | — | census pending |
 
+## pandas: approved by the owner for right after 105 + 106 are merged, ahead of 107
+
+His answer to that question, 2026-12-23: *"Yes you do"*. The approval covers this package only.
+
+**`pandas`, and `numpy` under it.** `pip install pandas` cannot work on the phone today: there is no
+ready-made Android build for Python 3.14, so pip compiles pandas, then numpy, then `ninja`, then `cmake`.
+Read on 2026-12-23:
+
+- PyPI has Android wheels for Python 3.14 of **numpy 2.6.0rc1 only**. pandas, matplotlib, pillow, scipy,
+  scikit-learn, lxml, cryptography, cffi, pyyaml and psutil have none.
+- **Those wheels load in CodeC.** The owner's arm64 phone installed `numpy==2.6.0rc1` with pip and ran it
+  (`2.6.0rc1 10`), so CodeC's Python takes standard Android wheels and needs no numpy package of its own.
+- `packages/python-numpy` exists at the pinned ref (2.4.4, needs `libopenblas`). There is **no** pandas
+  recipe there. Two ways: write one, or build a pandas wheel with `cibuildwheel` against the official
+  numpy wheel. The second one follows upstream; decide it in the chunk's brief.
+- **The wheel route is now the recommended one.** `pandas-dev/pandas#63405` built Android wheels of the 2.3
+  line with `cibuildwheel` (closed unmerged in May 2026: the maintainers lean against supporting Android, so
+  do not wait for them). What it needed has been merged since: `cibuildwheel#2695`, `meson-python#824`,
+  `numpy#30412`. Its author saw smoke tests pass and some full-suite failures. pandas 3.1.2 is not tried.
+
 ## Standing laws honoured
 
 Repository-only: bootstrap archives byte-identical; no app release per chunk. Per-chunk owner

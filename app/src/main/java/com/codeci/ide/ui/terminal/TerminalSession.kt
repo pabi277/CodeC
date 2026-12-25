@@ -145,7 +145,9 @@ class TerminalSession(
     fun sendCommand(command: String) {
         if (command.isBlank()) return
         val clean = command.trim()
-        send("$clean\r")
+        // Phase 105.2: several lines go in as one paste when the shell takes one, so
+        // a tab in them is text and not a completion key.
+        send(if ('\n' in clean) wrapPaste(clean) + "\r" else "$clean\r")
     }
 
     /** Phase 104.3: true once the shell has really ended or failed; never while starting. */

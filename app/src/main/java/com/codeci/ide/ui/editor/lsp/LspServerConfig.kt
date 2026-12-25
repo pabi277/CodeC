@@ -61,7 +61,7 @@ data class LspServerConfig(
  * phone-friendly LSP servers. Each language has its own server
  * config so the manager launches the right binary; the
  * [IntelliSenseCatalog] may use one combined install card for
- * several vscode-* servers (`@zed-industries/vscode-langservers-extracted`
+ * several vscode-* servers (`vscode-langservers-extracted`
  * ships HTML+CSS+JSON in one npm package), but the probe binaries
  * stay per-language.
  *
@@ -146,7 +146,7 @@ object LspServerCatalog {
             languageId = "shellscript",
         ),
         // 31.4 — HTML via vscode-html-language-server. MIT, ships
-        // with the `@zed-industries/vscode-langservers-extracted`
+        // with the `vscode-langservers-extracted`
         // package. Adds HTML element completion, attribute hints,
         // and HTML5 tag/attribute documentation.
         LspServerConfig(

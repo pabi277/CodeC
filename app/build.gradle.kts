@@ -142,6 +142,9 @@ android {
     // Part D: package only the public CodeC repository trust material. The
     // private primary/signing keys never enter the source tree or APK.
     getByName("main").assets.srcDir(rootProject.file("codec-packages/keys"))
+    // Phase 106.1: the package card text, written once beside the repository
+    // that publishes it. A Java resource, so the pure catalog can read it.
+    getByName("main").resources.srcDir(rootProject.file("codec-packages/catalog"))
   }
   packaging {
     jniLibs {

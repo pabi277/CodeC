@@ -1,7 +1,9 @@
 package com.codeci.ide.ui.editor.lsp
 
+import com.codeci.ide.ui.modules.InstallRoot
 import com.codeci.ide.ui.modules.PackageCategory
 import com.codeci.ide.ui.modules.PackageItem
+import com.codeci.ide.ui.modules.RootSource
 
 /**
  * Phase 31.2 / 31.3 — the "IntelliSense as Packages" cards.
@@ -31,6 +33,59 @@ import com.codeci.ide.ui.modules.PackageItem
  * returning false until the server is on disk.
  */
 object IntelliSenseCatalog {
+
+    // ---- Phase 106.2: what each card installs, and what proves that it runs. ----
+
+    /**
+     * [replaces] is a package that earlier versions of CodeC installed for the same
+     * programs. It has to go **before** the new one comes: npm refuses to install over
+     * another package's programs, and forced to, it deletes them when the old package is
+     * removed afterwards. `npm cache add` comes first so that a phone without internet
+     * stops there, with everything it had.
+     */
+    private fun npmServer(
+        packages: String,
+        binary: String,
+        probe: String = InstallRoot.probeCommand(binary, "--version"),
+        replaces: String? = null,
+    ): List<InstallRoot> = listOf(
+        InstallRoot("npm", "npm", prerequisite = true),
+        InstallRoot(
+            name = binary,
+            binary = binary,
+            probe = probe,
+            source = RootSource.TOOL,
+            installCommand = "npm install -g $packages",
+            repairCommand = (if (replaces == null) "" else "npm cache add $packages && npm uninstall -g $replaces && ") +
+                "npm install -g --force $packages",
+            removeCommand = "npm uninstall -g " + listOfNotNull(packages, replaces).joinToString(" "),
+        ),
+    )
+
+    private fun pipServer(packageName: String, binary: String): List<InstallRoot> = listOf(
+        InstallRoot("python-pip", "pip", prerequisite = true),
+        InstallRoot(
+            name = packageName,
+            binary = binary,
+            source = RootSource.TOOL,
+            installCommand = "pip install $packageName",
+            repairCommand = "pip install --force-reinstall $packageName",
+            removeCommand = "pip uninstall -y $packageName",
+        ),
+    )
+
+    /**
+     * The three vscode servers have no version flag: started without a transport, a
+     * healthy one stops with "Use arguments of createConnection …". That sentence is
+     * the proof that its code loaded. A server whose files are missing from the npm
+     * package dies earlier, with "Cannot find module".
+     */
+    private fun vscodeServer(binary: String): List<InstallRoot> = npmServer(
+        packages = "vscode-langservers-extracted",
+        binary = binary,
+        probe = InstallRoot.probeCommand(binary, "--version") + " 2>&1 | grep -q createConnection",
+        replaces = "@zed-industries/vscode-langservers-extracted",
+    )
 
     /**
      * The cards. A "language intelligence" card has the same shape as
@@ -66,6 +121,7 @@ object IntelliSenseCatalog {
                 "analysis only.",
             installCommand = "pkg install -y clang",
             runCommand = "clangd --version",
+            installSet = listOf(InstallRoot("clang", "clangd")),
         ),
         // 31.3 — Python via python-lsp-server (pylsp). `python` is
         // already in the CodeC repository (Phase 12); `python-pip` is
@@ -102,6 +158,7 @@ object IntelliSenseCatalog {
                 "package from Phase 12).",
             installCommand = "pkg install -y python-pip && pip install python-lsp-server",
             runCommand = "pylsp --version",
+            installSet = pipServer("python-lsp-server", "pylsp"),
         ),
         // 31.3 — JavaScript / TypeScript via typescript-language-server.
         // nodejs is in the repo (Phase 20.1); `npm` is also a
@@ -131,6 +188,7 @@ object IntelliSenseCatalog {
                 "apt package from Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g typescript typescript-language-server",
             runCommand = "typescript-language-server --version",
+            installSet = npmServer("typescript typescript-language-server", "typescript-language-server"),
         ),
         // 31.4 (device round 2026-09-07, owner request) — Shell via
         // bash-language-server. MIT, npm, 205k weekly downloads,
@@ -152,12 +210,13 @@ object IntelliSenseCatalog {
                 "`npm` (the CodeC apt package from Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g bash-language-server",
             runCommand = "bash-language-server --version",
+            installSet = npmServer("bash-language-server", "bash-language-server"),
         ),
         // 31.4 — HTML via vscode-html-language-server. The npm
-        // package is `@zed-industries/vscode-langservers-extracted`
-        // (Zed's maintained fork of the original Microsoft package —
-        // 3 months since last publish vs the original's 2 years; the
-        // binaries are identical). The same npm install also lands
+        // package is `vscode-langservers-extracted`, the original.
+        // Until 2026-12-23 it was Zed's newer fork of it, which is
+        // published without the files of its CSS and JSON servers:
+        // they never started. The same npm install also lands
         // the CSS and JSON servers; the three cards document that
         // — installing any one of them flips the install command for
         // the other two to a no-op (npm -g is idempotent). Chain
@@ -171,12 +230,13 @@ object IntelliSenseCatalog {
             description = "Adds vscode-html-language-server — HTML " +
                 "element completion, attribute hints, HTML5 tag docs. " +
                 "Also installs the CSS and JSON vscode servers " +
-                "(@zed-industries/vscode-langservers-extracted, one " +
+                "(vscode-langservers-extracted, one " +
                 "npm package). Requires nodejs (pkg install -y nodejs). " +
                 "This card also installs `npm` (the CodeC apt package " +
                 "from Phase 20.1).",
-            installCommand = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted",
+            installCommand = "pkg install -y npm && npm install -g vscode-langservers-extracted",
             runCommand = "vscode-html-language-server --version",
+            installSet = vscodeServer("vscode-html-language-server"),
         ),
         // 31.4 — CSS via vscode-css-language-server. Same npm
         // package as the HTML card; the install command is the
@@ -194,31 +254,33 @@ object IntelliSenseCatalog {
                 "property completion, browser-specific properties, " +
                 "@media / @keyframes awareness. Same npm install as " +
                 "the HTML card " +
-                "(@zed-industries/vscode-langservers-extracted). " +
+                "(vscode-langservers-extracted). " +
                 "Requires nodejs (pkg install -y nodejs). This card " +
                 "also installs `npm` (the CodeC apt package from " +
                 "Phase 20.1).",
-            installCommand = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted",
+            installCommand = "pkg install -y npm && npm install -g vscode-langservers-extracted",
             runCommand = "vscode-css-language-server --version",
+            installSet = vscodeServer("vscode-css-language-server"),
         ),
         // 31.4 — JSON via vscode-json-language-server. Same npm
-        // package; same install command. Schema-aware completion for
-        // package.json / tsconfig.json / etc.
+        // package; same install command. It knows only the schema a
+        // file names itself: nothing is configured for package.json.
         PackageItem(
             id = "intellisense-json-vscode",
             name = "IntelliSense: JSON (vscode)",
             binary = "vscode-json-language-server",
             category = PackageCategory.LANGUAGES,
             description = "Adds vscode-json-language-server — " +
-                "schema-aware completion for package.json, " +
-                "tsconfig.json, and any file with a ${'$'}schema. Same " +
+                "completion from the ${'$'}schema a file names, and of " +
+                "the names already used in that file. Same " +
                 "npm install as the HTML card " +
-                "(@zed-industries/vscode-langservers-extracted). " +
+                "(vscode-langservers-extracted). " +
                 "Requires nodejs (pkg install -y nodejs). This card " +
                 "also installs `npm` (the CodeC apt package from " +
                 "Phase 20.1).",
-            installCommand = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted",
+            installCommand = "pkg install -y npm && npm install -g vscode-langservers-extracted",
             runCommand = "vscode-json-language-server --version",
+            installSet = vscodeServer("vscode-json-language-server"),
         ),
         // 31.4 — YAML via redhat-developer/yaml-language-server.
         // MIT, npm, 2.4M weekly downloads, requires node 18+
@@ -237,6 +299,7 @@ object IntelliSenseCatalog {
                 "Phase 20.1).",
             installCommand = "pkg install -y npm && npm install -g yaml-language-server",
             runCommand = "yaml-language-server --version",
+            installSet = npmServer("yaml-language-server", "yaml-language-server"),
         ),
     )
 

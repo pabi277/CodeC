@@ -14,6 +14,7 @@ import com.codeci.ide.ui.theme.ThemeManager
 import com.codeci.ide.ui.terminal.CodecApiBridge
 import com.codeci.ide.ui.terminal.CodecApiProtocol
 import com.codeci.ide.ui.terminal.InstallProgress
+import com.codeci.ide.ui.terminal.NextSessionDirectory
 import com.codeci.ide.ui.terminal.PreparedShell
 import com.codeci.ide.ui.terminal.SetupAnnouncer
 import com.codeci.ide.ui.terminal.SetupFacts
@@ -27,12 +28,12 @@ import com.codeci.ide.ui.terminal.SetupStage
 import com.codeci.ide.ui.terminal.SetupTracker
 import com.codeci.ide.ui.terminal.ShellBootstrap
 import com.codeci.ide.ui.terminal.ShellEnvironment
+import com.codeci.ide.ui.terminal.TerminalInput
 import com.codeci.ide.ui.terminal.TerminalLine
 import com.codeci.ide.ui.terminal.TerminalSession
 import com.codeci.ide.ui.terminal.TerminalSessionItem
 import com.codeci.ide.ui.terminal.TerminalSessionManager
 import com.codeci.ide.ui.terminal.TerminalSnapshot
-import com.codeci.ide.ui.terminal.TerminalHandoff
 import com.codeci.ide.ui.terminal.SessionFacts
 import com.codeci.ide.ui.terminal.TerminalLifecycle
 import com.codeci.ide.ui.terminal.TerminalStartMeasurement
@@ -40,6 +41,9 @@ import com.codeci.ide.ui.terminal.OrderedReadinessQueue
 import com.codeci.ide.ui.terminal.PreparedShellCacheKey
 import com.codeci.ide.ui.terminal.UserlandInstaller
 import com.codeci.ide.ui.terminal.UserlandStatus
+import com.codeci.ide.ui.editor.SourceSpan
+import com.codeci.ide.ui.editor.SourceTarget
+import com.codeci.ide.ui.editor.SourceTargetResolver
 import com.codeci.ide.ui.projects.ProjectPathUtils
 import com.codeci.ide.ui.utils.AppLogger
 import java.io.File
@@ -130,6 +134,12 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     /** Commands are scoped to a session; one slow shell cannot steal another's queue. */
     private val commandQueues = mutableMapOf<String, OrderedReadinessQueue>()
     private val pendingBeforeSession = ArrayDeque<String>()
+
+    /** Phase 105.2 — text waiting for a prompt, delivered without Enter. */
+    private var pendingInsert = ""
+
+    /** Phase 105.2 — where the next session starts after a project was opened. */
+    private val nextDirectory = NextSessionDirectory()
     private val commandQueueLock = Any()
 
     /** PreparedShell is reusable only for the exact settings/userland generation. */
@@ -370,6 +380,11 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         commands.forEach { command ->
             if (item.session.shellReady.value) item.session.sendCommand(command)
         }
+        // Phase 105.2 — after the commands, so it is what the prompt ends on.
+        if (item.id == manager.activeItem()?.id && item.session.shellReady.value) {
+            val insert = synchronized(commandQueueLock) { pendingInsert.also { pendingInsert = "" } }
+            item.session.send(insert)
+        }
     }
 
     // ---- lifecycle ----------------------------------------------------------
@@ -383,8 +398,10 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     private suspend fun startInternal() {
         startMutex.withLock {
             var item = manager.activeItem()
+            var directory: String? = null
             if (item == null) {
                 item = manager.createSession() ?: return
+                directory = nextDirectory.take(inherited = null)
                 attachSession(item)
                 synchronized(commandQueueLock) {
                     val queue = commandQueues.getValue(item.id)
@@ -394,7 +411,7 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             if (item.session.alive.value && _started.value) return
-            startItem(item)
+            startItem(item, cwd = directory)
         }
     }
 
@@ -424,7 +441,8 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
                     .userlandDone(SystemClock.elapsedRealtime())
             }
             val prepared = prepareShell().let { base ->
-                // Phase 104.3: inherit the previous tab's directory when it still exists.
+                // Phase 104.3: inherit the previous tab's directory when it still exists
+                // (105.2: or the project just opened).
                 // The profile runs after exec and picks the folder itself, so it has to
                 // be told too; the process cwd alone is overridden by its `cd`.
                 if (cwd != null && File(cwd).isDirectory) {
@@ -463,12 +481,15 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
     /** UI "+": create, attach collectors, and bootstrap the new session (D6/D7). */
     fun newSession() {
         // Phase 104.3: the new tab opens in the previous tab's directory.
-        val inherited = SessionFacts.inheritedDirectory(activeSession()?.currentDirectory())
+        val previous = SessionFacts.inheritedDirectory(activeSession()?.currentDirectory())
         val item = manager.createSession()
         if (item == null) {
             _sessionLimitEvents.tryEmit(Unit)
             return
         }
+        // Phase 105.2: the first tab after a project was opened starts there. Asked
+        // only once the tab exists, so a refused tab does not use the answer up.
+        val inherited = nextDirectory.take(previous)
         attachSession(item)
         viewModelScope.launch(Dispatchers.IO) {
             startMutex.withLock { startItem(item, cwd = inherited) }
@@ -491,7 +512,7 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         if (next.id !in knownBefore) {
             attachSession(next)
             viewModelScope.launch(Dispatchers.IO) {
-                startMutex.withLock { startItem(next) }
+                startMutex.withLock { startItem(next, cwd = nextDirectory.take(inherited = null)) }
             }
         }
     }
@@ -543,7 +564,8 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
                 startItem(
                     item,
                     forceInstall = true,
-                    reason = "userland was updated — session restarted"
+                    reason = "userland was updated — session restarted",
+                    cwd = nextDirectory.take(inherited = null)
                 )
             }
         }
@@ -823,22 +845,57 @@ class TerminalViewModel(application: Application) : AndroidViewModel(application
         activeSession()?.send(payload)
     }
 
+    private fun projectsRoot(): File =
+        File(getApplication<Application>().filesDir, "CodeC/projects")
+
     /**
-     * Select a project in the terminal without entering it. The projects
-     * directory is intentional: `ls` then shows the selected project as a
-     * folder, while project build/run commands still `cd` to the project root
-     * explicitly before using project-relative paths.
+     * Phase 105.2 — a project was opened: the next session starts in it. A
+     * running tab is left alone; it used to get a `cd` typed into it, which went
+     * to whatever the user had running there. With no shell yet, this still
+     * starts the first one, so the Linux tools go on installing in the
+     * background as before.
      */
     fun setProjectCwd(projectDir: File) {
-        val projectsRoot = File(getApplication<Application>().filesDir, "CodeC/projects")
-        val root = runCatching { projectsRoot.canonicalFile }.getOrNull() ?: return
+        val root = runCatching { projectsRoot().canonicalFile }.getOrNull() ?: return
         val project = runCatching { projectDir.canonicalFile }.getOrNull() ?: return
         if (!project.isDirectory ||
             project.parentFile?.path != root.path ||
             ProjectPathUtils.sanitizeProjectName(project.name) == null
         ) return
-        sendCommand(TerminalHandoff.openInDirectoryCommand(root.path))
+        nextDirectory.projectOpened(project.path)
+        ensureStarted()
     }
+
+    /** Phase 105.2 — the editor's two send actions, into the active tab. */
+    fun sendFromEditor(input: TerminalInput) {
+        if (input.run) sendCommand(input.text) else insertAtPrompt(input.text)
+    }
+
+    /**
+     * Phase 105.2 — puts [text] at the prompt without Enter. A shell that is not
+     * ready yet, or has ended, is started first and gets the text at its prompt.
+     */
+    private fun insertAtPrompt(text: String) {
+        val item = manager.activeItem()
+        if (item != null && item.session.shellReady.value) {
+            viewModelScope.launch(Dispatchers.IO) { item.session.send(text) }
+            return
+        }
+        synchronized(commandQueueLock) { pendingInsert += text }
+        // The shell may have become ready between the check and the line above.
+        if (item != null && item.session.shellReady.value) flushSessionCommands(item) else ensureStarted()
+    }
+
+    /**
+     * Phase 105.1 — the file a tapped `file:line` names, or null. A relative
+     * path is looked up in the shell's own directory, never the app's.
+     */
+    fun sourceTargetFor(spans: List<SourceSpan>): SourceTarget? =
+        SourceTargetResolver.resolveFirst(
+            spans = spans,
+            cwd = activeSession()?.currentDirectory()?.let(::File),
+            projectsRoot = projectsRoot()
+        )
 
     fun sendCommand(command: String) {
         if (command.isBlank()) return

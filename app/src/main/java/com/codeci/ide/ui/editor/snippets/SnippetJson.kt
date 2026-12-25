@@ -56,8 +56,12 @@ object SnippetJson {
         else -> emptyList()
     }
 
+    /** Far more than any real file here nests (a snippet pack: 3, the package manifest: 6). */
+    private const val MAX_DEPTH = 64
+
     private class Parser(private val s: String) {
         private var i = 0
+        private var depth = 0
 
         fun atEnd(): Boolean = i >= s.length
 
@@ -69,14 +73,21 @@ object SnippetJson {
             skipWhitespace()
             if (atEnd()) return null
             return when (val c = s[i]) {
-                '{' -> readObject()
-                '[' -> readArray()
+                '{' -> nested { readObject() }
+                '[' -> nested { readArray() }
                 '"' -> readString()?.let { JsonValue.Str(it) }
                 't' -> literal("true", JsonValue.Bool(true))
                 'f' -> literal("false", JsonValue.Bool(false))
                 'n' -> literal("null", JsonValue.Null)
                 else -> if (c == '-' || c in '0'..'9') readNumber() else null
             }
+        }
+
+        /** One level down; past [MAX_DEPTH] the text is refused before the stack runs out. */
+        private fun <T : JsonValue> nested(read: () -> T?): T? {
+            if (depth == MAX_DEPTH) return null
+            depth++
+            return read().also { depth-- }
         }
 
         private fun literal(word: String, value: JsonValue): JsonValue? {

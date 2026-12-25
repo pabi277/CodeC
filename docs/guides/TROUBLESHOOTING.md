@@ -2399,3 +2399,51 @@ The screenshot observations and deterministic replay are kept separate in the [P
   buffer. An import now picks its main file (`index`, `main`, `app`, then any file that runs) instead of
   the first text file by name. An old *Open with* intent is not imported again when Android recreates
   the activity.
+
+## 69. A package says "NOT VERIFIED", "INCOMPLETE" or "not checked yet"
+
+- **Symptom.** A package that had a ✓ before the update has none now, or a card names one program that
+  did not run.
+- **Cause.** Since Phase 106 a ✓ means that CodeC has run the program and it answered. Before, a file on
+  disk was enough. *Not checked yet*: installed before the update, or changed since the last check.
+  *INCOMPLETE*: part of the set is missing (Node.js without `npm`). *NOT VERIFIED*: it is there but did
+  not run.
+- **Fix.** *Not checked yet*: tap refresh at the top of Packages. *INCOMPLETE*: INSTALL adds what is
+  missing. *NOT VERIFIED*: RETRY downloads and installs only that package again. In the Terminal the same
+  is `pkg install --reinstall <name>`; without the flag `pkg` answers "already the newest version" and
+  changes nothing.
+- **The CSS and JSON language servers** were NOT VERIFIED in builds before 1563: the npm package CodeC
+  used has no files for them ("Cannot find module"). Newer builds use the original package. Tap RETRY on
+  one of the two cards, with internet: it removes the old package, installs the original, and checks HTML,
+  CSS and JSON. By hand, `npm install -g vscode-langservers-extracted` stops with `EEXIST` until
+  `npm uninstall -g @zed-industries/vscode-langservers-extracted` has run.
+
+## 70. `pip install pandas` (or numpy, pillow, lxml …) fails with pages of build errors
+
+- **Symptom.** Pip downloads a `.tar.gz`, says *Installing build dependencies*, and ends with *Could not
+  find a make program* or *Failed to build 'numpy'*.
+- **Cause.** These packages contain compiled code, and their authors publish no ready-made file for
+  Android with this Python version. Pip then tries to compile everything on the phone, including the build
+  tools `cmake` and `ninja`, which CodeC does not have.
+- **Not a fix.** Installing `make` and `clang` only moves the error: `cmake` itself would be compiled
+  next, and compiling numpy on a phone with Python 3.14 is reported to fail in Termux too.
+- **Do.** Add `--only-binary=:all:`. Pip then installs a ready-made file or says at once that there is
+  none. Packages in pure Python (`requests`, `flask`) are not affected.
+- **numpy works: `pip install numpy==2.6.0rc1`** (owner's phone, 2026-12-23, arm64: installed from the
+  ready-made file, imported, `np.arange(5).sum()` gave 10). Plain `pip install numpy` still takes 2.5.5,
+  which has no Android file, until a stable numpy with one is released.
+- **pandas.** Needs a package built by CodeC: see
+  [Phase 108](../phases/02-packages-toolchains/chat-phase108/README.md).
+- **`pip install --upgrade pip` is forbidden.** That is intended: `pkg upgrade` updates pip.
+
+## 71. "App not installed" when a test build goes over CodeC
+
+- **Symptom.** `CodeC-IDE-debug` downloads, but Android ends with *App not installed* and gives no reason
+  (owner's phone, 2026-12-24, build 1563).
+- **Cause.** The debug and the release builds have the same app name but are signed with different keys, and
+  Android accepts an update only with the key of the version that is installed.
+- **Fix.** Install the same kind as before: `CodeC-IDE-release` over a release version. Both are made from
+  the same code in the same run.
+- **Do not uninstall CodeC to get past it.** That deletes the projects, the Terminal and every installed
+  package.
+- **For whoever asks for a device test:** name `CodeC-IDE-release` for the owner's phone.

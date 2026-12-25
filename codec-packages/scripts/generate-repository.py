@@ -16,6 +16,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from package_display import display_block
 from repository_lib import (
     CODEC_PACKAGE,
     CODEC_PREFIX,
@@ -182,6 +183,8 @@ def build(args: argparse.Namespace) -> None:
         "component": args.component,
         "architectures": index_arches,
         "packages": manifest_packages,
+        # Phase 106.1: the app's cards are written here, not in the app.
+        "display": display_block(record["name"] for record in published),
     }
     manifest_path = args.output / "repository.json"
     json_dump(manifest_path, manifest)

@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +82,9 @@ import com.codeci.ide.ui.components.TerminalEmulatorView
 import com.codeci.ide.ui.components.TerminalExtraKeys
 import com.codeci.ide.ui.components.openTerminalUrl
 import com.codeci.ide.ui.components.parseExtraKeysMacros
+import com.codeci.ide.ui.components.shareTerminalText
+import com.codeci.ide.ui.editor.SourceTarget
+import com.codeci.ide.ui.terminal.LogicalLines
 import com.codeci.ide.ui.terminal.SessionLabel
 import com.codeci.ide.ui.terminal.SetupFacts
 import com.codeci.ide.ui.terminal.SetupGatePolicy
@@ -88,6 +95,7 @@ import com.codeci.ide.ui.terminal.ShellEnvironment
 import com.codeci.ide.ui.terminal.TerminalLifecycle
 import com.codeci.ide.ui.terminal.TerminalSessionItem
 import com.codeci.ide.ui.terminal.TerminalStatusLabel
+import com.codeci.ide.ui.terminal.UrlScan
 import com.codeci.ide.ui.theme.CodecPalette
 import com.codeci.ide.ui.theme.getTerminalTheme
 import com.codeci.ide.ui.viewmodels.TerminalViewModel
@@ -104,6 +112,8 @@ fun TerminalScreen(
     modifier: Modifier = Modifier,
     initialCommand: String? = null,
     commandNonce: String? = null,
+    /** Phase 105.1 — a tapped `file:line` that names a real project file. */
+    onOpenSource: (SourceTarget) -> Unit = {},
     viewModel: TerminalViewModel = activityTerminalViewModel()
 ) {
     val context = LocalContext.current
@@ -138,6 +148,10 @@ fun TerminalScreen(
     var renameTarget by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
     var closeTarget by remember { mutableStateOf<String?>(null) }
+    // Phase 105.3 — the links to choose from; null while the list is closed. Taken
+    // once when it opens, so running output cannot move a row under the finger.
+    var urlChoices by remember { mutableStateOf<List<String>?>(null) }
+    val openUrlChoices = { urlChoices = UrlScan.unique(LogicalLines.all(viewModel.snapshot.value)) }
     // Phase 71.1 — ⬇ closes EVERY session and re-downloads the tools: ask first.
     var confirmUserland by remember { mutableStateOf(false) }
 
@@ -239,6 +253,21 @@ fun TerminalScreen(
                     Text(stringResource(R.string.session_cancel))
                 }
             }
+        )
+    }
+
+    urlChoices?.let { urls ->
+        SelectUrlDialog(
+            urls = urls,
+            onOpen = {
+                urlChoices = null
+                openTerminalUrl(context, it)
+            },
+            onCopy = {
+                urlChoices = null
+                copyText(context, it)
+            },
+            onDismiss = { urlChoices = null }
         )
     }
 
@@ -391,6 +420,20 @@ fun TerminalScreen(
                         onDismissRequest = { terminalMenuOpen = false }
                     ) {
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.terminal_select_url)) },
+                            onClick = {
+                                terminalMenuOpen = false
+                                openUrlChoices()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.terminal_share_transcript)) },
+                            onClick = {
+                                terminalMenuOpen = false
+                                shareTerminalText(context, viewModel.transcriptText())
+                            }
+                        )
+                        DropdownMenuItem(
                             text = { Text("Keep screen on") },
                             trailingIcon = if (keepScreenOn) checkIcon else null,
                             onClick = {
@@ -527,6 +570,12 @@ fun TerminalScreen(
             onSelectionChanged = { activeSelection = it },
             onSelectionStarted = { haptics.perform(HapticMoment.DRAG_STARTED) },
             onUrlClick = { openTerminalUrl(context, it) },
+            onSelectUrl = openUrlChoices,
+            onSourceTap = { spans ->
+                val target = viewModel.sourceTargetFor(spans)
+                if (target != null) onOpenSource(target)
+                target != null
+            },
             onMouseEvent = { viewModel.sendKey(it) },
             onReset = { viewModel.resetEmulator() },
             resizeKey = activeSessionId,
@@ -624,6 +673,56 @@ private fun SessionSwitcherMenu(
             onClick = onNew
         )
     }
+}
+
+/**
+ * Phase 105.3 — every link in the terminal, history included, each with Copy and
+ * Open. The row shortens a long link to read it; both buttons use all of it.
+ */
+@Composable
+private fun SelectUrlDialog(
+    urls: List<String>,
+    onOpen: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.terminal_select_url)) },
+        text = {
+            if (urls.isEmpty()) {
+                Text(stringResource(R.string.terminal_select_url_empty))
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                    items(urls) { url ->
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = UrlScan.display(url),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(
+                                    onClick = { onCopy(url) },
+                                    modifier = Modifier.heightIn(min = CodecTokens.space(CodecTokens.MIN_TOUCH))
+                                ) { Text(stringResource(R.string.terminal_copy)) }
+                                TextButton(
+                                    onClick = { onOpen(url) },
+                                    modifier = Modifier.heightIn(min = CodecTokens.space(CodecTokens.MIN_TOUCH))
+                                ) { Text(stringResource(R.string.terminal_select_url_open)) }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.terminal_select_url_close)) }
+        }
+    )
 }
 
 private fun copyText(context: Context, text: String) {

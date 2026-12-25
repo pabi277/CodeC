@@ -65,6 +65,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -81,19 +83,22 @@ import com.codeci.ide.ui.theme.CodecTokens.Space
 import com.codeci.ide.ui.theme.CodecType
 import com.codeci.ide.ui.theme.rememberMotionSpecs
 import com.codeci.ide.R
+import com.codeci.ide.ui.modules.CardFace
 import com.codeci.ide.ui.modules.InstallFacts
 import com.codeci.ide.ui.modules.InstallLabel
 import com.codeci.ide.ui.modules.InstallMoment
 import com.codeci.ide.ui.modules.InstallOutcome
 import com.codeci.ide.ui.modules.InstallOutcomes
+import com.codeci.ide.ui.modules.InstallSets
+import com.codeci.ide.ui.modules.ListSource
 import com.codeci.ide.ui.modules.PackagePins
+import com.codeci.ide.ui.modules.PackagesState
 import com.codeci.ide.ui.modules.PkgResult
 import com.codeci.ide.ui.modules.PackageCatalog
 import com.codeci.ide.ui.modules.PackageItem
 import com.codeci.ide.ui.modules.PackageSection
 import com.codeci.ide.ui.modules.PkgState
 import com.codeci.ide.ui.modules.QuickAction
-import com.codeci.ide.ui.services.EmbeddedCompiler
 import com.codeci.ide.ui.terminal.SessionLabel
 import com.codeci.ide.ui.terminal.SetupAction
 import com.codeci.ide.ui.settings.SettingsManager
@@ -103,26 +108,39 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.codeci.ide.ui.terminal.SetupGatePolicy
 import com.codeci.ide.ui.terminal.ShellEnvironment
+import com.codeci.ide.ui.viewmodels.PackagesViewModel
 import com.codeci.ide.ui.viewmodels.TerminalViewModel
-import java.io.File
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.text.DateFormat
+import java.util.Date
+
+/**
+ * Phase 106.2: activity-scoped, like the terminal: INSTALL sends the user to the
+ * Terminal, and an install must still be known when they come back.
+ */
+@Composable
+private fun activityPackagesViewModel(): PackagesViewModel {
+    val activity = requireNotNull(LocalActivity.current) as ComponentActivity
+    return viewModel(viewModelStoreOwner = activity)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModulesScreen(
     modifier: Modifier = Modifier,
     terminalViewModel: TerminalViewModel = activityTerminalViewModel(),
+    packagesViewModel: PackagesViewModel = activityPackagesViewModel(),
     onNavigateToTerminal: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var customCommand by remember { mutableStateOf("") }
-    // Phase 52.2 — even the static catalog gets one honest first-paint branch;
-    // its six rows match the loaded card rhythm instead of flashing a blank.
-    var packageListReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        kotlinx.coroutines.yield()
-        packageListReady = true
-    }
+    // Phase 106 — the cards, what is on disk and what was run to prove it.
+    val packages by packagesViewModel.state.collectAsState()
+    // Phase 52.2 — skeleton rows match the loaded card rhythm until the saved
+    // list and the disk have been read, instead of flashing a blank.
+    val packageListReady = packages.loaded
+    LaunchedEffect(Unit) { packagesViewModel.open() }
     // Phase 44.1 — the Packages tab stops lying. Every row here fires
     // `pkg …` into the terminal shell; while the one-time userland setup has
     // not produced a working `bin/pkg`, that produced a bare
@@ -135,6 +153,7 @@ fun ModulesScreen(
     }
     val setupRefusal = installVerdict.message?.takeIf { !installVerdict.allowed }
     val prefixDir = remember(context) { ShellEnvironment.prefixDir(context.filesDir) }
+    PackageOperationWatch(packages, packagesViewModel, prefixDir)
     // Phase 71.1 — the toast names the session the command is about to run in.
     val sessions by terminalViewModel.sessions.collectAsState()
     val activeSessionId by terminalViewModel.activeSessionId.collectAsState()
@@ -170,8 +189,8 @@ fun ModulesScreen(
     // recently pinned first); a pinned card rises into a "Pinned" group.
     val settingsManager = remember(context) { SettingsManager(context) }
     val pinnedRaw by settingsManager.pinnedPackagesFlow.collectAsState(initial = "")
-    val pins = remember(pinnedRaw) {
-        PackagePins.parse(pinnedRaw, PackageCatalog.ALL_PACKAGES.map { it.id }.toSet())
+    val pins = remember(pinnedRaw, packages.cards) {
+        PackagePins.parse(pinnedRaw, packages.cards.map { it.id }.toSet())
     }
     val pinScope = rememberCoroutineScope()
     val togglePin: (PackageItem) -> Unit = { item ->
@@ -189,8 +208,8 @@ fun ModulesScreen(
     // its header expands it. The language section is always open.
     var unixToolsExpanded by remember { mutableStateOf(false) }
 
-    val filteredPackages = remember(searchQuery) {
-        PackageCatalog.ALL_PACKAGES.filter { item ->
+    val filteredPackages = remember(searchQuery, packages.cards) {
+        packages.cards.filter { item ->
             val query = searchQuery.trim().lowercase()
             query.isEmpty() ||
                 item.name.lowercase().contains(query) ||
@@ -205,6 +224,19 @@ fun ModulesScreen(
         TopAppBar(
             title = {
                 Text("Packages & Tools", fontWeight = FontWeight.Bold)
+            },
+            actions = {
+                // Phase 106.1/106.2 — a new list from the repository, and every
+                // installed program is run once. Nothing else starts a check.
+                IconButton(
+                    onClick = { packagesViewModel.refresh() },
+                    enabled = !packages.refreshing && packages.checking.isEmpty(),
+                ) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.packages_refresh),
+                    )
+                }
             }
         )
 
@@ -223,6 +255,10 @@ fun ModulesScreen(
                         onViewSetup = onNavigateToTerminal
                     )
                 }
+            }
+            // Phase 106.1 — an old list says so, and from when it is.
+            if (packages.stale) {
+                item(key = "list_source") { ListSourceNote(packages) }
             }
             // SEARCH BAR
             item {
@@ -279,6 +315,8 @@ fun ModulesScreen(
                         item = item,
                         context = context,
                         terminalViewModel = terminalViewModel,
+                        packages = packages,
+                        packagesViewModel = packagesViewModel,
                         onNavigateToTerminal = onNavigateToTerminal,
                         setupRefusal = setupRefusal,
                         pinned = PackagePins.isPinned(pins, item.id),
@@ -305,6 +343,8 @@ fun ModulesScreen(
                             item = item,
                             context = context,
                             terminalViewModel = terminalViewModel,
+                            packages = packages,
+                            packagesViewModel = packagesViewModel,
                             onNavigateToTerminal = onNavigateToTerminal,
                             setupRefusal = setupRefusal,
                             pinned = true,
@@ -332,6 +372,8 @@ fun ModulesScreen(
                                 item = item,
                                 context = context,
                                 terminalViewModel = terminalViewModel,
+                                packages = packages,
+                                packagesViewModel = packagesViewModel,
                                 onNavigateToTerminal = onNavigateToTerminal,
                                 setupRefusal = setupRefusal,
                                 pinned = false,
@@ -442,6 +484,8 @@ private fun PackageCardRow(
     item: PackageItem,
     context: Context,
     terminalViewModel: TerminalViewModel,
+    packages: PackagesState,
+    packagesViewModel: PackagesViewModel,
     onNavigateToTerminal: () -> Unit,
     setupRefusal: String? = null,
     pinned: Boolean = false,
@@ -449,63 +493,18 @@ private fun PackageCardRow(
     sessionNumber: Int? = null,
     sessionTitle: String? = null,
 ) {
-    val haptics = rememberCodecHaptics()
     val motion = rememberMotionSpecs()
-    // Phase 51.3 — the row's own state, now observable. Before this it was a
-    // one-shot `remember(item.id) { checkIsInstalled(...) }`: a finished install
-    // could never be seen by the row that started it, which is why the install
-    // "ended in the terminal". `installedNow` re-reads the disk only while the
-    // user's own install is in flight (never as a background poll for a
-    // screenful of rows), and the pure InstallMoment policy decides when that
-    // read is the genuine transition worth marking — once, never on a
-    // re-render, never for a package that was already installed.
-    val firstCheck = remember(item.id) { checkIsInstalled(context, item) }
-    var installedNow by remember(item.id) { mutableStateOf(firstCheck) }
-    var installRequested by remember(item.id) { mutableStateOf(false) }
-    var celebrated by remember(item.id) { mutableStateOf(false) }
-    // Phase 71.1 — how the install ENDED, as `pkg` reports it. Before this the
-    // row only asked "is the binary on disk?", so a failed install (offline, no
-    // space) sat on a disabled INSTALLING button forever.
-    var installFailed by remember(item.id) { mutableStateOf(false) }
-    var installStartedAtSec by remember(item.id) { mutableStateOf(0L) }
-    val packageNames = remember(item.id) { PkgResult.installTargets(item.installCommand) }
-    val userlandPrefix = remember(context) { ShellEnvironment.prefixDir(context.filesDir) }
-    LaunchedEffect(item.id, installRequested, installedNow) {
-        if (!installRequested || installedNow) return@LaunchedEffect
-        var observed = PkgState.NOT_INSTALLED
-        while (!installedNow && installRequested) {
-            delay(1_500)
-            // Disk work off the main thread. The result is read FIRST: a `0`
-            // result then means pkg had finished before the disk was looked at.
-            val (result, onDisk) = withContext(Dispatchers.IO) {
-                val r = PkgResult.read(userlandPrefix)
-                r to checkIsInstalled(context, item)
-            }
-            val now = if (onDisk) PkgState.INSTALLED else PkgState.NOT_INSTALLED
-            if (InstallMoment.celebrateOnFinish(observed, now) && !celebrated) {
-                celebrated = true
-                haptics.perform(HapticMoment.INSTALL_FINISHED)
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.install_finished, item.name),
-                    Toast.LENGTH_LONG,
-                ).show()
-            }
-            observed = now
-            when (InstallOutcomes.decide(packageNames, installStartedAtSec, onDisk, result)) {
-                InstallOutcome.INSTALLED -> installedNow = true
-                InstallOutcome.FAILED -> {
-                    installFailed = true
-                    installRequested = false
-                }
-                // pkg ended cleanly but installed nothing (declined, or nothing to do):
-                // the row goes back to INSTALL rather than waiting on nobody.
-                InstallOutcome.ENDED_WITHOUT_INSTALL -> installRequested = false
-                InstallOutcome.WAITING -> Unit
-            }
-        }
+    // Phase 106.2 — what the disk and the last check say about every root of the
+    // card. Before this a row asked whether one file existed.
+    val status = packages.statusOf(item)
+    val run = packages.runs[item.id]
+    val installRunning = run?.active == true
+    val checkingRoot = packages.checkingRoot(item)
+    // Phase 71.1 — how the install ENDED, as `pkg` reports it. Cleared at the tap.
+    var installFailed by remember(item.id, run) {
+        mutableStateOf(run?.outcome == InstallOutcome.FAILED)
     }
-    val isInstalled = installedNow
+    val isInstalled = status.installed
     // Phase 44.1 — a built-in package (the APK's own TCC `cc`) needs no
     // userland at all, so the setup gate never applies to it: C is never gated.
     val gated = setupRefusal != null && !item.isBuiltIn
@@ -519,11 +518,11 @@ private fun PackageCardRow(
     // stays in strings.xml.
     val installFacts = InstallFacts(
         state = when {
-            isInstalled -> PkgState.INSTALLED
-            installRequested -> PkgState.INSTALLING
+            installRunning -> PkgState.INSTALLING
+            isInstalled && status.face != CardFace.INCOMPLETE -> PkgState.INSTALLED
             else -> PkgState.NOT_INSTALLED
         },
-        running = installRequested,
+        running = installRunning,
         progress = null,
         // Phase 71.1 — no longer a guess: `pkg` wrote a non-zero exit status for
         // THIS install (PkgResult). The terminal still holds the reason.
@@ -541,13 +540,36 @@ private fun PackageCardRow(
         Toast.makeText(context, setupRefusal ?: NOT_READY, Toast.LENGTH_LONG).show()
         onNavigateToTerminal()
     }
+    val failedRoot = run?.stoppedAt?.name?.takeIf { item.roots.size > 1 } ?: item.name
+    val about = status.about.joinToString(", ") { it.name }
+    // One line, and only when there is something to say: what is being done, what
+    // failed, or why there is no ✓.
+    val noteText = when {
+        installRunning && run != null && run.roots.size > 1 -> stringResource(
+            R.string.package_installing_step, run.current?.name.orEmpty(), run.index + 1, run.roots.size
+        )
+        installRunning -> null
+        checkingRoot != null -> stringResource(R.string.package_checking, checkingRoot.name)
+        InstallMoment.failureKind(installFacts) != null -> null
+        // Ended without an error and without the package: declined, or given up on.
+        run?.outcome == InstallOutcome.ENDED_WITHOUT_INSTALL && !isInstalled ->
+            stringResource(R.string.package_not_installed, failedRoot)
+        status.face == CardFace.UNCHECKED -> stringResource(R.string.package_unchecked)
+        status.face == CardFace.FAILED -> stringResource(R.string.package_unverified, about)
+        status.face == CardFace.INCOMPLETE -> stringResource(R.string.package_incomplete, about)
+        else -> null
+    }
     PackageItemCard(
         item = item,
         isInstalled = isInstalled,
+        face = status.face,
+        noteText = noteText,
+        noteIsProblem = !installRunning && checkingRoot == null &&
+            (status.face == CardFace.FAILED || status.face == CardFace.INCOMPLETE),
         installLabelText = installLabelText,
         installInFlight = installLabel == InstallLabel.INSTALLING,
         installFailedText = if (InstallMoment.failureKind(installFacts) != null) {
-            stringResource(R.string.install_failed_retry, item.name)
+            stringResource(R.string.install_failed_retry, failedRoot)
         } else {
             null
         },
@@ -563,17 +585,17 @@ private fun PackageCardRow(
                 refuse()
             } else {
                 // The moment the user's own install starts — the only state in
-                // which the row polls the disk for the finish below.
+                // which the disk is polled for the finish. The command holds the
+                // roots that need it, in order: a RETRY leaves the good ones alone.
                 installFailed = false
-                installStartedAtSec = System.currentTimeMillis() / 1000
-                installRequested = true
-                celebrated = false
+                val installStartedAtSec = System.currentTimeMillis() / 1000
+                val command = packagesViewModel.startInstall(item, installStartedAtSec)
                 Toast.makeText(
                     context,
                     SessionLabel.sentence("Installing ${item.name}", sessionNumber, sessionTitle),
                     Toast.LENGTH_SHORT
                 ).show()
-                terminalViewModel.sendCommand(item.installCommand)
+                terminalViewModel.sendCommand(command)
                 onNavigateToTerminal()
             }
         },
@@ -590,23 +612,93 @@ private fun PackageCardRow(
                 onNavigateToTerminal()
             }
         },
-        onUninstall = {
+        onUninstall = InstallSets.removeCommand(item.roots)?.let { command -> {
             if (gated) {
                 refuse()
             } else {
+                packagesViewModel.startRemoval(item)
                 Toast.makeText(
                     context,
                     SessionLabel.sentence("Uninstalling ${item.name}", sessionNumber, sessionTitle),
                     Toast.LENGTH_SHORT
                 ).show()
-                terminalViewModel.sendCommand("pkg uninstall -y ${item.id}")
+                terminalViewModel.sendCommand(command)
                 onNavigateToTerminal()
             }
-        },
+        } },
         onCopyCommand = { cmd ->
             copyToClipboard(context, cmd)
             Toast.makeText(context, "Copied: $cmd", Toast.LENGTH_SHORT).show()
         },
+    )
+}
+
+/**
+ * Phase 106.2 — while an install or an uninstall the user started is going on, look
+ * at the disk every second and a half (never as a background poll for a screenful of
+ * rows). The pure policies decide what it means; an install that has ended is
+ * checked, and only then announced — once.
+ */
+@Composable
+private fun PackageOperationWatch(
+    packages: PackagesState,
+    packagesViewModel: PackagesViewModel,
+    prefixDir: java.io.File,
+) {
+    val context = LocalContext.current
+    val haptics = rememberCodecHaptics()
+    LaunchedEffect(packages.busy) {
+        while (packages.busy) {
+            delay(1_500)
+            // The result is read FIRST: a `0` result then means that pkg had
+            // finished before the disk was looked at.
+            val (result, facts) = withContext(Dispatchers.IO) {
+                val r = PkgResult.read(prefixDir)
+                r to packagesViewModel.readFacts()
+            }
+            packagesViewModel.observe(facts) { run ->
+                InstallOutcomes.decide(
+                    packageNames = InstallSets.pkgTargets(run),
+                    startedAtSec = run.startedAtSec,
+                    installedOnDisk = InstallSets.landed(run, facts, result),
+                    result = result,
+                )
+            }
+        }
+    }
+    val finished = packages.toAnnounce()
+    LaunchedEffect(finished) {
+        if (finished == null) return@LaunchedEffect
+        packagesViewModel.announced(finished.itemId)
+        val item = packages.cards.firstOrNull { it.id == finished.itemId } ?: return@LaunchedEffect
+        val before = if (finished.fresh) PkgState.NOT_INSTALLED else PkgState.INSTALLED
+        val now = if (packages.statusOf(item).face == CardFace.VERIFIED) PkgState.INSTALLED else PkgState.NOT_INSTALLED
+        if (InstallMoment.celebrateOnFinish(before, now)) {
+            haptics.perform(HapticMoment.INSTALL_FINISHED)
+            Toast.makeText(
+                context,
+                context.getString(R.string.install_finished, item.name),
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+}
+
+/** Phase 106.1 — said only while the list on the screen is not the repository's own. */
+@Composable
+private fun ListSourceNote(packages: PackagesState) {
+    val savedAt = packages.savedAtMs
+    Text(
+        text = if (packages.source == ListSource.BUNDLED || savedAt == null) {
+            stringResource(R.string.packages_list_bundled)
+        } else {
+            stringResource(
+                R.string.packages_list_saved,
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(savedAt)),
+            )
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 
@@ -746,6 +838,11 @@ private fun QuickActionChip(
 private fun PackageItemCard(
     item: PackageItem,
     isInstalled: Boolean,
+    /** Phase 106.2 — which badge: only a card whose every check passed wears the ✓. */
+    face: CardFace,
+    /** Phase 106.2 — progress of a set, a running check, or why there is no ✓. */
+    noteText: String? = null,
+    noteIsProblem: Boolean = false,
     /** Phase 51.3 — the word the primary action wears (InstallMoment). */
     installLabelText: String,
     /** Phase 51.3 — true while the user's own install is in flight. */
@@ -761,7 +858,8 @@ private fun PackageItemCard(
     crossfadeSpec: androidx.compose.animation.core.FiniteAnimationSpec<Float>,
     onInstall: () -> Unit,
     onRun: () -> Unit,
-    onUninstall: () -> Unit,
+    /** Null when the card holds something CodeC itself needs. */
+    onUninstall: (() -> Unit)?,
     onCopyCommand: (String) -> Unit,
     setupRefusal: String? = null,
     packageActionsBlocked: Boolean = false,
@@ -795,6 +893,13 @@ private fun PackageItemCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (item.partOf != null) {
+                        Text(
+                            text = stringResource(R.string.package_part_of, item.partOf),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 // STATUS BADGE — Phase 51.3: the INSTALLED badge does not
@@ -802,11 +907,11 @@ private fun PackageItemCard(
                 // when the platform's animations are off). A state change the
                 // user waited minutes for deserves to be seen.
                 Crossfade(
-                    targetState = isInstalled,
+                    targetState = face,
                     animationSpec = crossfadeSpec,
                     label = "installBadge",
-                ) { installed ->
-                    if (installed) {
+                ) { shown ->
+                    if (shown == CardFace.VERIFIED) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(CodecTokens.radius(Radius.S)))
@@ -837,10 +942,19 @@ private fun PackageItemCard(
                                 .padding(horizontal = CodecTokens.space(Space.S), vertical = CodecTokens.space(Space.XS))
                         ) {
                             Text(
-                                text = "AVAILABLE",
+                                text = when (shown) {
+                                    CardFace.FAILED -> stringResource(R.string.package_badge_unverified)
+                                    CardFace.INCOMPLETE -> stringResource(R.string.package_badge_incomplete)
+                                    CardFace.UNCHECKED -> if (item.isBuiltIn) "BUILT-IN" else "INSTALLED"
+                                    else -> "AVAILABLE"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (shown == CardFace.FAILED || shown == CardFace.INCOMPLETE) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
                             )
                         }
                     }
@@ -913,6 +1027,19 @@ private fun PackageItemCard(
                 }
             }
 
+            if (noteText != null) {
+                Spacer(modifier = Modifier.height(CodecTokens.space(Space.S)))
+                Text(
+                    text = noteText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (noteIsProblem) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+
             if (installFailedText != null) {
                 // Phase 71.1 — one sentence, the truth, and where to look
                 // (Phase 44's law for failures); RETRY is the button below.
@@ -932,18 +1059,28 @@ private fun PackageItemCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isInstalled) {
+                if (isInstalled && !installInFlight) {
                     // Phase 44.1 — UNINSTALL/REINSTALL are `pkg` transactions:
                     // they disappear while the setup gate is up rather than
                     // failing with "pkg: not found". RUN stays: the binary is
                     // already in the prefix.
                     if (!item.isBuiltIn && !packageActionsBlocked) {
-                        TextButton(onClick = onUninstall) {
-                            Text("UNINSTALL", color = MaterialTheme.colorScheme.error)
+                        if (onUninstall != null) {
+                            TextButton(onClick = onUninstall) {
+                                Text("UNINSTALL", color = MaterialTheme.colorScheme.error)
+                            }
+                            Spacer(modifier = Modifier.width(CodecTokens.space(Space.S)))
                         }
-                        Spacer(modifier = Modifier.width(CodecTokens.space(Space.S)))
+                        // Phase 106.2 — RETRY and INSTALL touch only the roots the
+                        // note names; REINSTALL puts the whole card back.
                         OutlinedButton(onClick = onInstall) {
-                            Text("REINSTALL")
+                            Text(
+                                when (face) {
+                                    CardFace.FAILED -> stringResource(R.string.install_label_retry)
+                                    CardFace.INCOMPLETE -> installLabelText
+                                    else -> "REINSTALL"
+                                }
+                            )
                         }
                         Spacer(modifier = Modifier.width(CodecTokens.space(Space.S)))
                     }
@@ -984,29 +1121,6 @@ private fun PackageItemCard(
             }
         }
     }
-}
-
-private fun checkIsInstalled(context: Context, item: PackageItem): Boolean {
-    if (item.isBuiltIn) {
-        return EmbeddedCompiler.isAvailable(context)
-    }
-    val filesDir = context.filesDir
-    val binDir = File(File(filesDir, "usr"), "bin")
-    val binaryFile = File(binDir, item.binary)
-    if (binaryFile.exists() && binaryFile.canExecute()) {
-        return true
-    }
-    val dpkgStatus = File(File(filesDir, "usr"), "var/lib/dpkg/status")
-    if (dpkgStatus.exists()) {
-        try {
-            val text = dpkgStatus.readText()
-            if (text.contains("Package: ${item.id}\n") && text.contains("Status: install ok installed")) {
-                return true
-            }
-        } catch (_: Exception) {
-        }
-    }
-    return false
 }
 
 /** Fallback for a refusal whose sentence is somehow missing (never expected). */

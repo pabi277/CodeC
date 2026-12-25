@@ -93,6 +93,7 @@ import com.codeci.ide.ui.screens.TemplatesScreen
 import com.codeci.ide.ui.screens.TerminalScreen
 import com.codeci.ide.ui.screens.WebPreviewScreen
 import com.codeci.ide.ui.editor.EditorChromeState
+import com.codeci.ide.ui.editor.EditorJump
 import com.codeci.ide.ui.editor.NavBarPolicy
 import com.codeci.ide.ui.editor.lsp.LspManager
 import com.codeci.ide.ui.editor.lsp.StdioLspProviderFactory
@@ -1387,6 +1388,16 @@ fun MainApp(
                             restoreState = false
                         }
                     },
+                    // Phase 105.2 — the text goes through the terminal's own
+                    // ViewModel, not the route: a route argument is run again
+                    // whenever its screen is rebuilt.
+                    onSendToTerminal = { input ->
+                        terminalViewModel.sendFromEditor(input)
+                        navController.navigate(Screen.Terminal.createRoute(null)) {
+                            launchSingleTop = true
+                            restoreState = false
+                        }
+                    },
                     onOpenPreview = { previewProject, name ->
                         // The project comes from the editor's current context
                         // (or the drawer entry), never from the route argument:
@@ -1479,7 +1490,14 @@ fun MainApp(
                     ?.takeIf { it.isNotBlank() && it != "{cmd}" }
                 TerminalScreen(
                     initialCommand = cmd,
-                    commandNonce = backStackEntry.arguments?.getString("nonce")
+                    commandNonce = backStackEntry.arguments?.getString("nonce"),
+                    // Phase 105.1 — a tapped `file:line`: the location waits in
+                    // EditorJump and the editor the user already has comes
+                    // forward to take it.
+                    onOpenSource = { target ->
+                        EditorJump.request(target)
+                        navController.showEditor()
+                    }
                 )
             }
             composable(
@@ -1697,6 +1715,24 @@ fun MainApp(
             }
             }
         }
+    }
+}
+
+/**
+ * Phase 105.1 — brings the user's own editor forward with its tabs, instead of
+ * pushing a second one. The editor is usually still under the terminal; when it
+ * is not, this is the Editor tab's own tap, and a page restored on top of it (a
+ * preview) is closed, because the tapped line is in the editor.
+ */
+private fun NavController.showEditor() {
+    if (popBackStack(Screen.Editor.route, inclusive = false)) return
+    navigate(Screen.Editor.createRoute(null)) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+    if (currentDestination?.route != Screen.Editor.route) {
+        popBackStack(Screen.Editor.route, inclusive = false)
     }
 }
 

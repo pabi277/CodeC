@@ -53,6 +53,10 @@ import com.codeci.ide.ui.editor.TabSort
 import com.codeci.ide.ui.editor.TabSortPolicy
 import com.codeci.ide.ui.editor.OutputDiagnostic
 import com.codeci.ide.ui.editor.OutputDiagnosticTarget
+import com.codeci.ide.ui.editor.SourceSpan
+import com.codeci.ide.ui.editor.SourceTarget
+import com.codeci.ide.ui.editor.SourceTargetResolver
+import com.codeci.ide.ui.editor.DiagnosticSpan
 import com.codeci.ide.ui.editor.OutputLineParser
 import com.codeci.ide.ui.projects.AutoRunPlan
 import com.codeci.ide.ui.projects.CodecJsonParser
@@ -4319,12 +4323,53 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
      * (when it is not already the active tab) and move the editor cursor to
      * the reported line/column. Paths are confined to the current project
      * root (or the single-files folder); a diagnostic naming a compiler temp
-     * (source_<stamp>.c) or a file outside the active context lands in the
-     * ACTIVE file instead of being ignored (Phase 32.3).
+     * (source_<stamp>.c) lands in the ACTIVE file (Phase 32.3), and one naming
+     * a file that does not exist does nothing (Phase 105.1). Returns whether
+     * the tap went anywhere.
      */
-    fun jumpToOutputDiagnostic(context: Context, diagnostic: OutputDiagnostic) {
-        if (!openOutputDiagnosticFile(context, diagnostic)) return
+    fun jumpToOutputDiagnostic(context: Context, diagnostic: OutputDiagnostic): Boolean {
+        if (!openOutputDiagnosticFile(context, diagnostic)) return false
         jumpToDiagnostic(toEditorDiagnostic(diagnostic))
+        return true
+    }
+
+    /**
+     * Phase 105.1 — the file a location in the Output panel names, or null. A
+     * run and a console command both start in [consoleWorkDir], so that is
+     * where a relative path is looked up. Touches the disk: call it off the
+     * main thread when it is not answering a tap.
+     */
+    fun sourceTargetFor(context: Context, spans: List<SourceSpan>): SourceTarget? {
+        val appContext = context.applicationContext
+        return SourceTargetResolver.resolveFirst(
+            spans = spans,
+            cwd = consoleWorkDir(appContext),
+            projectsRoot = ProjectManager(appContext).projectsRoot()
+        )
+    }
+
+    /**
+     * Phase 105.1 — opens [target] through the same [openFile] every other door
+     * uses and puts the caret on its line. The file that is already on screen
+     * is only scrolled, so a single-file peek stays a peek.
+     */
+    fun openSource(context: Context, target: SourceTarget): Boolean {
+        val appContext = context.applicationContext
+        fun onScreen() = _projectName.value == target.project && _fileName.value == target.path
+        if (!onScreen()) {
+            // Another folder's file: leave this one the way the drawer's picker
+            // does, so its tabs are saved and never mixed with the new ones. A
+            // fresh, untouched editor has nothing to leave.
+            val leaving = _projectName.value != target.project
+            if (leaving && (_openTabs.value.isNotEmpty() || _isDirty.value)) {
+                switchContext(appContext, target.project)
+            }
+            openFile(appContext, target.project, target.path)
+        }
+        if (!onScreen()) return false
+        val offset = DiagnosticSpan.caretOffset(_codeText.value.text, target.line, target.column)
+        selectRegion(offset, offset)
+        return true
     }
 
     /**
@@ -4358,11 +4403,13 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             runCatching { FileManager(appContext).getProjectDir() }.getOrNull()
         } ?: return false
 
+        // Phase 105.1 — a file that is not there is not the active file.
+        if (!OutputDiagnosticTarget.opensSomething(root, diagnostic.file)) return false
+
         // Phase 32.3 — a diagnostic naming a compiler temp (source_<stamp>.c)
-        // or a file that is not a real file under this folder must jump to the
-        // ACTIVE file: the run was launched from it, so the caret belongs in
-        // the user's file, never on a nonexistent temp copy. The pure resolver
-        // returns the active file's path when the named file does not resolve.
+        // must jump to the ACTIVE file: the run was launched from it, so the
+        // caret belongs in the user's file, never on a nonexistent temp copy.
+        // The pure resolver returns the active file's path for it.
         val target = OutputDiagnosticTarget.targetOrActive(root, diagnostic.file, _fileName.value)
 
         return if (project != null) {

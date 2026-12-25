@@ -153,7 +153,7 @@ class IntelliSenseCatalogTest {
     @Test
     fun vscodeCardsShareTheSameNpmInstall() {
         // The 3 vscode cards (HTML, CSS, JSON) all install
-        // `@zed-industries/vscode-langservers-extracted` — one
+        // `vscode-langservers-extracted` — one
         // npm package, three binaries. The install command is
         // identical across the 3 cards. Pin the install command
         // AND the distinct per-language binary so the catalog
@@ -162,7 +162,9 @@ class IntelliSenseCatalogTest {
         // user doesn't have to install `npm` separately (device
         // round 2 2026-09-07 caught a bare `npm install -g`
         // failing on a nodejs-only userland).
-        val expectedInstall = "pkg install -y npm && npm install -g @zed-industries/vscode-langservers-extracted"
+        // 2026-12-23, owner: "Yes, fix it": the original package, not
+        // Zed's fork, whose CSS and JSON servers do not start.
+        val expectedInstall = "pkg install -y npm && npm install -g vscode-langservers-extracted"
         for ((id, expectedBinary) in listOf(
             "intellisense-html-vscode" to "vscode-html-language-server",
             "intellisense-css-vscode" to "vscode-css-language-server",

@@ -6,6 +6,7 @@ Packages hub now has 5 more IntelliSense install cards:
 
 - **IntelliSense: Shell (bash)** — `npm install -g bash-language-server`
 - **IntelliSense: HTML (vscode)** — `npm install -g @zed-industries/vscode-langservers-extracted`
+  (since 2026-12-23 `vscode-langservers-extracted`: [Part 106.2](../../02-packages-toolchains/chat-phase106/PART_106_2_INSTALL_SETS_PROBES.md))
 - **IntelliSense: CSS (vscode)** — same install as HTML
 - **IntelliSense: JSON (vscode)** — same install as HTML
 - **IntelliSense: YAML (redhat)** — `npm install -g yaml-language-server`

@@ -13,6 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from package_display import validate_block
 from repository_lib import (
     PackageError,
     SUPPORTED_ARCHES,
@@ -205,15 +206,24 @@ def validate(
         deb = safe_manifest_path(root, str(record.get("filename", "")))
         if not deb.is_file():
             raise PackageError(f"manifest package is missing: {deb}")
+        # Size and hash first: a file that is not the published one is never
+        # opened, and the error does not depend on how strict dpkg-deb is.
+        if deb.stat().st_size != record.get("size"):
+            raise PackageError(f"manifest mismatch for {deb.name}: size")
+        if sha256(deb) != record.get("sha256"):
+            raise PackageError(f"manifest mismatch for {deb.name}: sha256")
         inspected = inspect_package(deb, SUPPORTED_ARCHES)
-        for field in ("name", "version", "architecture", "size", "sha256"):
-            actual_field = "size" if field == "size" else field
-            if inspected[actual_field] != record.get(field):
+        for field in ("name", "version", "architecture"):
+            if inspected[field] != record.get(field):
                 raise PackageError(f"manifest mismatch for {deb.name}: {field}")
         relative = deb.relative_to(root).as_posix()
         if release_hashes.get(relative) is not None:
             # Release files cover indexes, not individual package files.
             pass
+
+    # Repositories published before Phase 106.1 have no display block.
+    if "display" in manifest:
+        validate_block(manifest["display"], (record["name"] for record in records))
 
     for arch in ["all", *requested_arches]:
         package_path = release_dir / component / f"binary-{arch}" / "Packages"

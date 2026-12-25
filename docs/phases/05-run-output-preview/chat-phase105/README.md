@@ -1,7 +1,8 @@
 # Phase 105 — Editor ⇄ terminal connection
 
-**Status:** 📋 PLANNED (brief only, 2026-12-23; no code written — implementation needs the
-owner's "Start Phase 105"). **Owner rows:** *"a powerful terminal directly connected with editor
+**Status:** ✅ ACCEPTED on the device (owner, 2026-12-23: *"105 all pass"*) and ✅ MERGED to `main` via [PR #126](https://github.com/pabi277/CodeC/pull/126) (owner: *"Merge it"*, 2026-12-24).
+**Owner command:** *"Ok you complete from 105 & 106 phase"*. Device rows for 105 and 106:
+[`DEVICE_ROUND.md`](DEVICE_ROUND.md). **Owner rows:** *"a powerful terminal directly connected with editor
 just like i want"* (2026-10-14) — the differentiator of the 103–108 series. Series roadmap:
 [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md); research:
 [`TERMINAL_PYTHON_GUI_PACKAGES_RESEARCH_20261014.md`](../../../research/TERMINAL_PYTHON_GUI_PACKAGES_RESEARCH_20261014.md)
@@ -42,3 +43,12 @@ On the owner's device: run a Python file that errors → tap the traceback line 
 at that exact line; send the open file's path to the terminal and the shell shows it; a long
 command typed in the terminal follows the open project's directory. Then this README gains its
 `## Implementation` record.
+
+## Implementation
+
+Commit `a49fa44d` (21 files under `app/`); Build APK ✅ green `51350962257`. Six new test files:
+`DiagnosticSpanTest`, `TapToSourceWiringTest`, `SendToTerminalTest`, `SendToTerminalWiringTest`,
+`UrlScanTest`, `SelectUrlWiringTest`. No new dependency, permission, DataStore key or setting. What was
+decided on the way, and where the brief was changed, is in each part's *As built*.
+
+**Exit condition:** met. The owner ran rows 1–16 on his phone and reported *"105 all pass"*.

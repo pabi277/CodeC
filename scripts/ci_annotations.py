@@ -68,7 +68,7 @@ def annotations(repo: str, run_id: str) -> list[str]:
         # Prefer the REST annotations endpoint; fall back to the run's HTML page
         # (the endpoints answer "Not Found" for older/limited runs).
         try:
-            found = gh("api", f"repos/{repo}/actions/jobs/{job_id}/annotations")
+            found = gh("api", f"repos/{repo}/check-runs/{job_id}/annotations")
         except SystemExit:
             found = ""
         try:
