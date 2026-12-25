@@ -238,14 +238,15 @@ jobs:
           if os.path.exists(log_path):
               with open(log_path, errors='replace') as fh:
                   for line in fh:
-                      if 'pandas_parser.cpython' not in line or ' -o ' not in line:
+                      if 'pandas_parser.cpython' not in line or ' -shared ' not in line:
                           continue
                       try:
                           tokens = shlex.split(line)
                       except ValueError:
                           tokens = line.split()
                       interesting = ('rpath', '.a', 'libpython', '-L', '-lpython',
-                                     'pandas_parser', 'libpandas_tokenizer', ' -o ')
+                                     'pandas_parser', 'libpandas_tokenizer', '-o', '-shared',
+                                     '--start-group', '--end-group')
                       kept = [t for t in tokens
                               if any(term in t for term in interesting)]
                       report.append('PARSER LINK ' + ' '.join(kept))
