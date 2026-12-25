@@ -25,19 +25,27 @@ CodeC builds pandas itself; numpy already works from the official Android wheel
   `-L<sysconfig LIBDIR> -lpython3.14`, path known only inside the run) passed
   via `CIBW_CONFIG_SETTINGS_ANDROID`. meson's python-dependency probe alone
   resolved nothing usable — the explicit pair is what links.
-- **Step 2 DONE (this turn, green Pages run `51792278307` — all three new
-  steps executed: locate → download → write index):** `website-pages.yml`
-  composes the newest successful wheel artifact into the site as
-  `pip/simple/pandas/` + `pip/packages/` (PEP 503, sha256 in the link; the
-  wheel never enters git); `ShellEnvironment.buildEnv` sets
-  `PIP_EXTRA_INDEX_URL=https://pabi277.github.io/CodeC/pip/simple`,
-  `PIP_PRE=1`, and `PIP_CONSTRAINT` → `CodeC/pip/constraints.txt`
-  (`pandas==3.1.2`, `numpy==2.6.0rc1` — see TROUBLESHOOTING §72 for expiry).
-  `web_docs/deploy/test_deploy.py` (14 tests) still green; no compose/verify
-  script was bypassed — the pip files are folded in after compose.
-- **Step 3 OWED — device smoke:** `pip install pandas` then
-  `python3 -c "import pandas as pd; print(pd.__version__)"` on the owner's
-  phone (release build).
+- **Step 2 CODE DONE; DEPLOYMENT PENDING MERGE.** The hosting/app changes are
+  committed on `arena/0d5bbd40-codec` (`d9ba4b6`). `website-pages.yml` folds
+  the newest successful wheel artifact into `pip/simple/pandas/` +
+  `pip/packages/` (PEP 503, sha256 in the link; the wheel never enters git);
+  `ShellEnvironment.buildEnv` sets `PIP_EXTRA_INDEX_URL`, `PIP_PRE=1`, and
+  `PIP_CONSTRAINT` → `CodeC/pip/constraints.txt` (`pandas==3.1.2`,
+  `numpy==2.6.0rc1`). The branch Pages run `51792278307` executed locate →
+  download → write index, but its upload and deploy steps were **skipped**,
+  because this workflow publishes only when `github.ref == 'refs/heads/main'`.
+  Thus the green branch run is not evidence that the public index exists.
+  `web_docs/deploy/test_deploy.py` (14 tests) passes; no compose/verify script
+  was bypassed.
+- **Step 3 ATTEMPTED, NOT PASSED (owner device output, 2026-12-24).** The app
+  did advertise the extra index, but pip downloaded `pandas-3.1.2.tar.gz`
+  from PyPI, then failed while building the backend dependencies `ninja` and
+  `cmake` (`ValueError: Could not find a make program`). The published site is
+  still the old `main` site without the pip files; this attempt does **not**
+  establish whether the built wheel works on the phone. After the owner
+  commands a merge, the main-branch Pages run must deploy and verify the
+  index, then the owner should retry:
+  `pip install pandas` and `python3 -c "import pandas as pd; print(pd.__version__)"`.
 
 ## Why not the simple paths
 

@@ -2469,7 +2469,12 @@ The screenshot observations and deterministic replay are kept separate in the [P
   newer pandas wheel is hosted, bump the `pandas==` line to match — a
   mismatch makes pip stop at the pinned version with a clear conflict error
   instead of silently compiling from source.
-- **If pip says it cannot find pandas:** the index only exists after a Pages
-  deploy that found a successful wheel build; check
-  `https://pabi277.github.io/CodeC/pip/simple/pandas/` in a browser.
+- **If pip still downloads `pandas-...tar.gz` instead of an Android wheel:**
+  the public index is not deployed (or does not contain a compatible wheel).
+  Check `https://pabi277.github.io/CodeC/pip/simple/pandas/` in a browser.
+  The `website-pages.yml` upload/deploy steps run only on `main`; a green
+  Pages run on an `arena/*` branch does **not** publish anything. Also check
+  that the wheel filename ends in a tag pip accepts (for this phone,
+  `cp314 ... android_24_arm64_v8a`). Do not respond to this symptom by
+  installing `cmake` or `make`: that is only the next source-build failure.
 - **`pip install --upgrade pip` stays forbidden** (section 70).

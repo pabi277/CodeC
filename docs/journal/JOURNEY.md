@@ -1731,3 +1731,22 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
   into a PEP 503 index (the wheel never enters git), and `buildEnv` points
   pip at it with the numpy/pandas pins (TROUBLESHOOTING §72). Deploy safety
   tests (14) still pass. Device smoke owed.
+
+## 2026-12-24 — pandas device attempt: branch CI green, but Pages not published
+
+- The owner ran `pip install pandas` after the app wiring was built. Pip did
+  advertise `https://pabi277.github.io/CodeC/pip/simple`, but downloaded
+  `pandas-3.1.2.tar.gz` from PyPI. Building pandas' backend dependencies then
+  tried to build `ninja` and `cmake` from source and failed with
+  `ValueError: Could not find a make program`.
+- **Root cause, confirmed from the Actions job state:** run `51792278307` on
+  `arena/0d5bbd40-codec` succeeded through locate/download/write-index, but
+  `Upload combined Pages artifact (main only)` and the deploy job were skipped
+  because `website-pages.yml` publishes only when
+  `github.ref == 'refs/heads/main'`. The public site therefore still lacks
+  the pip index. This is a deployment gate, not evidence that the Android
+  wheel is incompatible.
+- The hosting/app commit remains on the session branch. Per `rule.md` §3, no
+  PR, merge, or publication was made without the owner's explicit command.
+  Next: owner merge command → main Pages deployment → device retry. Do not
+  tell the owner to install make/cmake or uninstall the app for this symptom.
