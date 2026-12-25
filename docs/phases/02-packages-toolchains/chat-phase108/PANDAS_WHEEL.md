@@ -10,7 +10,23 @@ repository `51781581431` green.
 CodeC builds pandas itself; numpy already works from the official Android wheel
 (`pip install numpy==2.6.0rc1` proven on the phone, 2026-12-23).
 
-## Status (2026-12-24)
+## Current correction status
+
+- The Android linkage defect is fixed in the build workflow. Meson 1.13.1
+  could emit an empty `-rpath` argument during the cross build; lld then
+  consumed the following tokenizer archive as the runpath value, leaving the
+  parser symbols undefined. The pinned build-tool package now suppresses only
+  that empty argument, and the workflow verifies parser definitions and
+  rejects archive/absolute runpaths on every build.
+- Clean verification run `51803283128` passed. Artifact
+  `pandas-android-wheel` ID `17854908789` contains
+  `pandas-3.1.2-cp314-cp314-android_24_arm64_v8a.whl`, SHA-256
+  `ccb772d259b715d9fce17cf169137496ed688cc72f8caeeaa044b42c3545c6a2`.
+- The public index has **not** been changed and the phone import is still
+  unaccepted. A new PR/merge and the normal main-only Pages deployment require
+  the owner's explicit command; this is not an app release or tag.
+
+## Status (2026-12-24; historical record)
 
 - **Step 1 DONE — the wheel builds green.** Run `51790749461` (artifact
   `pandas-android-wheel`, 14,755,545 bytes) on `d3ccd9f`. Eight CI rounds
