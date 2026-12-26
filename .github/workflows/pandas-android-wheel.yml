@@ -106,6 +106,43 @@ jobs:
           print(ini)
           PY
 
+          # Meson 1.13.1 can skip every absolute external runpath while
+          # cross-compiling, then still emit `-Wl,-rpath,` with no value.
+          # lld consumes the next input (often libpandas_tokenizer.a) as that
+          # value, leaving its symbols undefined. Patch only that empty case
+          # in the pinned build-tool package; pandas sources are untouched.
+          cat > "${{ runner.temp }}/patch_meson_rpath.py" <<'PY'
+          from pathlib import Path
+          import mesonbuild.linkers.linkers as linkers
+
+          path = Path(linkers.__file__)
+          text = path.read_text()
+          needle = (
+              "        if extra_paths:\n"
+              "            all_paths.update(extra_paths)\n"
+              "\n"
+              "        if m.is_dragonflybsd() or m.is_openbsd():\n"
+          )
+          replacement = (
+              "        if extra_paths:\n"
+              "            all_paths.update(extra_paths)\n"
+              "\n"
+              "        # Do not emit an empty -rpath argument on cross builds. lld would\n"
+              "        # consume the following archive or library as the runpath value.\n"
+              "        if not all_paths:\n"
+              "            return (args, rpath_dirs_to_remove)\n"
+              "\n"
+              "        if m.is_dragonflybsd() or m.is_openbsd():\n"
+          )
+          if replacement in text:
+              print('Meson empty-rpath guard is already present')
+          elif text.count(needle) != 1:
+              raise SystemExit(f'unexpected Meson linker source in {path}')
+          else:
+              path.write_text(text.replace(needle, replacement, 1))
+              print(f'Patched Meson empty-rpath guard in {path}')
+          PY
+
       - name: Build the wheel
         env:
           # CodeC runs CPython 3.14 (python 3.14.6), so only cp314.
@@ -128,7 +165,7 @@ jobs:
           # built-in options (written at run time by the staged script).
           # compile-args=-v restates what pandas' own pyproject sets, which
           # this platform-specific value replaces.
-          CIBW_BEFORE_BUILD_ANDROID: "python ${{ runner.temp }}/write_python_cross.py"
+          CIBW_BEFORE_BUILD_ANDROID: "python ${{ runner.temp }}/write_python_cross.py && python ${{ runner.temp }}/patch_meson_rpath.py"
           CIBW_CONFIG_SETTINGS_ANDROID: "setup-args=--cross-file=${{ runner.temp }}/codec-python-cross.ini compile-args=-v"
           # API level: cibuildwheel defaults ANDROID_API_LEVEL to 24, which
           # matches CodeC's minSdk 24 — do not raise it.
@@ -184,6 +221,59 @@ jobs:
 
       - name: List what was built
         run: ls -l wheelhouse
+
+      # Fail the build if a wheel would reproduce the Android linker defect.
+      - name: Verify pandas Android wheel ELF
+        run: |
+          python3 - <<'PY'
+          import glob, hashlib, os, subprocess, tempfile, zipfile
+          wheels = glob.glob('wheelhouse/*.whl')
+          if len(wheels) != 1:
+              raise SystemExit(f'expected one wheel, got {wheels}')
+          required = ('uint_state_init', 'parser_new', 'coliter_setup', 'tokenize_all_rows')
+          problems = []
+          with zipfile.ZipFile(wheels[0]) as archive, tempfile.TemporaryDirectory() as tmp:
+              for name in archive.namelist():
+                  if not name.endswith('.so'):
+                      continue
+                  path = os.path.join(tmp, name.replace('/', '__'))
+                  with open(path, 'wb') as fh:
+                      fh.write(archive.read(name))
+                  dynamic = subprocess.run(['readelf', '-d', path], capture_output=True, text=True).stdout
+                  for line in dynamic.splitlines():
+                      if 'RPATH' not in line and 'RUNPATH' not in line:
+                          continue
+                      value = line.split('[', 1)[1].rsplit(']', 1)[0] if '[' in line else ''
+                      if '.a' in value or value.startswith('/') or 'libpython' in value:
+                          problems.append(f'{name}: invalid runpath {value}')
+                  if any(term in name for term in ('pandas_parser', 'parsers.cpython', 'lib.cpython')):
+                      symbols = subprocess.run(['readelf', '-Ws', path], capture_output=True, text=True).stdout
+                      defined = set()
+                      for line in symbols.splitlines():
+                          parts = line.split()
+                          if len(parts) < 8:
+                              continue
+                          symbol = parts[-1].split('@')[0]
+                          if symbol not in required:
+                              continue
+                          if parts[6] == 'UND':
+                              problems.append(f'{name}: unresolved {symbol}')
+                          else:
+                              defined.add(symbol)
+                      if 'pandas_parser' in name:
+                          missing = [symbol for symbol in required if symbol not in defined]
+                          if missing:
+                              problems.append(f'{name}: missing definitions {missing}')
+          if problems:
+              raise SystemExit('\n'.join(problems))
+          with open(wheels[0], 'rb') as fh:
+              sha = hashlib.sha256(fh.read()).hexdigest()
+          message = (f'{os.path.basename(wheels[0])} sha256={sha}; '
+                     'parser symbols defined; no invalid runpaths')
+          print(message)
+          encoded = message.replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+          print('::notice title=pandas-wheel-verified::' + encoded)
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
