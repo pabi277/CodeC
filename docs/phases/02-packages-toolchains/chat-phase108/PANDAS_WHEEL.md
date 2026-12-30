@@ -22,9 +22,23 @@ CodeC builds pandas itself; numpy already works from the official Android wheel
   `pandas-android-wheel` ID `17854908789` contains
   `pandas-3.1.2-cp314-cp314-android_24_arm64_v8a.whl`, SHA-256
   `ccb772d259b715d9fce17cf169137496ed688cc72f8caeeaa044b42c3545c6a2`.
-- The public index has **not** been changed and the phone import is still
-  unaccepted. A new PR/merge and the normal main-only Pages deployment require
-  the owner's explicit command; this is not an app release or tag.
+- PR #128 was merged into `main` at
+  `e7a05b537a3ed64d36f02a613047ca88b20d3c27`. The public index has **not** been
+  changed and the phone import is still unaccepted. The remaining phase 108
+  work is listed below; this is not an app release or tag.
+
+## Remaining phase 108 work
+
+- [ ] Obtain the owner's explicit authorization for the normal main-only Pages
+  deployment. Do not create an app release or tag under this approval.
+- [ ] Deploy and verify that the public PEP 503 index advertises the corrected
+  wheel with SHA-256 `ccb772d259b715d9fce17cf169137496ed688cc72f8caeeaa044b42c3545c6a2`,
+  rather than the old `2c8aa539…` wheel.
+- [ ] On the owner's phone, install the corrected wheel with binary-only pip
+  selection and run the pandas import plus CSV/groupby smoke test. Confirm no
+  tokenizer runpath warnings or undefined `uint_state_init` symbol.
+- [ ] Mark this phase 108 item complete only after the device test passes; CI
+  success alone is not phone acceptance.
 
 ## Status (2026-12-24; historical record)
 
