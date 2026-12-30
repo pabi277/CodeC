@@ -34,7 +34,7 @@ class GuiDisplayWiringTest {
         assertFalse(Regex("viewModel\\.pointer\\([^)]*\\.(position)").containsMatchIn(s))
         assertTrue(Regex("viewModel\\.pointer\\(").findAll(s).count() >= 4)
         // The first-pointer rule is in the gesture.
-        assertTrue(s.contains("if (!tracker.begin(down.id)) {"))
+        assertTrue(s.contains("if (!tracker.begin(down.id.value)) {"))
         // A rotation recomputes the fit and asks for every pixel again.
         assertTrue(s.contains("LaunchedEffect(viewSize) {"))
         assertTrue(s.contains("viewModel.requestFullUpdate()"))

@@ -145,21 +145,25 @@ object PointerButtons {
  * never moves it or clicks. Pure state, one instance per surface.
  */
 class PointerTracker {
-    private var activeId: Int? = null
+    private var activeId: Long? = null
 
     val hasActive: Boolean get() = activeId != null
 
-    /** A pointer went down. True when it becomes the one that drives the pointer. */
-    fun begin(pointerId: Int): Boolean {
+    /**
+     * A pointer went down. True when it becomes the one that drives the pointer.
+     * The id is a raw `Long` (Compose's `PointerId` unwraps to one) so this
+     * class stays free of Compose types and compiles on the host JVM.
+     */
+    fun begin(pointerId: Long): Boolean {
         if (activeId != null) return false
         activeId = pointerId
         return true
     }
 
-    fun isActive(pointerId: Int): Boolean = activeId == pointerId
+    fun isActive(pointerId: Long): Boolean = activeId == pointerId
 
     /** A pointer went up. True when it was the active one and the pointer is free again. */
-    fun end(pointerId: Int): Boolean {
+    fun end(pointerId: Long): Boolean {
         if (activeId != pointerId) return false
         activeId = null
         return true

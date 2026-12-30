@@ -104,7 +104,7 @@ class GuiRunViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val tmp = File(prepared.env["TMPDIR"] ?: File(prepared.prefix, "tmp").absolutePath)
-        val taken = (tmp.listNames() ?: emptyArray()) + (File(tmp, ".X11-unix").listNames() ?: emptyArray())
+        val taken = (tmp.list() ?: emptyArray()) + (File(tmp, ".X11-unix").list() ?: emptyArray())
         val display = GuiDisplayNumber.firstFree(taken)
         val metrics = app.resources.displayMetrics
         val plan = GuiLaunchPolicy.plan(display, metrics.widthPixels, metrics.heightPixels, prepared.env)

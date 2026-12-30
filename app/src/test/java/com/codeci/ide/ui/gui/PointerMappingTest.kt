@@ -156,17 +156,17 @@ class PointerMappingTest {
     @Test
     fun `only the first finger drives the pointer`() {
         val tracker = PointerTracker()
-        assertTrue(tracker.begin(1))
-        assertFalse(tracker.begin(2))
-        assertFalse(tracker.begin(3))
-        assertTrue(tracker.isActive(1))
-        assertFalse(tracker.isActive(2))
-        assertFalse(tracker.end(2))
+        assertTrue(tracker.begin(1L))
+        assertFalse(tracker.begin(2L))
+        assertFalse(tracker.begin(3L))
+        assertTrue(tracker.isActive(1L))
+        assertFalse(tracker.isActive(2L))
+        assertFalse(tracker.end(2L))
         assertTrue(tracker.hasActive)
-        assertTrue(tracker.end(1))
+        assertTrue(tracker.end(1L))
         assertFalse(tracker.hasActive)
         // After the active finger lifts, the next one can take over.
-        assertTrue(tracker.begin(2))
+        assertTrue(tracker.begin(2L))
         tracker.reset()
         assertFalse(tracker.hasActive)
     }

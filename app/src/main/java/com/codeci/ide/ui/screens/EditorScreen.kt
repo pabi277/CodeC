@@ -435,6 +435,9 @@ fun EditorScreen(
     val userMessage by viewModel.userMessage.collectAsState()
     // Phase 21.2 — toolchain auto-install gate.
     val installPrompt by viewModel.installPrompt.collectAsState()
+    // Phase 107.2 — the GUI offer (a prompt, never a silent switch). Collected
+    // here, above the editor-modal flag, so Back routing can see it.
+    val guiOffer by viewModel.guiOffer.collectAsState()
     val canUndo by viewModel.canUndo.collectAsState()
     val canRedo by viewModel.canRedo.collectAsState()
     val findState by viewModel.find.collectAsState()
@@ -1069,7 +1072,6 @@ fun EditorScreen(
     val openPreviewState = rememberUpdatedState(onOpenPreview)
     // Phase 107.2 — the GUI offer is the ViewModel's; the run is the activity's.
     val openGuiRunState = rememberUpdatedState(onGuiRun)
-    val guiOffer by viewModel.guiOffer.collectAsState()
     LaunchedEffect(Unit) {
         viewModel.setServerReadyHandler { project, url -> openPreviewUrlState.value(project, url) }
         viewModel.setWebPreviewHandler { project, entry -> openPreviewState.value(project, entry) }

@@ -201,7 +201,7 @@ fun GuiDisplayScreen(
                         .pointerInput(fit) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
-                                if (!tracker.begin(down.id)) {
+                                if (!tracker.begin(down.id.value)) {
                                     // A second finger never drives the pointer (first-pointer rule).
                                     var pressed = true
                                     while (pressed) {
@@ -215,7 +215,7 @@ fun GuiDisplayScreen(
                                 // window: no pointer event leaves the surface.
                                 val hit = PointerMapping.toFramebuffer(fit, down.position.x, down.position.y)
                                 if (hit == null) {
-                                    tracker.end(down.id)
+                                    tracker.end(down.id.value)
                                     return@awaitEachGesture
                                 }
                                 val slop = viewConfiguration.touchSlop
@@ -253,7 +253,7 @@ fun GuiDisplayScreen(
                                         }
                                     }
                                 } finally {
-                                    tracker.end(down.id)
+                                    tracker.end(down.id.value)
                                     viewModel.pointer(PointerButtons.NONE, lastPoint.x, lastPoint.y)
                                 }
                             }
@@ -270,7 +270,7 @@ fun GuiDisplayScreen(
                             srcSize = IntSize(fbWidth, fbHeight),
                             dstOffset = IntOffset(fit.offsetX.roundToInt(), fit.offsetY.roundToInt()),
                             dstSize = IntSize(fit.contentWidth.roundToInt(), fit.contentHeight.roundToInt()),
-                            filterQuality = if (fit.integerStep) FilterQuality.None else FilterQuality.Linear,
+                            filterQuality = if (fit.integerStep) FilterQuality.None else FilterQuality.Medium,
                         )
                     }
                 }
@@ -280,7 +280,7 @@ fun GuiDisplayScreen(
                     integerStep = fit.integerStep,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(CodecTokens.S.dp),
+                        .padding(CodecTokens.Space.S.dp),
                 )
                 AndroidView(
                     factory = { ctx -> GuiKeyView(ctx) },
@@ -333,7 +333,7 @@ private fun GuiStatusPill(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = CodecTokens.S.dp, vertical = CodecTokens.XS.dp),
+            modifier = Modifier.padding(horizontal = CodecTokens.Space.S.dp, vertical = CodecTokens.Space.XS.dp),
         )
     }
 }
@@ -357,7 +357,7 @@ private fun GuiRunStrip(
         modifier = modifier.clickable(onClick = onToggle),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
-        Column(Modifier.padding(horizontal = CodecTokens.M.dp, vertical = CodecTokens.S.dp)) {
+        Column(Modifier.padding(horizontal = CodecTokens.Space.M.dp, vertical = CodecTokens.Space.S.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     headline,
@@ -367,7 +367,7 @@ private fun GuiRunStrip(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.width(CodecTokens.S.dp))
+                Spacer(Modifier.width(CodecTokens.Space.S.dp))
                 Text(
                     stringResource(R.string.gui_log_toggle, log.size),
                     style = MaterialTheme.typography.labelSmall,
@@ -375,7 +375,7 @@ private fun GuiRunStrip(
                 )
             }
             if (expanded && log.isNotEmpty()) {
-                Spacer(Modifier.height(CodecTokens.S.dp))
+                Spacer(Modifier.height(CodecTokens.Space.S.dp))
                 LazyColumn(Modifier.heightIn(max = 160.dp)) {
                     items(log) { line ->
                         Text(
