@@ -120,9 +120,17 @@ termux_step_post_make_install() {
 	local host_perl_version=$(perl -e 'printf "%vd\n", $^V;')
 	cd "$TERMUX_PREFIX/lib"
 	rm -f "x86_64-linux-gnu/perl/$host_perl_version/perllocal.pod"
-	mkdir -p "perl5/site_perl/$perl_version/${TERMUX_ARCH}-android"
+	# The destination can already exist AND be read-only: perl's own install
+	# leaves its module tree unwritable, so the copy below failed with
+	# "Permission denied" on the aarch64 K9 leg (run 52812346371) after the
+	# move-instead-of-merge fix got this far. Re-open only the tree we write to.
+	local site_dir="perl5/site_perl/$perl_version/${TERMUX_ARCH}-android"
+	if [[ -d "$site_dir" ]]; then
+		chmod -R u+w "$site_dir" 2>/dev/null || true
+	fi
+	install -d -m 0755 "$site_dir"
 	cp -a "x86_64-linux-gnu/perl/$host_perl_version/." \
-		"perl5/site_perl/$perl_version/${TERMUX_ARCH}-android/"
+		"$site_dir/"
 	rm -rf "x86_64-linux-gnu/perl/$host_perl_version"
 	rmdir "x86_64-linux-gnu/perl" "x86_64-linux-gnu" 2>/dev/null || true
 }
