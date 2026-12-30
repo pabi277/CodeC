@@ -563,6 +563,34 @@ for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh; do
   stub_recipe_debscripts "$TREE/packages/$codec_stub_recipe/build.sh" "$codec_stub_recipe"
 done
 
+# shellcheck is a cabal build whose linker asks for -landroid-posix-semaphore (the
+# stub library the termux bootstrap carries). Our pipeline builds everything into
+# a fresh com.codeci.ide prefix, so the bootstrap copy is not there and the link
+# fails: "ld.lld: error: unable to find library -landroid-posix-semaphore" (run
+# 52853390474, K10). Narrow fix: add the provider to that one recipe's build
+# dependencies, so the closure builds it instead of hoping a base image has it.
+# Same mechanism as the debscripts stubs — the recipe is the only thing that
+# changes, and the pinned revision is checked so drift fails loudly.
+SHELLCHECK_RECIPE="$TREE/packages/shellcheck/build.sh"
+if [[ -f "$SHELLCHECK_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_BUILD_DEPENDS=' "$SHELLCHECK_RECIPE"; then
+    echo "recipe-overrides: shellcheck recipe has no TERMUX_PKG_BUILD_DEPENDS (pinned-revision drift) — re-review" >&2
+    exit 1
+  fi
+  if ! grep -q 'CodeC: posix semaphore stub' "$SHELLCHECK_RECIPE"; then
+    cat >> "$SHELLCHECK_RECIPE" <<'SH'
+
+# CodeC: posix semaphore stub library. The cabal link step asks for
+# -landroid-posix-semaphore, which the official bootstrap normally carries; this
+# pipeline builds every dependency into a fresh prefix, so the provider has to be
+# in the closure (see apply-recipe-overrides.sh for the failing run).
+TERMUX_PKG_BUILD_DEPENDS+=" libandroid-posix-semaphore"
+SH
+  fi
+  tail -n 1 "$SHELLCHECK_RECIPE" | grep -qF 'libandroid-posix-semaphore' && \
+    echo "recipe-overrides: shellcheck build dependencies extended with libandroid-posix-semaphore"
+fi
+
 # CodeC userland ships no Python interpreter at all (fresh-device evidence
 # 2026-08-23: the Phase 3 closure contains no python3), so the auto-generated
 # py3compile/py3clean postinst/prerm scripts could never succeed on device.
