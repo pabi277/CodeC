@@ -23,6 +23,66 @@ SCRIPTS_DIR = REPO_ROOT / "codec-packages" / "scripts"
 forbidden = re.compile(r"build-package\.sh.*-[ \t]*I|build-package\.sh.*--install")
 
 
+class FailureAnnotationTest(unittest.TestCase):
+    """The failure annotation is the only diagnostic this sandbox can read.
+
+    Job logs and artifacts both resolve to a host the sandbox cannot reach, so
+    `check-runs/annotations` is the channel — and GitHub keeps only a handful per
+    check run. Two K2/K9 legs spent that budget on forty consecutive
+    "Skip shebang fix" lines (run 52800534173) and named no error at all, which
+    turns a one-line fix into a guessing game. These tests run the step's own
+    shell against a synthetic log so the packing cannot silently regress.
+    """
+
+    @staticmethod
+    def _script() -> str:
+        import textwrap
+
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        block = workflow.split("- name: Name the build failure")[1].split("- name: Keep the failing build log")[0]
+        body = block.split("run: |", 1)[1]
+        return textwrap.dedent(body)
+
+    def _annotations(self, log: str) -> str:
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "build-package-repository.log").write_text(log)
+            result = subprocess.run(
+                ["bash", "-c", self._script()],
+                cwd=tmp,
+                env={"ARCH": "x86_64", "GROUP": "k2_files_text_search", "PATH": "/usr/bin:/bin"},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        return result.stdout
+
+    def test_the_annotation_names_the_error_not_the_noise(self) -> None:
+        log = "===== building perl for x86_64 =====\n"
+        log += "".join(f"INFO: Skip shebang fix for './bin/tool{i}' as shebang already valid\n" for i in range(60))
+        log += "ERROR: libperl.so has undefined symbols: Perl_foo\ntermux_error_exit: build of 'perl' failed\n"
+        out = self._annotations(log)
+        self.assertIn("ERROR: libperl.so has undefined symbols", out)
+        self.assertIn("termux_error_exit", out)
+        self.assertNotIn("Skip shebang fix", out, "noise must never spend an annotation slot")
+        self.assertLessEqual(out.count("::error::"), 5, "GitHub drops annotations past a dozen; stay well under")
+
+    def test_a_curl_progress_table_does_not_crowd_out_the_failure(self) -> None:
+        log = "===== building apr-util for aarch64 =====\n"
+        log += "  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current\n"
+        log += "                                 Dload  Upload   Total   Spent    Left  Speed\n"
+        log += "curl: (22) The requested URL returned error: 404\n"
+        out = self._annotations(log)
+        self.assertIn("curl: (22) The requested URL returned error: 404", out)
+        self.assertNotIn("Dload  Upload", out)
+
+    def test_a_silent_log_still_says_something(self) -> None:
+        out = self._annotations("")
+        self.assertIn("failed before writing any output", out)
+
+
 class PackageGroupSplitTest(unittest.TestCase):
     """The round-4 360-minute ceiling failures (dispatches 33506104710 and
     33547475854) forced the build job to fan out into group legs. The split
@@ -336,13 +396,18 @@ class FailureChannelTest(unittest.TestCase):
             REPO_ROOT / ".github" / "workflows" / "package-repository.yml"
         ).read_text()
         step = workflow[workflow.index("Name the build failure"):]
-        self.assertIn("the last 45 follow, packed", step)
         self.assertIn("pack()", step)
         # %0A packing keeps a dozen annotations' worth of log reachable.
         self.assertIn("%0A", step)
-        # The tail is emitted before the pattern greps, because the cap is
-        # applied in emission order.
-        self.assertLess(step.index("tail 15-1"), step.index("fatal lines"))
+        # Noise is filtered before anything is packed: a perl leg once spent all
+        # forty-five tail lines on 'Skip shebang fix' and named no error at all.
+        self.assertIn("noise=", step)
+        self.assertIn("grep -avE", step)
+        # Order matters because the cap is applied in emission order: the banner
+        # says which package died, the fatal lines say why, the tail says where.
+        self.assertLess(step.index("last banner"), step.index("fatal:"))
+        self.assertLess(step.index("fatal:"), step.index("tail:"))
+        self.assertLess(step.index("tail:"), step.index("context:"))
 
     def test_every_package_announces_itself(self) -> None:
         script = (
