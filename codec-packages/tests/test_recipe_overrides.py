@@ -185,6 +185,35 @@ class RecipeOverrideTest(unittest.TestCase):
                 'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
             )
 
+    def test_zsh_source_moved_to_the_pub_old_archive(self) -> None:
+        """zsh.org keeps only the newest release in /pub; the pinned 5.9.2 now
+        404s there (run 52715292778). The rewrite must move the path to
+        /pub/old and leave the recipe's own SHA-256 pin in place — zsh.org's
+        published SHA256SUM lists the same hash for that file, which is what
+        makes the rewrite safe rather than a source swap."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            zsh = tree / "packages" / "zsh"
+            zsh.mkdir(parents=True)
+            (zsh / "build.sh").write_text(
+                'TERMUX_PKG_VERSION=5.9.2\n'
+                'TERMUX_PKG_SRCURL="https://www.zsh.org/pub/zsh-${TERMUX_PKG_VERSION}.tar.xz"\n'
+                'TERMUX_PKG_SHA256=36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81\n'
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, termux-tools, pcre2"\n'
+            )
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            text = (zsh / "build.sh").read_text()
+            self.assertIn('https://www.zsh.org/pub/old/zsh-${TERMUX_PKG_VERSION}.tar.xz', text)
+            self.assertNotIn('https://www.zsh.org/pub/zsh-', text)
+            self.assertIn(
+                'TERMUX_PKG_SHA256=36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81',
+                text,
+            )
+            self.assertNotIn("termux-tools", text)
+
     def test_zsh_override_leaves_a_recipe_without_termux_tools_alone(self) -> None:
         """A future pin that already dropped termux-tools is not rewritten;
         every other dependency keeps its exact order and text."""

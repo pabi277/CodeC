@@ -2564,3 +2564,23 @@ pin. `CODEC_BUILD_BUILDER_IMAGE=0` restores the published image for a quick loca
 **What to do.** Nothing on the phone. Re-dispatch the chunk; the first leg builds the image
 once (≈10–15 min: SDK + NDK download), then the recipes. A first-dispatch cost of that size is
 expected and is recorded in the chunk's part doc.
+
+## 78. A package build dies on `Failed to download <upstream url>` / `curl: (22) … 404` (Phase 108.1)
+
+**Symptom.** A leg gets past the image build, starts compiling, and a package's source
+download returns 404 — e.g. zsh: `Failed to download https://www.zsh.org/pub/zsh-5.9.2.tar.xz`
+(run `52715292778`).
+
+**What it means.** Upstream moved the release. The recipe is fine; the *path* rotted — zsh.org
+keeps only the newest release in `/pub` and moves the rest to `/pub/old`.
+
+**The rule for fixing it.** Never point a recipe at a random mirror "that has the file". Fix it
+in `codec-packages/scripts/apply-recipe-overrides.sh`, narrowly, and prove the artifact did not
+change: read the project's own published checksum list and require that its hash for the file
+equals the recipe's `TERMUX_PKG_SHA256`. For zsh that is `https://www.zsh.org/pub/old/SHA256SUM`
+→ `36fa7343…` for `zsh-5.9.2.tar.xz`, identical to the pin, so the rewrite changes the path
+only and the hash check stays meaningful. Fail loudly if the recipe shape drifts (the override
+exits non-zero rather than building something unreviewed).
+
+**Not a fix:** bumping the package version to the newest upstream release mid-phase — that is a
+recipe change with its own review, not a chunk blocker.

@@ -205,8 +205,31 @@ if [[ -f "$ZSH_RECIPE" ]]; then
     exit 1
   fi
   echo "recipe-overrides: zsh runtime dependencies (termux-tools removed): $(grep '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE")"
+
+  # zsh.org keeps only the newest release in /pub and moves the rest to
+  # /pub/old. The pinned recipe (5.9.2) now 404s there: run 52715292778 died on
+  # both arches with "Failed to download https://www.zsh.org/pub/zsh-5.9.2.tar.xz".
+  # The identical tarball is served from /pub/old — zsh.org's own
+  # /pub/old/SHA256SUM lists 36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81
+  # for zsh-5.9.2.tar.xz, which is exactly the TERMUX_PKG_SHA256 the recipe
+  # pins — so the rewrite changes the path, never the artifact, and the hash
+  # check stays meaningful (read 2026-12-30).
+  if grep -q '^TERMUX_PKG_SRCURL=.*www\.zsh\.org/pub/zsh-' "$ZSH_RECIPE"; then
+    sed -i 's#https://www\.zsh\.org/pub/zsh-#https://www.zsh.org/pub/old/zsh-#' "$ZSH_RECIPE"
+  fi
+  if grep -q '^TERMUX_PKG_SRCURL=.*www\.zsh\.org/pub/zsh-' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: failed to point zsh at the pub/old archive" >&2
+    exit 1
+  fi
+  if grep -q 'zsh.org/pub/old/zsh-' "$ZSH_RECIPE" && ! grep -q '^TERMUX_PKG_SHA256=' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: zsh rewrite landed on a recipe without a SHA-256 pin (pinned-revision drift) — re-review the source rewrite" >&2
+    exit 1
+  fi
+  if grep -q '^TERMUX_PKG_SRCURL=' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: zsh source: $(grep '^TERMUX_PKG_SRCURL=' "$ZSH_RECIPE")"
+  fi
 else
-  echo "recipe-overrides: zsh recipe not found; skipping termux-tools removal" >&2
+  echo "recipe-overrides: zsh recipe not found; skipping termux-tools removal and source rewrite" >&2
 fi
 
 # The official git recipe builds three GUI/subversion subpackages whose
