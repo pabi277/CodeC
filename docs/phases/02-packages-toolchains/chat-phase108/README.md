@@ -69,7 +69,7 @@ the most time-consuming work; 108 itself touches no app UI.
 | [108.13](PART_108_13_K13_PYTHON_GUI.md) | K13 Python GUI (+ tkinter reversal) | 6 | 📋 census written |
 | [108.14](PART_108_14_K14_MEDIA.md) | K14 media | 6 | 📋 census written |
 | [108.15](PART_108_15_K15_DOCS_WEB.md) | K15 documents·web | 9 | 📋 census written |
-| [108.16](PART_108_16_K16_ADDITIONS.md) | K16 additions (owner, 2026-12-30) | 10 | 📋 census written · groups registered (`k16_additions` 6 + `k16_heavy` 4) |
+| [108.16](PART_108_16_K16_ADDITIONS.md) | K16 additions (owner, 2026-12-30) | 10 | 🚧 `k16_additions` ✅ build green (`52775270569`, 29m11s / 33m52s); `k16_heavy` in flight |
 | | **total** | **136** | |
 
 ## pandas: approved by the owner for right after 105 + 106 are merged, ahead of 107

@@ -1,7 +1,8 @@
 # CodeC Phase 108.16 — K16 additions (10 roots)
 
-> **Status:** 📋 CENSUS WRITTEN + GROUP REGISTERED (2026-12-30) — the owner's addition pass,
-> taken **before** any of it was built. **Cost:** `[package]` · **Effort:** M · **Gate:**
+> **Status:** 🚧 `k16_additions` ✅ BUILD GREEN (run `52775270569`: aarch64 29m11s, x86_64
+> 33m52s — six roots on both arches); `k16_heavy` in flight. The owner's addition pass, taken
+> **before** any of it was built. **Cost:** `[package]` · **Effort:** M · **Gate:**
 > K1..K15's motion (each chunk's own owner command) + the owner's word for this chunk
 > **Roots (10):** `imagemagick` `fastfetch` `nnn` `screen` `lua-language-server` `libcurl`
 > `openssl` `libsqlite` `pandoc` `zig`
@@ -74,6 +75,16 @@ pandoc --version ; printf '# hi\n' | pandoc -f markdown -t html ; zig version
 Estimated 30–60 min/arch for `k16_additions`; `k16_heavy` gets its own measured number
 (written here after that dispatch) — and both legs of K1 measured 38m22s / 54m36s for 14
 roots *including* the ≈11-minute builder image, which is the calibration these estimates sit on.
+
+## Dispatch log
+
+| # | Run | Group | Outcome |
+|---|-----|-------|---------|
+| 1 | `52775270569` | `k16_additions` | ✅ **both legs green** — aarch64 29m11s, x86_64 33m52s. `libcurl`, `openssl`, `libsqlite` (the three promotions), `nnn`, `screen`, `lua-language-server`. No recipe override was needed: the `termux-auth` edge on `screen` and the github git source on `lua-language-server` both built inside the image as-is. |
+| 2 | `52775290006` | `k16_heavy` | dispatching in parallel with #1; `imagemagick` + `fastfetch` + `pandoc` + `zig`. |
+
+Cost note the split earned: 29–34 minutes for the six light roots is the same order as K1's
+14, which says the heavy half really would have decided the chunk on its own.
 
 ## Exit condition
 
