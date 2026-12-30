@@ -1,7 +1,9 @@
 # Phase 107 — GUI display: device round
 
 **Status:** rows empty; nothing pre-ticked. **Build:** the CI run's debug APK from this branch.
-Two groups, honestly split:
+**Owner decision (2026-12-30):** *"I will complete the phase 108 then test, this way the phases
+stay correctly"* — **all twelve rows run after 108·K13**, in one sitting, with the K13 packages
+installed; no row is attempted before that. Two groups, honestly split:
 
 - **D1–D6 (viewer rows)** need only a *developer-supplied RFB server* reachable on the phone's
   loopback — no Phase 108 package. Any desktop VNC server with security type **None** works:

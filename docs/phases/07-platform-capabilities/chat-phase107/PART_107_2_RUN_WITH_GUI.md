@@ -76,7 +76,12 @@ the script is killed. Stop, Back and `onCleared` do the same. Everything is reap
 `finally`; `destroy()` then `destroyForcibly()`. A failure before "Running" (no server, a port
 that never opens, the server dying with its own words) is shown with that reason.
 
-**Display number:** the first free `/tmp/.X11-unix/X<n>` or `.X<n>-lock` from 1 (`GuiDisplayNumber`).
+**Display number:** the first free `X<n>` / `.X<n>-lock` from 1 (`GuiDisplayNumber`), read from
+`$TMPDIR` (or `$PREFIX/tmp`) and its `.X11-unix` — **not** a hard-coded `/tmp`, which Android
+does not have. Where the K13 `Xvnc` build actually puts its lock and socket is decided by that
+build; confirm both listings against it when the package is real (a one-line change if they
+differ). The same check applies to `GuiReadinessProbe`'s two paths (`$PREFIX/bin/Xvnc`,
+`$PREFIX/lib/python3.x/lib-dynload/_tkinter*`). Both are listed in the README's *What is left*.
 
 **Exit condition — app side, met in code; "starts/stops cleanly" is a device row**
 (`DEVICE_ROUND.md` D7–D9, which need the K13 packages; until then they are **deferred rows**).

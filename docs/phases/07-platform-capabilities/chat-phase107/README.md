@@ -1,8 +1,11 @@
 # Phase 107 — Python GUI, Route A (app-only)
 
-**Status:** 🚧 IMPLEMENTED on `arena/4afeb662-codec` (2026-12-30), **device pass required**
-(viewer rows against a developer-supplied server), not merged · **GUI device acceptance
-(tkinter hello-world, turtle, IDLE) deferred to 108·K13.** **Owner command:** *"Read all the
+**Status:** 🚧 IMPLEMENTED on `arena/4afeb662-codec` (2026-12-30), CI green, **not merged**
+(merge gate, `rule.md` §3) · **no device row has been run — nothing on a phone is claimed.**
+**Owner decision (2026-12-30):** *"I will complete the phase 108 then test, this way the phases
+stay correctly"* — the whole device round ([`DEVICE_ROUND.md`](DEVICE_ROUND.md), D1–D12) runs
+**after 108·K13** has published `python-tkinter` and an Xvnc package; GUI acceptance (tkinter
+hello-world, turtle, IDLE) is 108·K13's row by the roadmap. **Owner command:** *"Read all the
 documents and start phase 107"* (2026-12-30). **Owner rows:** *"a complete gui that can handle
 tinker, turtle etc all"* and *"pydroid can do it"* (2026-10-14). Series roadmap:
 [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md); research:
@@ -46,7 +49,8 @@ roles and tokens only. No new permission, DataStore key or Settings control.
 App-side exit here: the viewer renders an RFB stream from a developer-supplied server and
 orchestration starts/stops cleanly. **GUI device acceptance (tkinter hello-world, turtle demo,
 IDLE) is a deferred row executed in 108·K13**, the first moment the packages exist — per the
-owner's order law. Then this README gains its `## Implementation` record.
+owner's order law. The `## Implementation` record below is the app-side half; the device half
+is added after 108·K13, with the owner's transcript.
 
 ## Implementation (2026-12-30)
 
@@ -88,5 +92,47 @@ screen was never grown to the 320 px floor) and five test slips.
 
 **CI:** `Build APK` ✅ GREEN — run [`52698948728`](https://github.com/pabi277/CodeC/actions/runs/52698948728) (assemble debug + release, `:app:testDebugUnitTest`, `:app:lintDebug`), tip `e74d7a5`. The first push (`42f3e4e`, run `52697400519`) failed to compile — the Android-only files are the ones the host harness cannot see — and the second (`3617837`, run `52698265526`) caught four more type errors; both fix rounds are recorded in JOURNEY §2026-12-30.
 
-**Not claimed:** the exit condition. The viewer rows need the owner's phone
+**Not claimed:** the exit condition. Every device row needs the owner's phone
 ([`DEVICE_ROUND.md`](DEVICE_ROUND.md)); the GUI rows wait for 108·K13.
+
+## What is done and what is left (honest split, 2026-12-30)
+
+**Done and verified (host + CI only):**
+- The pure layer (`ui/gui/`: RFB wire/client, framebuffer, endpoint policy, scale/pointer/
+  keysym policies, detector, launch/offer/keyboard policies) — byte-level host tests.
+- The wiring (`GuiRunViewModel`, `GuiDisplayViewModel`, `GuiDisplayScreen`, `GuiKeyView`, the
+  offer in `EditorViewModel`/`EditorScreen`, the `Screen.Gui` route, `gui_*` strings) — pinned by
+  source-wiring tests; **compiled for the first time in CI**, not on the host.
+- `Build APK` ✅ `52698948728` (tip `e74d7a5`): assemble debug + release, `:app:testDebugUnitTest`,
+  `:app:lintDebug`. Host harness: 117/0 GUI cases, 436/0 repo-wide source-pin sweep.
+
+**Built but NOT verified anywhere (no claim is made for any of these):**
+- Rendering a real Xvnc stream (D1), touch mapping at the corners and centre (D2), drag and edge
+  clamp (D3), rotation (D4), the soft keyboard incl. a Bengali IME and composing text (D5),
+  sharp 2× scaling (D6).
+- The whole run path on a phone (D7–D12): the offer appearing, Stop/Back reaping, no `Xvnc` left
+  in `ps`, the heartbeat after a kill, the remembered answer, turtle/IDLE, closing the Tk window.
+- Raw-encoding performance over loopback on a device — unmeasured; D1 is the measurement.
+
+**Left, in order:**
+1. **Merge 107** — the owner's command (`rule.md` §3). Phase 108's entry gate requires it.
+2. **108·K13** — publish `python-tkinter` **and an Xvnc root** (the K13 brief's root census is
+   still pending; the app launches `Xvnc` by name). No app code is expected.
+3. **Two facts to confirm when K13's package layout is real** (a one-line fix each if wrong):
+   `GuiReadinessProbe` looks for `$PREFIX/bin/Xvnc` and `$PREFIX/lib/python3.x/lib-dynload/_tkinter*`;
+   the display-number discovery lists `$TMPDIR` (or `$PREFIX/tmp`) and its `.X11-unix` — an X
+   server's socket directory is decided by its build, so K13's `Xvnc` decides this.
+4. **The device round D1–D12** on the owner's phone, with a transcript (`rule.md` §5).
+
+**Deferred by design — recorded, owed only if the device round shows the need:**
+- **Raw encoding only.** CopyRect/ZRLE/Tight are the upgrade if D1 is too slow.
+- **Clipboard.** ServerCutText is kept in a `StateFlow` but not written to the Android clipboard;
+  ClientCutText (phone → remote paste) is not implemented. Bell is received and ignored.
+- **No cursor pseudo-encoding** — the remote cursor shape is not drawn; the finger is the pointer.
+- **Security None, loopback only** — `RfbEndpoint` refuses any other host; this is the design,
+  not a gap.
+- **Keyboard is the user's toggle** — RFB carries no focus notification; a remote-focus hint is a
+  K13-time question.
+- **Detection limit:** `__import__("tkinter")` inside a string is not seen.
+- **Geometry constants** (screen ÷ 1.5, 320–1024 × 320–1600 px, 120 dpi, the 85 % integer-step
+  rule) are first guesses to tune on the device.

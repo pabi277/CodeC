@@ -85,7 +85,11 @@ into a `Bitmap` on the main thread with at most one copy queued) and `GuiDisplay
 `Canvas` drawn at the fit; the gesture hovers on press, clicks on release, presses left when
 the finger drags past the touch slop, presses right after the hold; a status pill; the
 `GuiKeyView` IME surface; router-driven Back). `Screen.Gui` carries the title only — the port
-comes from the activity-scoped run, never from a replayed route argument.
+comes from the activity-scoped run, never from a replayed route argument. **Bell and clipboard,
+as built:** the client reports both, but the app ignores the Bell and only keeps the last
+ServerCutText in a `StateFlow` — it is not written to the Android clipboard, and ClientCutText
+(phone → remote paste) is not sent. Both stay in the Deferred list below until a device row asks
+for them.
 
 **Tests:** `RfbWireTest` 11 (byte-exact messages, parsers, decode in both byte orders, refusal
 of an undecodable format, framebuffer clipping) · `RfbClientTest` 9 (a real 3.8 handshake

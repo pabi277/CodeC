@@ -97,7 +97,8 @@ inside 108. Within 108, chunks are separate dispatches so no CI leg approaches t
 and start phase 107"*); device rows owed; not merged. Record:
 [`chat-phase107/README.md`](../phases/07-platform-capabilities/chat-phase107/README.md).
 The brief's "noVNC/WebView first" was corrected to a dependency-free pure-Kotlin RFB client at
-implementation start (Part 107.1 §As built).
+implementation start (Part 107.1 §As built). **Owner's order (2026-12-30): complete 108 first,
+then test** — every device row (D1–D12) runs after K13; nothing is claimed before.
 
 Route A per research §5: real Tcl/Tk against a virtual X display (TigerVNC Xvnc),
 shown in-app. This phase builds everything that does not need the packages to exist.

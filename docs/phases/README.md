@@ -110,7 +110,7 @@ in execution order (`docs/getting-started/HOW_TO_CREATE_A_PHASE.md`).
 | 104 | [✅ Shell & session truth — login shell, PTY flags, `less` swipe, session end and restart, new tab in the same folder (CLOSED 2026-12-23, owner-accepted, merged to `main`)](01-terminal-userland/chat-phase104/) | 01-terminal-userland |
 | 105 | [✅ Editor ⇄ terminal — tap `file:line` to source, send path/selection, Select-URL (device-accepted 2026-12-23; MERGED to `main` via PR #126, 2026-12-24)](05-run-output-preview/chat-phase105/) | 05-run-output-preview |
 | 106 | [✅ Packages tell the truth — manifest-driven catalog, install sets (Node = nodejs+npm), ✓ only after the program ran (device-accepted 2026-12-23; MERGED to `main` via PR #126, 2026-12-24)](02-packages-toolchains/chat-phase106/) | 02-packages-toolchains |
-| 107 | [🚧 Python GUI (Route A) — a pure-Kotlin RFB viewer, tkinter/turtle detection offering GUI mode, a loopback Xvnc run that is always reaped; app-only, GUI acceptance deferred to 108·K13 (IMPLEMENTED 2026-12-30 on `arena/4afeb662-codec`; device rows owed; not merged)](07-platform-capabilities/chat-phase107/) | 07-platform-capabilities |
+| 107 | [🚧 Python GUI (Route A) — a pure-Kotlin RFB viewer, tkinter/turtle detection offering GUI mode, a loopback Xvnc run that is always reaped; app-only, GUI acceptance deferred to 108·K13 (IMPLEMENTED 2026-12-30 on `arena/4afeb662-codec`, CI green; not merged; owner's order: all device rows after 108·K13)](07-platform-capabilities/chat-phase107/) | 07-platform-capabilities |
 | 108 | [📋 The curated package program — 126 new roots in 15 small chunks (K1–K15), built LAST on the owner's order law](02-packages-toolchains/chat-phase108/) | 02-packages-toolchains |
 
 ## By category

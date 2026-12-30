@@ -1786,3 +1786,14 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
 - **Split honestly:** app-side exit met in code; viewer rows D1–D6 and the K13 rows D7–D12 are
   in [`DEVICE_ROUND.md`](../phases/07-platform-capabilities/chat-phase107/DEVICE_ROUND.md),
   empty. **No PR, no merge — `rule.md` §3.**
+- **Owner decision (2026-12-30, after the report):** *"No, I will complete the phase 108 then
+  test; this way the phases stay correctly. So complete your docs honestly — what you done,
+  what left."* Recorded as the order of events: **107 merges → 108 (K13 publishes
+  `python-tkinter` + an Xvnc root) → the device round D1–D12 in one sitting.** On his word the
+  record was audited against the code and completed: the README gained a *What is done and what
+  is left* section (verified on host + CI only; built but never run on a phone; the two package
+  layout facts K13 decides — `GuiReadinessProbe`'s paths and the X socket directory; deferred by
+  design: raw encoding only, clipboard not applied, no cursor shape, keyboard a manual toggle,
+  `__import__` unseen, geometry constants to tune); Part 107.2's display-number wording was
+  corrected to the code (`$TMPDIR`, not `/tmp`); Part 107.1 now says the Bell is ignored and the
+  clipboard text is only kept; DEVICE_ROUND states all twelve rows run after K13.
