@@ -97,6 +97,15 @@ class PackageGroupSplitTest(unittest.TestCase):
             "zsh fish bash-completion starship util-linux findutils procps inetutils mandoc bc "
             "dialog dos2unix which time".split(),
         )
+        # K16 is the owner's addition pass (2026-12-30): eight tools the census
+        # left out plus three root promotions of packages already shipped as
+        # dependencies. Pinned exactly so a later edit cannot quietly change
+        # what the owner asked for.
+        self.assertEqual(
+            chunks["k16_additions"],
+            "imagemagick fastfetch nnn screen lua-language-server libcurl openssl libsqlite "
+            "pandoc zig".split(),
+        )
 
     def test_workflow_split_references_are_consistent(self) -> None:
         wf = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()

@@ -2,7 +2,7 @@
 
 > **Progress (2026-12-30):** 103–107 ✅ merged to `main` (107 via PR #131, `main` @ `bcbccf7`).
 > **108 🚧 started** on the owner's *"Read all the documents and start phase 108"*: the census
-> for all 15 chunks is written ([`PHASE108_PACKAGE_CENSUS_20261230.md`](../research/PHASE108_PACKAGE_CENSUS_20261230.md),
+> for all 16 chunks is written ([`PHASE108_PACKAGE_CENSUS_20261230.md`](../research/PHASE108_PACKAGE_CENSUS_20261230.md),
 > repairing the truncated §6 of the 2026-10-14 dossier and the truncated K3 row of this table)
 > and chunk **K1 is implemented in the repository**; its dispatch and device round are owed.
 > **Status when written:** 📋 PLANNED (2026-10-14, in chat; **no code, no package builds authorized
@@ -34,7 +34,7 @@ inside 108. Within 108, chunks are separate dispatches so no CI leg approaches t
 | **105** | Editor ⇄ terminal connection | 05-run-output-preview | 105.1 tap-to-source · 105.2 send-to-terminal + cwd · 105.3 select-URL + share | 103 (selection/copy paths) |
 | **106** | Packages tell the truth (app-only) | 02-packages-toolchains | 106.1 manifest-driven catalog · 106.2 install sets + honest probes | — |
 | **107** | Python GUI — Route A viewer & orchestration (app-only) | 07-platform-capabilities | 107.1 display screen · 107.2 run-with-GUI · 107.3 input/scaling | 104 (session/process care), 106 (install sets) |
-| **108** | The curated package program — **built last** | 02-packages-toolchains | 108.1–108.15 = chunks K1–K15 | 103–107 merged; per-chunk owner command |
+| **108** | The curated package program — **built last** | 02-packages-toolchains | 108.1–108.16 = chunks K1–K16 (K16 = the owner's additions, 2026-12-30) | 103–107 merged; per-chunk owner command |
 
 ---
 

@@ -14,7 +14,7 @@ on:
         default: ""
         type: string
       groups:
-        description: Comma-separated package groups to build (any CODEC_REPOSITORY_GROUP_* name in codec-packages/properties.codec.sh — base, llvm, langs for the catalog, k1_shell_core … k15 for the Phase 108 chunks)
+        description: Comma-separated package groups to build (any CODEC_REPOSITORY_GROUP_* name in codec-packages/properties.codec.sh — base, llvm, langs for the catalog, k1_shell_core … k16_additions for the Phase 108 chunks)
         required: false
         default: "base,llvm,langs"
         type: string

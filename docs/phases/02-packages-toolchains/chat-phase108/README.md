@@ -7,7 +7,8 @@ repository** — roots, group, 13 cards + the `noCard` reason, 13 snapshot rows,
 recipe override, and the two CI guardrails every later chunk inherits — with its dispatch and
 device smoke round owed. **Chunks K2–K15 are 📋 PLANNED with their census written**
 ([`PHASE108_PACKAGE_CENSUS_20261230.md`](../../../research/PHASE108_PACKAGE_CENSUS_20261230.md)):
-126 new roots across 15 chunks, 33 already published → **159 named roots**.
+136 new roots across 16 chunks, 33 already published → **169 named roots** (the owner added
+K16's ten on 2026-12-30).
 Series roadmap: [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md).
 
 **Owner rows:** *"create phases plan with all new pkgs but the pkg build will be after everything
@@ -18,7 +19,7 @@ used and working pkg will be great"* (2026-10-14); *"Read all the documents and 
 ## Why this phase exists (evidence, verified 2026-12-30)
 
 - **The program is value-first and chunked.** 33 roots are published
-  (`properties.codec.sh` `CODEC_REPOSITORY_PACKAGES`); 126 more are planned = **159 named
+  (`properties.codec.sh` `CODEC_REPOSITORY_PACKAGES`); 136 more are planned = **169 named
   roots**. One 6-hour CI leg cannot build them all (Phase 20.1: dispatches killed at the
   360-minute ceiling; `libllvm` is the long pole), so 108 is 15 small chunks, each its own
   dispatch and device smoke round.
@@ -68,7 +69,8 @@ the most time-consuming work; 108 itself touches no app UI.
 | [108.13](PART_108_13_K13_PYTHON_GUI.md) | K13 Python GUI (+ tkinter reversal) | 6 | 📋 census written |
 | [108.14](PART_108_14_K14_MEDIA.md) | K14 media | 6 | 📋 census written |
 | [108.15](PART_108_15_K15_DOCS_WEB.md) | K15 documents·web | 9 | 📋 census written |
-| | **total** | **126** | |
+| [108.16](PART_108_16_K16_ADDITIONS.md) | K16 additions (owner, 2026-12-30) | 10 | 📋 census written · group registered |
+| | **total** | **136** | |
 
 ## pandas: approved by the owner for right after 105 + 106 are merged, ahead of 107
 
@@ -117,6 +119,6 @@ not code.
 
 ## Exit condition (the phase)
 
-All 15 chunks published and smoke-green on the owner's device, with the Packages tab showing
+All 16 chunks published and smoke-green on the owner's device, with the Packages tab showing
 only manifest-backed, probe-verified cards. Then this README gains its full `## Implementation`
 record and the series hands over to the UI reskin phase.

@@ -286,6 +286,25 @@ which
 time
 "
 
+# K16 · additions (Phase 108, 2026-12-30, owner-requested): eight tools the
+# census left out, three of them "root promotions" of packages the repository
+# ALREADY ships as dependencies (git pulls libcurl, wget/git/python pull
+# openssl, python pulls libsqlite) — so `pkg install curl sqlite3 openssl`
+# already worked, but they had no card and no coverage guarantee. Promoting
+# them makes that visible instead of accidental. Like every chunk group these
+# roots are NOT published until their publish commit moves them.
+CODEC_REPOSITORY_GROUP_K16_ADDITIONS="
+imagemagick
+fastfetch
+nnn
+screen
+lua-language-server
+libcurl
+openssl
+libsqlite
+pandoc
+zig"
+
 # Development channel URL. CI/release automation may override this; the app
 # never falls back to an official Termux repository.
 CODEC_PACKAGE_REPOSITORY_URL="${CODEC_PACKAGE_REPOSITORY_URL:-https://pabi277.github.io/CodeC/dev}"

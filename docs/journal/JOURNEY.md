@@ -1873,3 +1873,21 @@ later chunk:
 6. the failure annotations were being spent on pattern noise (`@'REPLACE_STRERROR'@` matches
    `ERROR`), which made two dispatches look like a mandoc configure failure that never happened
    → the step now spends its few annotations on the packed log tail.
+
+### 2026-12-30 — the package list grows to 169 roots: K16, the owner's addition pass
+
+Asked what the 126-root plan was still missing, the owner answered with ten names. They were
+taken the same day, **before** any of them was built, so no chunk gets retrofitted later:
+`CODEC_REPOSITORY_GROUP_K16_ADDITIONS` = `imagemagick`, `fastfetch`, `nnn`, `screen`,
+`lua-language-server`, `libcurl`, `openssl`, `libsqlite`, `pandoc`, `zig`.
+
+Three of those turned out to be **already installable** — `curl`, `sqlite3` and `openssl` ship as
+dependencies of `git`, `python` and `wget` — which is worth knowing on its own: the repository
+was carrying the most-used three without a card, a probe or a coverage guarantee. Promoting them
+to roots is the fix.
+
+Two are heavy and are written down as such rather than discovered at dispatch time: `pandoc` is a
+Haskell build (the `shellcheck` risk class) and `zig` is a large toolchain. The part doc names the
+trigger — a leg past ~4 h/arch splits K16 into `k16_additions` + `k16_heavy` — so the 6-hour
+ceiling never gets to decide it. Totals are now 136 new roots, 169 named.
+

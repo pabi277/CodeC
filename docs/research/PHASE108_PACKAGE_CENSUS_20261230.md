@@ -1,6 +1,7 @@
-# Research — Phase 108 package census: the 126 new roots, chunk by chunk
+# Research — Phase 108 package census: the 136 new roots, chunk by chunk
 
-> **Date:** 2026-12-30 · **Status:** the census for the Phase 108 program (chunks K1–K15),
+> **Date:** 2026-12-30 · **Status:** the census for the Phase 108 program (chunks K1–K16; K16
+> added the same day on the owner's request),
 > written because the 2026-10-14 dossier and roadmap were both committed truncated: the
 > roadmap table stops in the middle of the K3 row (`docs/roadmaps/PHASE103_108_ROADMAP.md`
 > line 140 ends at `whois` inside a line that literally contains `…[truncated 3881 chars]`),
@@ -37,8 +38,11 @@
 
 ## 1. What this program is
 
-`CODEC_REPOSITORY_PACKAGES` publishes **33 roots** today. This census adds **126 roots**, one
-chunk at a time, for **159 named roots** — the owner's "~150". Chunks exist because one
+`CODEC_REPOSITORY_PACKAGES` publishes **33 roots** today. This census adds **136 roots**, one
+chunk at a time, for **169 named roots** — the owner's "~150" plus the ten he asked for on
+30 December (`imagemagick`, `fastfetch`, `nnn`, `screen`,
+`lua-language-server`, the three root promotions `libcurl`/`openssl`/`libsqlite`, `pandoc` and
+`zig` — §3 K16). Chunks exist because one
 GitHub job cannot build them all: Phase 20.1's dispatches `33506104710` and `33547475854`
 were killed at the 360-minute ceiling, which created the group mechanism. Each chunk is one
 group, one dispatch, one publish, one device smoke round.
@@ -93,7 +97,7 @@ the record.
 **UI order law:** Phase 108 touches no app screen. Cards appear on the next refresh because
 the manifest carries their text; the reskin is the last phase of all.
 
-## 3. The census — 15 chunks, 126 roots
+## 3. The census — 16 chunks, 136 roots
 
 Roots are recipe names (what `pkg install` takes). Where the user-facing program lives in a
 subpackage, that is noted.
@@ -250,6 +254,38 @@ PDF and HTML on a phone: `pdftotext`/`pdftoppm` (poppler), `qpdf` to repair or s
 unmodified, and CodeC links none of it. Smoke: `pdftotext -v`, `qpdf --version`, `xmllint
 --version`, `lynx -version`. Estimated 60–100 min/arch.
 
+### K16 · additions — 10 roots — *owner-requested 2026-12-30*
+
+`imagemagick` `fastfetch` `nnn` `screen` `lua-language-server` `libcurl` `openssl`
+`libsqlite` `pandoc` `zig`
+
+The owner's addition pass, made **before** any of it was built, so nothing has to be
+retrofitted into a chunk that already ran. Three groups of work:
+
+- **Three root promotions.** `libcurl` (ships `curl`), `openssl` (ships the CLI) and
+  `libsqlite` (ships `sqlite3`) are *already in the published repository* as dependencies —
+  `git` pulls `libcurl`, `git`/`wget`/`python` pull `openssl`, `python` pulls `libsqlite` — so
+  `pkg install curl sqlite3 openssl` already worked. Promoting them to roots gives the three
+  most-used tools of all a **card, a probe and the coverage gate**, instead of being an
+  accident of somebody else's dependency list. Build cost is one rebuild each; the artifacts
+  already ship.
+- **Five small tools.** `imagemagick` (convert/resize images on the phone — the biggest real
+  gap left after `curl`), `fastfetch` (system info; `neofetch` is deprecated upstream and was
+  not added), `nnn` (TUI file manager; `yazi` recorded as the heavier alternative and left
+  out), `screen` (the other multiplexer, for people who do not want `tmux`), and
+  `lua-language-server` (LSP for Lua in the editor, the same shape as the CSS/JSON servers
+  Phase 106 ships).
+- **Two heavy builds, in the same chunk and flagged, not smuggled.** `pandoc` is a **Haskell**
+  build (same risk class as `shellcheck` in K10) and `zig` is a large toolchain with large
+  artifacts. If the leg passes ~4 h/arch, the recorded fallback is the `llvm` precedent: split
+  this chunk into `k16_additions` (the eight small ones) and `k16_heavy` (`pandoc`, `zig`)
+  rather than let it approach the 6-hour ceiling.
+
+Smoke: `convert -version` + a real resize, `fastfetch --version`, `nnn -V`, `screen -v`,
+`lua-language-server --version`, `curl --version`, `openssl version`, `sqlite3 :memory: '.databases'`,
+`pandoc --version` + one markdown→html, `zig version`. Estimated 40–70 min/arch for the eight
+small roots, +30–60 min for `pandoc`, +20–40 min for `zig`.
+
 ## 4. Rejected, with reasons (so the next phase does not re-litigate)
 
 Absent from the pinned ref — checked, not assumed (a name being "obvious" is how the 2026-10-14
@@ -271,6 +307,13 @@ pass caught twelve of them): `valgrind`, `meson`, `httpie`, `yt-dlp`, `tcpdump`,
   the directory each name came from.
 - **`android-tools` (adb/fastboot)** was considered and left out: it pulls `libprotobuf`,
   `abseil-cpp`, `fmt`, `brotli` and has no use inside a phone IDE talking to itself.
+- **The 2026-12-30 addition pass checked and did not take:** `nginx`, `mariadb`,
+  `postgresql`, `redis` (server workloads that a phone IDE never runs), `emacs` (the heavy
+  alternative to K4's editors), `tor`, `wireguard-tools` and `cronie` (the CLI is inert
+  without a service manager or root networking on Android), `neofetch` (deprecated upstream —
+  `fastfetch` is in K16 instead) and `yazi` (recorded as K16's heavier file-manager
+  alternative to `nnn`). `btop`, `openvpn` and `tcpdump` are **absent from the pinned tree**,
+  checked again the same day.
 
 ## 5. Sources (fetched this session, 2026-12-30)
 
@@ -296,3 +339,7 @@ pass caught twelve of them): `valgrind`, `meson`, `httpie`, `yt-dlp`, `tcpdump`,
   round is what proves them. A ✓ that never appears is a card defect, not a package defect.
 - **`unrar` and `nmap` carry non-standard licences** (recorded above); both are distributed
   unmodified, as Termux does.
+- **K16 carries the program's two riskiest single builds next to eight cheap ones**
+  (`pandoc`: Haskell; `zig`: size). Its part doc names the split trigger — a leg past ~4 h
+  splits the chunk into `k16_additions` + `k16_heavy` — so the 6-hour ceiling is never the
+  thing that decides it.
