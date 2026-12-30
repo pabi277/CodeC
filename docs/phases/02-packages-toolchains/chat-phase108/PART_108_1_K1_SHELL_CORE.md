@@ -156,6 +156,27 @@ new card shows a ✓ backed by its probe. The measured leg duration replaces the
   the pinned builder image and the zsh `pub/old` rewrite.
 - CI: **both arch legs green** — run `52743231194` (x86_64 38m22s, aarch64 54m36s).
 
+## Publish path — why K1 waits for a merge (2026-12-30)
+
+The publish dispatch was attempted from the work branch and rejected before a single step
+ran (run `52798247655`, one second):
+
+```
+X Branch "arena/9a74c914-codec" is not allowed to deploy to github-pages due to environment protection rules.
+```
+
+The `github-pages` environment carries a branch policy that allows `main` only, so the
+publish job cannot run from an `arena/*` branch at all — this is not a build failure and not
+a missing secret. K1 is therefore **catalogued** on the branch (its 14 roots are in
+`CODEC_REPOSITORY_PACKAGES`, `PUBLISHED_CHUNKS` names `k1_shell_core`) and **published** in
+the first dispatch after the merge, using `source_run_id=52743231194` so the already-green
+artifacts are published as-is with no rebuild, and `carry_forward=true` so base/llvm/langs
+come from the channel instead of being rebuilt (dry-run: 413 debs, 556 MB, run
+`52798898826`).
+
+Consequence for the rest of Phase 108: build and debug on the branch, publish per merge.
+Every chunk batch costs one merge there instead of one publish dispatch here.
+
 ## Deferred / rejected with reasons
 
 - **No app-side work in this part.** Cards appear via Phase 106 automatically once the
