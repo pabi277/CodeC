@@ -20,11 +20,44 @@ Every name matched against the pinned tree this session (`1bbe6690`), every
 - `7zip` is the `7zip` recipe (the upstream-maintained p7zip successor at this pin), not a
   vendor binary.
 
+## Cards and probes (written 2026-12-30, run 52800534173 in flight)
+
+Cards key on the **deb name**, not the recipe root — the same rule that made `curl` a card
+under `libcurl`. So eleven of the fourteen roots get a card:
+
+| Root | Card / binary | Probe | Evidence |
+|---|---|---|---|
+| `zip` `unzip` | `zip`, `unzip` (Info-ZIP) | `-v` | Info-ZIP prints the version banner from `-v` |
+| `liblzma` | `xz-utils` / `xz`, `partOf: liblzma` | `--version` | the CLI ships as the `xz-utils` subpackage |
+| `jq` | `jq` | `--version` | |
+| `yq` | `yq` | `--version` | mikefarah's Go build |
+| `fzf` | `fzf` | `--version` | |
+| `zoxide` | `zoxide` | `--version` | |
+| `eza` | `eza` | `--version` | |
+| `ncdu` | `ncdu` | `--version` | **pinned at 1.22** — a 1.x release; `src/main.c` carries `{'v', 0, "-v,-V,--version"}` |
+| `pv` | `pv` | `--version` | |
+| `parallel` | `parallel` | `--version` | GNU parallel |
+
+Three roots get a `noCard` reason instead of a card whose check would fail. The card schema
+allows only the five version flags (`package_display.PROBE_FLAGS`), and the app re-applies
+that list, so a tool without such a flag cannot be expressed:
+
+- **`7zip`** — 7-Zip's console parser has no version switch at all. The switch table in
+  `CPP/7zip/UI/Common/ArchiveCommandLine.cpp` at tag 26.07 carries only `?`, `h`, `-help`
+  plus the `i` info command, and `i` is not one of the five allowed probes.
+- **`unrar`** — prints its banner on bare invocation and has no version switch; `-v` is the
+  archive-listing switch, so it must not be borrowed.
+- **`moreutils`** — a collection with no single versioned binary (`sponge`, `ts`, `vidir`
+  … each take their own options); nothing to probe.
+
+`liblzma` therefore stays a *root with a card* (via `xz-utils`), unlike `libcurl`/`libsqlite`,
+whose CLIs were never roots. Seventeen cards and seventeen snapshot rows in total (K2 + K9).
+
 ## The motion
 
-Roots + `CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH` → 13 cards + the `xz-utils` subpackage
-card + 14 snapshot rows → host suite → one dispatch (estimated 45–70 min/arch) → publish with
-every group in the pool (coverage gate) → device smoke round.
+Roots + `CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH` → 11 cards + 3 `noCard` reasons + 11
+snapshot rows → host suite → one dispatch (estimated 45–70 min/arch) → publish (carry-forward:
+no base/llvm/langs rebuild) → device smoke round.
 
 ## Exit condition
 

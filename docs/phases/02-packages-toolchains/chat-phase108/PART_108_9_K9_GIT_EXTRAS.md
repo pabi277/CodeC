@@ -18,6 +18,22 @@ Every root name was matched against the pinned upstream tree this session (`git 
 
 Add the roots + `CODEC_REPOSITORY_GROUP_K9` in `properties.codec.sh` → recipe-override/security review → one card per root in `codec-packages/catalog/codec-package-display.json` **and** the matching `codec-package-snapshot.json` row (Phase 106 makes the display file the only author of cards, and `test_package_display.py` refuses a published root without text) → `python3 -m unittest discover -s codec-packages/tests` green locally → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish (the coverage gate needs every group in the pool) → device smoke round.
 
+## Cards and probes (written 2026-12-30)
+
+All six roots get a card; the deb name equals the recipe name for every one of them, so
+there is no `partOf` here:
+
+| Root | Binary | Probe | Note |
+|---|---|---|---|
+| `tig` | `tig` | `--version` | text-mode git browser |
+| `hub` | `hub` | `--version` | |
+| `git-crypt` | `git-crypt` | `--version` | checked in `git-crypt.cpp:155` — it has no `version` command, but it does accept `--version` |
+| `subversion` | **`svn`** | `--version` | the deb is `subversion`, the binary is `svn` |
+| `gitui` | `gitui` | `--version` | |
+| `lazygit` | `lazygit` | `--version` | |
+
+Six snapshot rows, pin versions 2.6.1, 2.14.2, 0.8.0, 1.14.5, 0.28.1, 0.64.1.
+
 ## Exit condition
 
 `pkg install` of the K9 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.

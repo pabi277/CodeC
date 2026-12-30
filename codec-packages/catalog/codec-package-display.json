@@ -73,7 +73,8 @@
     {"package": "git-crypt", "name": "git-crypt", "summary": "Transparent GPG encryption for files inside a git repository.", "category": "cli", "binary": "git-crypt", "probe": "--version", "run": ""},
     {"package": "subversion", "name": "Subversion", "summary": "Centralised version control client (svn) for checkouts and commits.", "category": "cli", "binary": "svn", "probe": "--version", "run": ""},
     {"package": "gitui", "name": "gitui", "summary": "Fast terminal git client: stage, commit, branch and diff without a browser.", "category": "cli", "binary": "gitui", "probe": "--version", "run": ""},
-    {"package": "lazygit", "name": "Lazygit", "summary": "Terminal git UI: stages, commits, rebases and merges from a keyboard.", "category": "cli", "binary": "lazygit", "probe": "--version", "run": ""}
+    {"package": "lazygit", "name": "Lazygit", "summary": "Terminal git UI: stages, commits, rebases and merges from a keyboard.", "category": "cli", "binary": "lazygit", "probe": "--version", "run": ""},
+    {"package": "xz-utils", "partOf": "liblzma", "name": "xz", "summary": "Compress and decompress .xz/.lzma files; the command-line half of liblzma.", "category": "utils", "binary": "xz", "probe": "--version", "run": ""}
   ],
-  "noCard": ["bash-completion", "libcurl", "libsqlite", "liblzma", "7zip", "unrar", "moreutils"]
+  "noCard": ["bash-completion", "libcurl", "libsqlite", "7zip", "unrar", "moreutils"]
 }
