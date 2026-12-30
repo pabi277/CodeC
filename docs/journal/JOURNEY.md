@@ -1846,3 +1846,30 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
 - **Owed, honestly:** K1's dispatch (the run id lands in the part doc and the README) and its
   device smoke round; K2–K15 in the same motion, each on the owner's word. Nothing is called
   published or working before a phone says so, and no PR is opened — `rule.md` §3.
+
+### 2026-12-30 — Phase 108.1 K1 is **build green** on both arches (run `52743231194`)
+
+All 14 shell-core roots — zsh, fish, bash-completion, starship, util-linux, findutils, procps,
+inetutils, mandoc, bc, dialog, dos2unix, which, time — built and packaged for x86_64 (38m22s)
+and aarch64 (54m36s), each leg including its ≈11-minute builder image, and
+`generate-repository` wrote both development repositories. Nothing is published, nothing is
+merged, no device result is claimed: publishing needs the base/llvm/langs legs in the same pool
+and the owner's smoke round still has to happen on the phone.
+
+Six faults were found and fixed for-cause on the way, four of which would have broken **every**
+later chunk:
+
+1. the job log and the log artifact are both unreachable from the build sandbox → the workflow
+   names its own failure out loud;
+2. `ghcr.io/termux/package-builder` is a rolling tag that had lost the pinned NDK →
+   the builder image is now built from the pinned tree's own `Dockerfile` (NDK r29, hash-pinned
+   in `setup-android-sdk.sh`), so the toolchain belongs to the pin like the recipes do;
+3. zsh.org moved the pinned 5.9.2 tarball to `/pub/old` → a source rewrite that is proved by
+   zsh.org's own published SHA-256 matching the recipe's;
+4. fish's lockfile fetched a crate from codeberg.org → the identical commit from a host the
+   runner can reach (same SHA-1, cargo still verifies it);
+5. mandoc's recipe ships a `postinst`, and a recipe definition beats the repo-wide stub →
+   stubbed in the recipe, recorded cost: `apropos` needs one `makewhatis -Q`;
+6. the failure annotations were being spent on pattern noise (`@'REPLACE_STRERROR'@` matches
+   `ERROR`), which made two dispatches look like a mandoc configure failure that never happened
+   → the step now spends its few annotations on the packed log tail.
