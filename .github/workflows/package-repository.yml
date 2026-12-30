@@ -33,6 +33,11 @@ on:
         required: false
         default: "0"
         type: string
+      carry_check:
+        description: Dry-run the carry-forward fetch against the development channel and print what it would seed (no build, no deploy)
+        required: false
+        default: false
+        type: boolean
   push:
     branches: ["**"]
     paths:
@@ -142,7 +147,7 @@ jobs:
           done
 
   build:
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.publish == false || inputs.source_run_id == '') && needs.plan.result == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.carry_check != true && (inputs.publish == false || inputs.source_run_id == '') && needs.plan.result == 'success' }}
     name: Build CodeC packages (${{ matrix.arch }}/${{ matrix.group }})
     needs: [host-tests, plan]
     runs-on: ubuntu-latest
@@ -324,6 +329,31 @@ jobs:
             codec-packages/dist/repository-${{ matrix.arch }}
           if-no-files-found: error
           retention-days: 14
+
+  # The publish job deploys through the `github-pages` environment, whose branch
+  # policy allows main only — so a chunk can be built and validated on an
+  # arena/* branch, but it can only be PUBLISHED once it is on main. This job
+  # exists to split those two facts: it runs the same fetch against the real
+  # development channel from any branch, so the carry-forward path is exercised
+  # before a merge, not discovered after one.
+  carry-check:
+    name: Carry-forward dry run
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.carry_check == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch the published pool
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          echo "channel: ${CODEC_PACKAGE_REPOSITORY_URL}"
+          python3 codec-packages/scripts/carry-forward-pool.py \
+            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
+            --output carry-dry-run
+          echo "seeded $(find carry-dry-run -name '*.deb' | wc -l) debs, $(du -sh carry-dry-run | cut -f1)"
 
   publish-dev:
     name: Publish development repository

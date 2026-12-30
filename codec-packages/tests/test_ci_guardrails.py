@@ -182,6 +182,29 @@ class PackageGroupSplitTest(unittest.TestCase):
         self.assertIn("--output input/debs", carry_step, "carry-forward must seed the pool the merge step reads")
         self.assertIn("CODEC_PACKAGE_REPOSITORY_URL", carry_step, "the channel URL must come from properties.codec.sh")
 
+    def test_the_carry_forward_dry_run_can_run_from_any_branch(self) -> None:
+        """Publishing is main-only; exercising the fetch must not be.
+
+        The publish job deploys through the `github-pages` environment, whose
+        branch policy allows main only — dispatching it from an arena/* branch
+        fails before a single step runs (run 52798247655). So the carry-forward
+        fetch has its own job without an environment: it can prove the channel
+        is readable and hash-verifiable from the branch that built the chunk,
+        instead of discovering a broken fetch after a merge.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn("  carry-check:\n", workflow)
+        job = workflow.split("  carry-check:\n")[1].split("\n  publish-dev:\n")[0]
+        self.assertNotIn("environment:", job, "the dry run must not sit behind the github-pages environment")
+        self.assertIn("carry-forward-pool.py", job)
+        self.assertIn("--output carry-dry-run", job)
+        self.assertIn("      carry_check:\n", workflow)
+        self.assertIn("inputs.carry_check == true", job)
+        # ...and a dry run must not start a build: with publish false the build
+        # job would otherwise fire and take hours to answer a one-minute question.
+        build = workflow.split("\n  build:\n")[1].split("\n  carry-check:\n")[0]
+        self.assertIn("inputs.carry_check != true", build)
+
     def test_a_many_group_dispatch_can_be_throttled(self) -> None:
         """A dispatch that carries a lot of chunks at once needs bounded legs.
 
