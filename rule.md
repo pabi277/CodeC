@@ -242,7 +242,9 @@ Every update updates the docs **in the same commit**:
 6. Report says: what changed, tip sha, run id, any **device pass required**.
 7. Stop — the owner merges to `main` (or commands the merge).
 
-## 9. State snapshot (latest update: 2026-12-23)
+## 9. State snapshot (latest update: 2026-12-30)
+
+- **Phase 107 🚧 IMPLEMENTED 2026-12-30 on `arena/4afeb662-codec` (owner: *"Read all the documents and start phase 107"*) — the Python GUI display, Route A, app-only; not merged, device rows owed.** A pure-Kotlin RFB client (clean-room from the public spec; raw encoding, None security, **loopback only** — the brief's noVNC/WebView first was corrected as a new dependency, Part 107.1 §As built), `GuiDisplayScreen` with the fit/pointer/keysym policies, tkinter/turtle detection that **offers** GUI mode (a prompt, remembered per file), and the activity-scoped `GuiRunViewModel` that starts `Xvnc` directly with loopback-only arguments, runs the script with `DISPLAY`, and reaps both when either ends. 78 new host cases; GUI acceptance is 108·K13's deferred row. **Owner's order (2026-12-30): complete 108 first, then test** — all twelve device rows run after K13; the README's *What is done and what is left* is the honest split. Record: [`chat-phase107/README.md`](docs/phases/07-platform-capabilities/chat-phase107/README.md). **Next free phase number: 109.**
 
 - **Phases 105 + 106 ✅ MERGED to `main` via [PR #126](https://github.com/pabi277/CodeC/pull/126) (owner: "Merge it", 2026-12-24); both device-accepted (2026-12-23, CSS/JSON rows 30–32 2026-12-24).** The CSS and JSON language servers were fixed afterwards and device-accepted (2026-12-24: "Yes it worked", build 1563; rows 30–32). Tap a `file:line` to open it, send path or selection to the Terminal, Select URL (105); package cards from the repository manifest, install sets, ✓ only after the program ran (106). Checklist: [`DEVICE_ROUND.md`](docs/phases/05-run-output-preview/chat-phase105/DEVICE_ROUND.md). The pandas package is approved for right after the merge; 107 and the rest of 108 wait for his command; next free phase number 109.
 

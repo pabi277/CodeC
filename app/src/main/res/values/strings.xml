@@ -807,5 +807,25 @@
     <string name="git_hint_unstaged">Edited files appear here. Commit All stages and commits everything at once.</string>
     <string name="git_hint_commit_local">Commits stay on this device until you Push.</string>
     <string name="git_hint_push">Sends your commits to the chosen remote.</string>
+    <!-- Phase 107 — the Python GUI display (Route A: Xvnc on loopback, shown in-app). -->
+    <string name="gui_title">GUI</string>
+    <string name="gui_status_connecting">Connecting to the display…</string>
+    <string name="gui_status_connected">%1$d×%2$d · %3$s</string>
+    <string name="gui_status_disconnected">Display ended: %1$s</string>
+    <string name="gui_run_starting">Starting the display…</string>
+    <string name="gui_run_running">Running %1$s</string>
+    <string name="gui_run_ended">Program finished (exit %1$d)</string>
+    <string name="gui_run_xvnc_died">The display server did not start (exit %1$d)</string>
+    <string name="gui_run_display_ended">Display server ended (exit %1$d)</string>
+    <string name="gui_run_timeout">The display server did not start in time</string>
+    <string name="gui_keyboard">Keyboard</string>
+    <string name="gui_integer_scale">Sharp scaling</string>
+    <string name="gui_stop">Stop the program</string>
+    <string name="gui_log_toggle">Output (%1$d)</string>
+    <string name="gui_offer_title">Run with a GUI?</string>
+    <string name="gui_offer_text">This script uses %1$s. CodeC can open a display for it, or run it here as before.</string>
+    <string name="gui_offer_yes">Run with GUI</string>
+    <string name="gui_offer_no">Run without GUI</string>
+    <string name="gui_needs_xvnc">This script uses %1$s. GUI mode needs the Xvnc display server, which is not in the package repository yet.</string>
+    <string name="gui_needs_tkinter">This script uses %1$s, but the Python on this phone has no tkinter. Install it from Packages first.</string>
 </resources>
-

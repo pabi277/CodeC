@@ -86,6 +86,11 @@ import com.codeci.ide.ui.services.LanAddressProvider
 import com.codeci.ide.ui.services.LanSharePolicy
 import com.codeci.ide.ui.services.RunForegroundService
 import com.codeci.ide.ui.services.RunDecision
+import com.codeci.ide.ui.gui.GuiOffer
+import com.codeci.ide.ui.gui.GuiOfferPolicy
+import com.codeci.ide.ui.gui.GuiReadiness
+import com.codeci.ide.ui.gui.GuiReadinessProbe
+import com.codeci.ide.ui.gui.GuiScriptDetector
 import com.codeci.ide.ui.services.RunEvent
 import com.codeci.ide.ui.services.RunForegroundPolicy
 import com.codeci.ide.ui.services.RunPhase
@@ -278,6 +283,8 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
         const val HIGHLIGHT_DEBOUNCE_MS = 80L
         /** Phase 21.1 — project-relative directory compiled binaries land in. */
         const val PROJECT_BUILD_DIR = "bin"
+        /** Phase 107.2 — the most source the GUI detector reads; a bigger file runs as before. */
+        const val GUI_SNIFF_BYTES = 512_000L
         /** Phase 21.2 — a toolchain download may legitimately take minutes. */
         private const val INSTALL_TIMEOUT_SECONDS = 900L
         /**
@@ -832,6 +839,26 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
     private var webPreviewHandler: ((String?, String) -> Unit)? = null
 
     /**
+     * Phase 107.2 — the GUI offer for the script RUN ▶ just inspected, or
+     * null. A prompt, never a silent switch: the run waits for the answer.
+     */
+    private val _guiOffer = MutableStateFlow<GuiOffer?>(null)
+    val guiOffer: StateFlow<GuiOffer?> = _guiOffer.asStateFlow()
+
+    /** The activity's GUI runner (set by MainActivity once the editor is up). */
+    private var guiRunHandler: ((GuiRunRequest) -> Unit)? = null
+
+    /** Per-file answers this editor session (the no-nag law): path → "with GUI". */
+    private val guiChoiceByPath = HashMap<String, Boolean>()
+
+    /** One run after "Run without GUI" must not ask again for the same tap. */
+    private var guiSuppressedOnce = false
+
+    fun setGuiRunHandler(handler: (GuiRunRequest) -> Unit) {
+        guiRunHandler = handler
+    }
+
+    /**
      * Phase 37.2 — the key the shared [ServerHost] owns this run's process
      * under. The host (not the ViewModel) holds the process, which is what
      * lets a LAN server survive leaving the editor tab.
@@ -986,6 +1013,86 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
      * [confirmInstall] already obeys, so the pill and the refusal it stands in
      * for can never disagree.
      */
+    /**
+     * Phase 107.2 — does this Python file want a window? If it imports
+     * tkinter or turtle ([GuiScriptDetector], reading imports — never
+     * comments or strings), RUN ▶ offers GUI mode instead of starting.
+     *
+     * Returns true when this tap must stop here: the offer is up, or the
+     * remembered answer started the GUI run. Returns false when the file is
+     * not a GUI script, or when the phone cannot run GUI mode yet — then the
+     * ordinary headless run proceeds exactly as before, with one sentence
+     * in the Output panel saying what is missing.
+     */
+    private fun offerGuiRun(
+        context: Context,
+        sourceFile: File?,
+        pathKey: String,
+        displayName: String,
+        runCommand: String,
+        workDir: String,
+        target: String?,
+    ): Boolean {
+        val text = sourceFile
+            ?.takeIf { it.isFile && it.length() <= GUI_SNIFF_BYTES }
+            ?.let { runCatching { it.readText() }.getOrNull() }
+            ?: return false
+        if (runCommand.isBlank()) return false
+        val detection = GuiScriptDetector.detect(text, displayName)
+        if (!detection.isGui) return false
+        val names = detection.names.joinToString(", ")
+        val readiness = GuiReadinessProbe.check(ShellEnvironment.prefixDir(context.filesDir))
+        if (readiness != GuiReadiness.READY) {
+            _userMessage.value = context.getString(
+                if (readiness == GuiReadiness.NEEDS_XVNC) R.string.gui_needs_xvnc else R.string.gui_needs_tkinter,
+                names,
+            )
+            return false
+        }
+        val offer = GuiOffer(
+            path = pathKey,
+            displayName = displayName,
+            names = detection.names,
+            workDir = workDir,
+            runCommand = runCommand,
+            target = target,
+        )
+        if (!GuiOfferPolicy.shouldAsk(guiChoiceByPath, pathKey) && guiChoiceByPath[pathKey] == true) {
+            startGuiRun(offer)
+            return true
+        }
+        _guiOffer.value = offer
+        return true
+    }
+
+    /** "Run with GUI": remembered for this file, and the run starts with a display. */
+    fun confirmGuiRun() {
+        val offer = _guiOffer.value ?: return
+        guiChoiceByPath.putAll(GuiOfferPolicy.remember(guiChoiceByPath, offer.path, useGui = true))
+        _guiOffer.value = null
+        startGuiRun(offer)
+    }
+
+    /** "Run without GUI": remembered for this file, and the same tap runs headless. */
+    fun declineGuiRun(context: Context) {
+        val offer = _guiOffer.value ?: return
+        guiChoiceByPath.putAll(GuiOfferPolicy.remember(guiChoiceByPath, offer.path, useGui = false))
+        _guiOffer.value = null
+        guiSuppressedOnce = true
+        runFile(context, offer.target)
+    }
+
+    /** The offer was dismissed: nothing runs, nothing is remembered. */
+    fun cancelGuiOffer() {
+        _guiOffer.value = null
+    }
+
+    private fun startGuiRun(offer: GuiOffer) {
+        guiRunHandler?.invoke(
+            GuiRunRequest(workDir = File(offer.workDir), runCommand = offer.runCommand, title = offer.displayName)
+        )
+    }
+
     private fun promptInstall(decision: RunDecision.NeedsInstall) {
         val ctx = appContext
         if (ctx != null) {
@@ -3590,6 +3697,10 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
      */
     fun runFile(context: Context, target: String?) {
         if (_outputState.value.busy) return
+        // Phase 107.2 — a declined GUI offer replays the run with the offer
+        // suppressed for exactly this one pass.
+        val suppressGui = guiSuppressedOnce
+        guiSuppressedOnce = false
         pendingRunTarget = target
         val appContext = context.applicationContext
         captureContext(appContext)
@@ -3736,6 +3847,20 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
                             // under CodeC/temp when the interpreter supports it.
                             viewModelScope.launch(Dispatchers.IO) { RepoHygiene.ensure(info.root) }
                         }
+                        // Phase 107.2 — a tkinter/turtle script is offered GUI mode
+                        // before anything starts (the offer, or the remembered
+                        // answer, owns the rest of this tap).
+                        if (decision.profile.displayName == "Python" && !suppressGui && activeRel != null &&
+                            offerGuiRun(
+                                context = appContext,
+                                sourceFile = ProjectPathUtils.resolveInside(info.root, activeRel),
+                                pathKey = "${info.name}/$activeRel",
+                                displayName = activeRel.substringAfterLast('/'),
+                                runCommand = decision.plan.run.orEmpty(),
+                                workDir = workDir.absolutePath,
+                                target = target,
+                            )
+                        ) return
                         // Phase 33 — a self-contained C file whose entry is
                         // not `main` (program01, solve, …) compiles through a
                         // generated wrapper that supplies main(). Only when the
@@ -3806,6 +3931,18 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
                     return
                 }
                 is RunDecision.Execute -> {
+                    // Phase 107.2 — the same offer for a scratch file.
+                    if (decision.profile.displayName == "Python" && !suppressGui &&
+                        offerGuiRun(
+                            context = appContext,
+                            sourceFile = source,
+                            pathKey = path,
+                            displayName = source.name,
+                            runCommand = decision.plan.run.orEmpty(),
+                            workDir = workDir.absolutePath,
+                            target = target,
+                        )
+                    ) return
                     buildCommand = decision.plan.build
                     runCommand = decision.plan.run
                     terminalCommand = decision.plan.terminal

@@ -31,15 +31,25 @@ class BackHandlerWiringTest {
             "ad-hoc back handlers outside the router: ${offenders.map { it.name }}",
             offenders.isEmpty()
         )
-        // The full list is the five surfaces that now use the shared policy.
+        // The full list is the six surfaces that now use the shared policy
+        // (Phase 107.1 added the GUI display).
         assertEquals(
             listOf(
                 "FileManagerScreen.kt",
                 "MainActivity.kt", "EditorScreen.kt", "FirstRunIntroScreen.kt",
-                "WebPreviewScreen.kt"
+                "WebPreviewScreen.kt", "GuiDisplayScreen.kt"
             ).sorted(),
             handlers.map { it.name }.sorted()
         )
+    }
+
+    @Test
+    fun `GuiDisplayScreen leaves the keyboard to the platform and otherwise pops and ends the run`() {
+        val gui = source("app/src/main/java/com/codeci/ide/ui/screens/GuiDisplayScreen.kt")
+        assertEquals(1, Regex("\\bBackHandler\\s*\\(").findAll(gui).count())
+        assertTrue(gui.contains("BackHandler(enabled = imeDp <= 0f)"))
+        assertTrue(gui.contains("BackRouter.decide(BackState(canPopRoute = true, keyboardVisible = false))"))
+        assertTrue(gui.contains("BackAction.PopRoute -> onClose()"))
     }
 
     @Test
