@@ -165,6 +165,12 @@ curl
 #   fish — depends on bc and mandoc, which are roots of this same chunk, so
 #         the leg builds its closure once. bash-completion ships files only
 #         and therefore has no card (catalog noCard, with the reason there).
+#
+# A chunk's roots live ONLY in its group until the chunk publishes; the commit
+# that publishes a chunk moves them into this list. That keeps this list = the
+# published promise (the public website's package table is checked for exact
+# equality against it, web_docs/chat-web9/checks/check_site.py, so the site can
+# never claim a package the repository does not have).
 CODEC_REPOSITORY_PACKAGES="
 nano
 less
@@ -199,20 +205,6 @@ npm
 php
 ruby
 lua54
-zsh
-fish
-bash-completion
-starship
-util-linux
-findutils
-procps
-inetutils
-mandoc
-bc
-dialog
-dos2unix
-which
-time
 "
 
 # Build-job split (Phase 20.1, after the 360-minute job ceiling killed

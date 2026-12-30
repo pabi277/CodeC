@@ -58,9 +58,15 @@ the record.
 
 ## 2. The motion every chunk repeats (and what "done" means)
 
-1. **Census → group.** Add the chunk's roots to `CODEC_REPOSITORY_PACKAGES` and one
-   `CODEC_REPOSITORY_GROUP_K<N>_<SLUG>` to `codec-packages/properties.codec.sh`. The
-   guardrail test proves the group union is exactly the full list with no overlap.
+1. **Census → group.** Add one `CODEC_REPOSITORY_GROUP_K<N>_<SLUG>` holding the chunk's
+   roots to `codec-packages/properties.codec.sh`. **The roots stay in that group only until
+   the chunk publishes**; the commit that publishes the chunk moves them into
+   `CODEC_REPOSITORY_PACKAGES`, which is the *published* promise — the public website's
+   package table is checked for exact equality against it
+   (`web_docs/chat-web9/checks/check_site.py`), so the site can never claim a package the
+   repository does not have. The guardrail tests prove the three catalog groups partition
+   that published list exactly, and that chunk groups are named `k<N>_<slug>`, non-empty and
+   disjoint from it and from each other.
 2. **Recipe-override / security review.** Runtime edges that would drag Termux-only
    machinery (`termux-tools`, `termux-am*`, official repositories) are removed in
    `apply-recipe-overrides.sh`, fail-loud, with a host test — the shape Phase 108.1 used for
@@ -79,6 +85,10 @@ the record.
 5. **Device smoke round.** `pkg install` the roots on the owner's phone and run every
    binary. A red chunk is fixed for-cause; a wrong probe flag is a defect the smoke round
    finds, not something to argue with.
+6. **Publish bookkeeping.** After the publish run is green, the chunk's roots move from its
+   group into `CODEC_REPOSITORY_PACKAGES` and the public table in
+   `website/guides/packages.html` gains its rows in the same commit — the site's inventory
+   and the properties list are the same list, by test.
 
 **UI order law:** Phase 108 touches no app screen. Cards appear on the next refresh because
 the manifest carries their text; the reskin is the last phase of all.

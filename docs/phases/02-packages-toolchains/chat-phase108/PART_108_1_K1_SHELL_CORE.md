@@ -61,10 +61,13 @@ Nothing else in the chunk needs an override: no other root names a `termux-*` pa
 
 ## What was implemented (2026-12-30)
 
-- **`codec-packages/properties.codec.sh`** — the 14 roots appended to
-  `CODEC_REPOSITORY_PACKAGES` (with the round-5 comment: why each edge was reviewed) and
-  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE` added. The group comment now states the Phase 108
-  truth: one group per chunk, dispatched alone, merged for publishing.
+- **`codec-packages/properties.codec.sh`** — the 14 roots in a new
+  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE` (with the round-5 comment: why each edge was
+  reviewed). **They stay in the group only until the chunk publishes**: the commit that
+  publishes K1 moves them into `CODEC_REPOSITORY_PACKAGES`, which is the *published* promise
+  and is checked for exact equality against the public website's package table — so the site
+  can never advertise a package the repository does not have. The group comment now states
+  the Phase 108 truth: one group per chunk, dispatched alone, merged for publishing.
 - **`codec-packages/scripts/apply-recipe-overrides.sh`** — the `zsh` override above.
 - **`codec-packages/catalog/codec-package-display.json`** — 13 cards (one per root that has a
   binary) with one-line summaries, categories from the fixed five, a binary and a probe flag

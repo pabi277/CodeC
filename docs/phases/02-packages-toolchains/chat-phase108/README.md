@@ -80,9 +80,11 @@ Brief and decided route: [PANDAS_WHEEL.md](PANDAS_WHEEL.md) (wheel built and hos
 
 **What changed (repository only; no app code):**
 
-- `codec-packages/properties.codec.sh` — K1's 14 roots appended to the published list and
-  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE` added; the group comment now describes the Phase 108
-  mechanism (one group per chunk, dispatched alone, merged for publishing).
+- `codec-packages/properties.codec.sh` — K1's 14 roots in a new
+  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE`; the group comment now describes the Phase 108
+  mechanism (one group per chunk, dispatched alone, merged for publishing; **a chunk's roots
+  join `CODEC_REPOSITORY_PACKAGES` in the commit that publishes them**, because that list is
+  the published promise the public site is checked against).
 - `codec-packages/scripts/apply-recipe-overrides.sh` — **`zsh` loses `termux-tools`**, the
   official Termux command set that owns `pkg` (CodeC writes its own frontend). Fail-loud and
   idempotent, the same shape as the bash removal. Verified against the real pinned tree.

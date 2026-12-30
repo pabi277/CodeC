@@ -53,7 +53,12 @@ class PackageGroupSplitTest(unittest.TestCase):
     # the three catalog groups stay exactly as Phase 20.1 left them.
     CHUNK_GROUP = re.compile(r"k\d+_[a-z0-9_]+")
 
-    def test_groups_partition_the_full_package_list(self) -> None:
+    CATALOG_GROUPS = ("base", "llvm", "langs")
+
+    def test_catalog_groups_partition_the_published_list(self) -> None:
+        """`CODEC_REPOSITORY_PACKAGES` is the **published** promise (the public
+        website's package table is checked for exact equality against it), so the
+        three catalog groups must partition exactly that list — no more, no less."""
         lists = self._load_group_lists()
         full = set(lists["CODEC_REPOSITORY_PACKAGES"])
         groups = {
@@ -61,19 +66,37 @@ class PackageGroupSplitTest(unittest.TestCase):
             for key, words in lists.items()
             if key.startswith("CODEC_REPOSITORY_GROUP_")
         }
-        # The catalog groups never change; every other group must be a chunk.
-        self.assertTrue({"base", "llvm", "langs"} <= set(groups), "catalog groups missing")
-        for name in set(groups) - {"base", "llvm", "langs"}:
-            self.assertRegex(name, self.CHUNK_GROUP, f"unexpected group name: {name}")
-        union = [pkg for words in groups.values() for pkg in words]
-        self.assertEqual(sorted(union), sorted(full), "group union != full list")
-        self.assertEqual(
-            len(union), len(set(union)), "a package appears in two groups"
-        )
+        catalog = [pkg for name in self.CATALOG_GROUPS for pkg in groups[name]]
+        self.assertEqual(sorted(catalog), sorted(full), "catalog union != published list")
+        self.assertEqual(len(catalog), len(set(catalog)), "a package appears in two catalog groups")
         # The long pole gets its own leg — the whole point of the split.
         self.assertEqual(groups["llvm"], ["libllvm"])
-        for name, words in groups.items():
+
+    def test_chunk_groups_are_separate_until_they_publish(self) -> None:
+        """Phase 108: a chunk group holds its roots until the commit that publishes
+        the chunk moves them into the published list. Chunk groups therefore must be
+        named `k<N>_<slug>`, must not overlap each other or the catalog, and must
+        never be empty (an empty leg would build nothing and look green)."""
+        lists = self._load_group_lists()
+        groups = {
+            key.removeprefix("CODEC_REPOSITORY_GROUP_").lower(): words
+            for key, words in lists.items()
+            if key.startswith("CODEC_REPOSITORY_GROUP_")
+        }
+        published = set(lists["CODEC_REPOSITORY_PACKAGES"])
+        chunks = {name: words for name, words in groups.items() if name not in self.CATALOG_GROUPS}
+        chunk_roots = [pkg for words in chunks.values() for pkg in words]
+        self.assertEqual(len(chunk_roots), len(set(chunk_roots)), "a package appears in two chunk groups")
+        self.assertEqual(set(chunk_roots) & published, set(), "a chunk root is already published")
+        for name, words in chunks.items():
+            self.assertRegex(name, self.CHUNK_GROUP, f"unexpected group name: {name}")
             self.assertTrue(words, f"group {name} is empty")
+        # K1 is the chunk this session implemented; its roots are its group's, exactly.
+        self.assertEqual(
+            chunks["k1_shell_core"],
+            "zsh fish bash-completion starship util-linux findutils procps inetutils mandoc bc "
+            "dialog dos2unix which time".split(),
+        )
 
     def test_workflow_split_references_are_consistent(self) -> None:
         wf = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
