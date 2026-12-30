@@ -133,6 +133,27 @@
     {"name": "rclone", "version": "1.75.0", "architecture": "aarch64"},
     {"name": "restic", "version": "0.19.1", "architecture": "aarch64"},
     {"name": "dust", "version": "1.2.5", "architecture": "aarch64"},
-    {"name": "tokei", "version": "14.0.0", "architecture": "aarch64"}
+    {"name": "tokei", "version": "14.0.0", "architecture": "aarch64"},
+    {"name": "vim", "version": "9.2.0950", "architecture": "aarch64"},
+    {"name": "neovim", "version": "0.12.4", "architecture": "aarch64"},
+    {"name": "micro", "version": "2.0.15", "architecture": "aarch64"},
+    {"name": "ne", "version": "3.3.4", "architecture": "aarch64"},
+    {"name": "mc", "version": "4.8.33", "architecture": "aarch64"},
+    {"name": "rust", "version": "1.97.1", "architecture": "aarch64"},
+    {"name": "tigervnc", "version": "1.16.2", "architecture": "aarch64"},
+    {"name": "xorg-server", "version": "21.1.16", "architecture": "aarch64"},
+    {"name": "ffmpeg", "version": "8.1.2", "architecture": "aarch64"},
+    {"name": "sox", "version": "14.4.2", "architecture": "aarch64"},
+    {"name": "mediainfo", "version": "26.05", "architecture": "aarch64"},
+    {"name": "atomicparsley", "version": "20240608.083822.1ed9031", "architecture": "aarch64"},
+    {"name": "libwebp", "version": "1.6.0", "architecture": "aarch64"},
+    {"name": "qpdf", "version": "12.4.0", "architecture": "aarch64"},
+    {"name": "poppler", "version": "26.02.0", "architecture": "aarch64"},
+    {"name": "ghostscript", "version": "10.07.1", "architecture": "aarch64"},
+    {"name": "lynx", "version": "2.9.2", "architecture": "aarch64"},
+    {"name": "w3m", "version": "0.5.6", "architecture": "aarch64"},
+    {"name": "tidy", "version": "5.9.14-next", "architecture": "aarch64"},
+    {"name": "libxml2", "version": "2.15.3", "architecture": "aarch64"},
+    {"name": "xmlstarlet", "version": "1.6.1", "architecture": "aarch64"}
   ]
 }

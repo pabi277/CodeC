@@ -131,7 +131,28 @@
     {"package": "rclone", "name": "rclone", "summary": "Sync files to over seventy storage providers, with checksums and mounts.", "category": "utils", "binary": "rclone", "probe": "--version", "run": ""},
     {"package": "restic", "name": "restic", "summary": "Fast, encrypted, deduplicated backups with snapshots.", "category": "utils", "binary": "restic", "probe": "--version", "run": ""},
     {"package": "dust", "name": "dust", "summary": "Visualise disk usage as a sorted tree of sizes.", "category": "utils", "binary": "dust", "probe": "--version", "run": ""},
-    {"package": "tokei", "name": "tokei", "summary": "Count lines of code by language, fast.", "category": "utils", "binary": "tokei", "probe": "--version", "run": ""}
+    {"package": "tokei", "name": "tokei", "summary": "Count lines of code by language, fast.", "category": "utils", "binary": "tokei", "probe": "--version", "run": ""},
+    {"package": "vim", "name": "Vim", "summary": "Modal editor with syntax highlighting, plugins and full ex-command power.", "category": "editors", "binary": "vim", "probe": "--version", "run": ""},
+    {"package": "neovim", "name": "Neovim", "summary": "Refactored Vim: async plugins, Lua config and a built-in LSP client.", "category": "editors", "binary": "nvim", "probe": "--version", "run": ""},
+    {"package": "micro", "name": "micro", "summary": "Modern terminal editor with mouse support and familiar keybindings.", "category": "editors", "binary": "micro", "probe": "--version", "run": ""},
+    {"package": "ne", "name": "ne", "summary": "Nice Editor: full-screen editor with menus and no learning curve.", "category": "editors", "binary": "ne", "probe": "--version", "run": ""},
+    {"package": "mc", "name": "Midnight Commander", "summary": "Twin-panel file manager with a built-in editor and viewer.", "category": "utils", "binary": "mc", "probe": "--version", "run": ""},
+    {"package": "rust", "name": "Rust", "summary": "Rust toolchain: rustc, cargo and the standard library.", "category": "languages", "binary": "rustc", "probe": "--version", "run": ""},
+    {"package": "tigervnc", "name": "TigerVNC", "summary": "VNC client and server for a graphical desktop over the network.", "category": "utils", "binary": "vncviewer", "probe": "--version", "run": ""},
+    {"package": "xorg-server", "name": "X.Org Server", "summary": "The X server itself: Xorg, Xvfb and the Xnest test server.", "category": "utils", "binary": "Xorg", "probe": "-version", "run": ""},
+    {"package": "ffmpeg", "name": "FFmpeg", "summary": "Convert, record and stream audio and video: the codec workhorse.", "category": "utils", "binary": "ffmpeg", "probe": "-version", "run": ""},
+    {"package": "sox", "name": "SoX", "summary": "Sound processing: convert, resample, trim and apply effects.", "category": "utils", "binary": "sox", "probe": "--version", "run": ""},
+    {"package": "mediainfo", "name": "MediaInfo", "summary": "Read codec, bitrate and track details out of any media container.", "category": "utils", "binary": "mediainfo", "probe": "--version", "run": ""},
+    {"package": "atomicparsley", "name": "AtomicParsley", "summary": "Tag MP4/M4A files: titles, artwork and iTunes-style metadata.", "category": "utils", "binary": "AtomicParsley", "probe": "--version", "run": ""},
+    {"package": "libwebp", "name": "WebP tools", "summary": "Encode, decode and inspect WebP images with cwebp, dwebp and webpmux.", "category": "utils", "binary": "cwebp", "probe": "-version", "run": ""},
+    {"package": "qpdf", "name": "QPDF", "summary": "Inspect, split, merge and encrypt PDF files without a viewer.", "category": "utils", "binary": "qpdf", "probe": "--version", "run": ""},
+    {"package": "poppler", "name": "Poppler tools", "summary": "Extract text, images and metadata from PDFs with pdftotext and pdfinfo.", "category": "utils", "binary": "pdfinfo", "probe": "-v", "run": ""},
+    {"package": "ghostscript", "name": "Ghostscript", "summary": "PostScript and PDF interpreter: convert, rasterise and repair documents.", "category": "utils", "binary": "gs", "probe": "--version", "run": ""},
+    {"package": "lynx", "name": "Lynx", "summary": "Text-mode web browser that works over a slow or text-only connection.", "category": "cli", "binary": "lynx", "probe": "-version", "run": ""},
+    {"package": "w3m", "name": "w3m", "summary": "Text browser with tables, frames and image support in the terminal.", "category": "cli", "binary": "w3m", "probe": "-version", "run": ""},
+    {"package": "tidy", "name": "HTML Tidy", "summary": "Clean up and repair HTML: fix nesting, report errors, reformat.", "category": "utils", "binary": "tidy", "probe": "-v", "run": ""},
+    {"package": "libxml2", "name": "xmllint", "summary": "Parse, validate and format XML with XPath and schema support.", "category": "utils", "binary": "xmllint", "probe": "--version", "run": ""},
+    {"package": "xmlstarlet", "name": "XMLStarlet", "summary": "Query and edit XML and HTML from the shell.", "category": "utils", "binary": "xml", "probe": "--version", "run": ""}
   ],
-  "noCard": ["bash-completion", "libcurl", "libsqlite", "7zip", "unrar", "moreutils", "netcat-openbsd", "cabextract", "mtools", "entr"]
+  "noCard": ["bash-completion", "libcurl", "libsqlite", "7zip", "unrar", "moreutils", "netcat-openbsd", "cabextract", "mtools", "entr", "most", "joe", "mg", "tcl", "tk", "xorg-xauth", "xkeyboard-config", "exiftool", "html2text"]
 }
