@@ -365,8 +365,39 @@ SH
   grep -q 'CodeC: maintainer scripts forbidden for every package' "$DEBSCRIPTS_SCRIPT"
   tail -n 1 "$DEBSCRIPTS_SCRIPT" | grep -qF 'termux_step_create_debscripts() { :; }'
   echo "recipe-overrides: termux_step_create_debscripts stubbed unconditionally (CodeC policy)"
+
 else
   echo "recipe-overrides: termux_step_create_debscripts.sh not found; skipping debscripts stub" >&2
+fi
+
+# The global stub above loses to a RECIPE that defines its own function (the
+# recipe is sourced last), and mandoc at this pin does exactly that: a
+# `postinst` running `makewhatis -Q` plus a dpkg trigger. Run 52734892816
+# proved all 14 K1 packages build and then died in our own gate —
+#   generate-repository: ERROR: mandoc_1.14.6-6_aarch64.deb:
+#   maintainer scripts are not allowed: postinst
+# So stub mandoc's function in the recipe itself. Consequence, on the record:
+# `apropos`/`man -k` stay empty until someone runs `makewhatis -Q` once; `man`
+# itself needs no database and is the card's probe.
+MANDOC_RECIPE="$TREE/packages/mandoc/build.sh"
+if [[ -f "$MANDOC_RECIPE" ]]; then
+  if ! grep -q '^termux_step_create_debscripts()' "$MANDOC_RECIPE"; then
+    echo "recipe-overrides: mandoc recipe no longer defines termux_step_create_debscripts (pinned-revision drift) — re-review the stub" >&2
+    exit 1
+  fi
+  if ! grep -q 'CodeC: mandoc maintainer scripts forbidden' "$MANDOC_RECIPE"; then
+    cat >> "$MANDOC_RECIPE" <<'SH'
+
+# CodeC: mandoc maintainer scripts forbidden (repository policy — no postinst,
+# no dpkg triggers). Appended last so this definition wins over the recipe's
+# own. `apropos` stays empty until `makewhatis -Q` is run once.
+termux_step_create_debscripts() { :; }
+SH
+  fi
+  tail -n 1 "$MANDOC_RECIPE" | grep -qF 'termux_step_create_debscripts() { :; }'
+  echo "recipe-overrides: mandoc debscripts stubbed (no postinst, no triggers)"
+else
+  echo "recipe-overrides: mandoc recipe not found; skipping debscripts stub" >&2
 fi
 
 # CodeC userland ships no Python interpreter at all (fresh-device evidence

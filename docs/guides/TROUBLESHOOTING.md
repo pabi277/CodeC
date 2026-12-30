@@ -2612,3 +2612,26 @@ than a red build).
 
 **Never** strip the dependency out of the manifest to make it build: that changes what compiles
 and hides the problem for the next chunk.
+
+## 80. `generate-repository: ERROR: <pkg>.deb: maintainer scripts are not allowed: postinst` (Phase 108.1)
+
+**Symptom.** Every package builds — the log ends with `termux - build of '<last>' done` — and then
+the leg dies in our own repository gate with
+`mandoc_1.14.6-6_aarch64.deb: maintainer scripts are not allowed: postinst` (run `52734892816`).
+
+**What it means.** CodeC forbids maintainer scripts (no `postinst`/`prerm`/triggers may run as
+root on the owner's phone). `apply-recipe-overrides.sh` stubs
+`termux_step_create_debscripts` repo-wide — but **a recipe that defines its own function wins**,
+because the recipe is sourced after the step scripts. mandoc at this pin defines one
+(`makewhatis -Q` plus a dpkg trigger on `share/man`).
+
+**What to do.** Stub the function *in the recipe*, appended last so the last-definition rule
+lands on the stub (`mandoc` block of `apply-recipe-overrides.sh`), and record the behavioural
+cost in the part doc: `apropos`/`man -k` stay empty until someone runs `makewhatis -Q` once;
+`man` itself needs no database.
+
+**And beware the reading channel.** The failure runs before this one looked like a mandoc
+*configure* failure for two dispatches. They were not: GitHub keeps about a dozen annotations
+per check run and the old step spent them on pattern matches, where `@'REPLACE_STRERROR'@`
+matches `ERROR`. The annotations now carry the packed tail of the log, which shows what actually
+happened (here: the build had finished).

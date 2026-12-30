@@ -185,6 +185,33 @@ class RecipeOverrideTest(unittest.TestCase):
                 'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
             )
 
+    def test_mandoc_maintainer_scripts_are_stubbed(self) -> None:
+        """Run 52734892816 built all 14 K1 packages and then failed our own gate:
+        'mandoc_1.14.6-6_aarch64.deb: maintainer scripts are not allowed:
+        postinst'. The global stub loses to a recipe-level definition (the
+        recipe is sourced last), so the mandoc recipe itself must be stubbed —
+        and stubbed last, so the last-definition rule lands on the stub."""
+        recipe_body = (
+            'TERMUX_PKG_VERSION=1.14.6\n'
+            'termux_step_create_debscripts() {\n'
+            '\techo "makewhatis -Q" > postinst\n'
+            '}\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            mandoc = tree / "packages" / "mandoc"
+            mandoc.mkdir(parents=True)
+            (mandoc / "build.sh").write_text(recipe_body)
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            text = (mandoc / "build.sh").read_text()
+            self.assertIn("CodeC: mandoc maintainer scripts forbidden", text)
+            # The stub must be the last definition in the file to win.
+            self.assertTrue(text.rstrip().endswith("termux_step_create_debscripts() { :; }"))
+            self.assertEqual(text.count("termux_step_create_debscripts()"), 2)
+
     def test_fish_fluent_dependency_moves_off_codeberg(self) -> None:
         """fish 4.8.1's Cargo.lock fetches fluent-ftl-tools from codeberg.org,
         which the build container could not reach (run 52719197286). The recipe
