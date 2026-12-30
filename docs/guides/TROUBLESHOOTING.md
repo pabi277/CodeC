@@ -2478,3 +2478,21 @@ The screenshot observations and deterministic replay are kept separate in the [P
   `cp314 ... android_24_arm64_v8a`). Do not respond to this symptom by
   installing `cmake` or `make`: that is only the next source-build failure.
 - **`pip install --upgrade pip` stays forbidden** (section 70).
+
+## 73. Python GUI — "This script uses tkinter. GUI mode needs the Xvnc display server…", or the display stays black
+
+**Symptom.** RUN ▶ on a `tkinter`/`turtle` script shows that sentence in the Output panel and
+the program runs headless (it then fails with `No module named tkinter`). Or: the GUI display
+opens but the picture never appears.
+
+**What it means.** CodeC's GUI mode (Phase 107) runs a real X display server, `Xvnc`, on the
+phone's loopback and shows it in the app. Both `xvnc` and `python-tkinter` are Phase 108
+chunk K13 packages; until they publish, GUI mode cannot start, so the offer is withheld and the
+run is the ordinary one. Nothing is broken — install nothing from outside CodeC's package
+repository for this.
+
+**After K13:** the display opens only once the run reaches *Running* (the status pill says
+`Connecting…` then `WxH · N×`). A pill that reads `Display ended: …` carries the reason — the
+display server's own exit, or a port that never opened; the Output strip under the picture
+shows the server's last lines. Stop and Back both end the run and reap the server; if a
+`Xvnc` ever survives, `pkill Xvnc` from the terminal and report it with the Output strip.

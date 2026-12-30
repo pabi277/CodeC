@@ -93,6 +93,12 @@ inside 108. Within 108, chunks are separate dispatches so no CI leg approaches t
 
 ## Phase 107 — Python GUI, Route A (app-only; spike deferred to 108·K13)
 
+**Status:** 🚧 IMPLEMENTED 2026-12-30 on `arena/4afeb662-codec` (owner: *"Read all the documents
+and start phase 107"*); device rows owed; not merged. Record:
+[`chat-phase107/README.md`](../phases/07-platform-capabilities/chat-phase107/README.md).
+The brief's "noVNC/WebView first" was corrected to a dependency-free pure-Kotlin RFB client at
+implementation start (Part 107.1 §As built).
+
 Route A per research §5: real Tcl/Tk against a virtual X display (TigerVNC Xvnc),
 shown in-app. This phase builds everything that does not need the packages to exist.
 

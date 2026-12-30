@@ -1750,3 +1750,38 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
   PR, merge, or publication was made without the owner's explicit command.
   Next: owner merge command → main Pages deployment → device retry. Do not
   tell the owner to install make/cmake or uninstall the app for this symptom.
+
+## 2026-12-30 — Phase 107: the Python GUI display, Route A, without a single new dependency
+
+- **Owner command:** *"Read all the documents and start phase 107"*. Read first:
+  `prompt.md`, `rule.md` §1–§9, the phase and category indexes, the 103–108 roadmap, the
+  research dossier (§5 GUI routes), `HOW_TO_CREATE_A_PHASE.md`, and the Phase 103/104/106
+  records. Record: [`chat-phase107/`](../phases/07-platform-capabilities/chat-phase107/README.md).
+- **What the brief said and what changed.** Part 107.1 planned "noVNC in a WebView first,
+  native RFB client as an upgrade". At implementation start that was corrected: noVNC is a
+  third-party JS library (MPL-2.0) — a new dependency — and the WebView route would have made
+  the part's pointer/keysym policies decoration (noVNC scales and types by itself). The house
+  pattern chose otherwise: a **pure-Kotlin RFB client**, clean-room from the public spec
+  (fetched 2026-12-30), raw encoding, security None, loopback only — host-testable byte for
+  byte and driven by the policies for real. Recorded in Part 107.1 §As built so the next
+  phase does not re-litigate it.
+- **107.1** `RfbWire`/`Framebuffer`/`RfbClient`/`RfbEndpoint` + `DisplayScale`/`PointerMapping`/
+  `PointerTracker`/`PointerButtons` + `KeysymMapping`/`GuiImePolicy` + `GuiKeyView`;
+  `GuiDisplayViewModel` and `GuiDisplayScreen` (Canvas at the fit; hover-press, click-release,
+  drag-left, hold-right; status pill; output strip; keyboard/sharp/stop buttons; router Back).
+- **107.2** `GuiScriptDetector` (imports only, past comments and strings; `.pyw` by convention),
+  the offer in `EditorViewModel` for both RUN ▶ paths (a prompt, remembered per file — the
+  no-nag law; withheld with one honest sentence until `Xvnc` + `_tkinter` exist), and the
+  activity-scoped `GuiRunViewModel`: foreground notification → `Xvnc` launched **directly**
+  with loopback-only arguments → port wait → the script with `DISPLAY` → either side ending
+  reaps both, everything in one `finally`, a heartbeat for a server killed under phantom-process
+  pressure.
+- **107.3** touch-sized geometry (screen ÷ 1.5, 320/1024×1600 clamps, 120 dpi), integer-step
+  scaling at ≥ 85 % coverage with a "sharp" toggle, the keyboard as the user's toggle (RFB
+  cannot report remote focus — recorded), rotation recompute + full re-request.
+- **Tests:** 78 new host cases across 9 files (+1 in `BackHandlerWiringTest`), pre-validated
+  **117/0** on the kotlinc 2.2.10 / JRE harness, which caught one production fault (the
+  geometry's grow/shrink factors combined with `min`) and five test slips before CI.
+- **Split honestly:** app-side exit met in code; viewer rows D1–D6 and the K13 rows D7–D12 are
+  in [`DEVICE_ROUND.md`](../phases/07-platform-capabilities/chat-phase107/DEVICE_ROUND.md),
+  empty. **No PR, no merge — `rule.md` §3.**

@@ -86,6 +86,7 @@ import com.codeci.ide.ui.screens.FIRST_RUN_LOGO_DURATION_MS
 import com.codeci.ide.ui.screens.FirstRunIntroScreen
 import com.codeci.ide.ui.screens.FeedbackScreen
 import com.codeci.ide.ui.screens.FileManagerScreen
+import com.codeci.ide.ui.screens.GuiDisplayScreen
 import com.codeci.ide.ui.screens.LogsScreen
 import com.codeci.ide.ui.screens.ModulesScreen
 import com.codeci.ide.ui.screens.SettingsScreen
@@ -122,6 +123,8 @@ import com.codeci.ide.ui.utils.FileNameUtils
 import androidx.activity.compose.LocalActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.codeci.ide.ui.viewmodels.GuiRunState
+import com.codeci.ide.ui.viewmodels.GuiRunViewModel
 import com.codeci.ide.ui.viewmodels.TerminalViewModel
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -759,6 +762,9 @@ fun MainApp(
     val navController = rememberNavController()
     val activity = requireNotNull(LocalActivity.current) as ComponentActivity
     val terminalViewModel: TerminalViewModel = viewModel(viewModelStoreOwner = activity)
+    // Phase 107.2 — the GUI run outlives the editor route: activity-scoped,
+    // like the terminal's, so the display screen reads the same run.
+    val guiRunViewModel: GuiRunViewModel = viewModel(viewModelStoreOwner = activity)
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
@@ -1476,7 +1482,16 @@ fun MainApp(
                             launchSingleTop = true
                             restoreState = true
                         }
-                    }
+                    },
+                    // Phase 107.2 — "Run with GUI": the activity-scoped runner
+                    // starts the display server and the script; the display
+                    // screen shows the run. Back from it ends the run.
+                    onGuiRun = { request ->
+                        guiRunViewModel.start(request)
+                        navController.navigate(Screen.Gui.createRoute(request.title)) {
+                            launchSingleTop = true
+                        }
+                    },
                 )
             }
             composable(
@@ -1616,6 +1631,27 @@ fun MainApp(
                     fileName = previewFileName,
                     customUrl = previewUrl,
                     onNavigateBack = { navController.popBackStack() }
+                )
+            }
+            // Phase 107.1 — the GUI display. The port arrives when the run
+            // reaches Running; until then the surface says it is connecting.
+            composable(
+                route = Screen.Gui.route,
+                arguments = listOf(navArgument("name") { nullable = true })
+            ) { backStackEntry ->
+                val guiName = backStackEntry.arguments?.getString("name")
+                val guiRun by guiRunViewModel.state.collectAsState()
+                val guiLog by guiRunViewModel.log.collectAsState()
+                GuiDisplayScreen(
+                    title = guiName,
+                    port = (guiRun as? GuiRunState.Running)?.port ?: 0,
+                    runState = guiRun,
+                    log = guiLog,
+                    onStop = { guiRunViewModel.stop() },
+                    onClose = {
+                        guiRunViewModel.stop()
+                        navController.popBackStack()
+                    },
                 )
             }
             composable(Screen.Templates.route) {

@@ -60,6 +60,13 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
             return if (args.isEmpty()) "preview" else "preview?${args.joinToString("&")}"
         }
     }
+    // Phase 107.1 — the Python GUI display: the RFB port comes from the
+    // activity-scoped run, never from the route (a route argument is replayed
+    // on rebuild; the run is not). The name is the title only.
+    object Gui : Screen("gui?name={name}", "GUI", Icons.Default.Visibility) {
+        fun createRoute(name: String? = null): String =
+            if (name.isNullOrBlank()) "gui" else "gui?name=${Uri.encode(name)}"
+    }
     // Mockup-exact label: the bar shows "Terminal" (not the old "Term").
     object Terminal : Screen("terminal?cmd={cmd}&nonce={nonce}", "Terminal", Icons.Default.Terminal) {
         fun createRoute(cmd: String? = null): String {

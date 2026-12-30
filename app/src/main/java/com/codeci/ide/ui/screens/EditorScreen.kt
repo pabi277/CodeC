@@ -241,6 +241,7 @@ import com.codeci.ide.ui.utils.LanguageType
 import com.codeci.ide.ui.utils.WebFileSupport
 import com.codeci.ide.ui.viewmodels.EditorFileEntry
 import com.codeci.ide.ui.viewmodels.EditorViewModel
+import com.codeci.ide.ui.viewmodels.GuiRunRequest
 import java.io.File
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -303,6 +304,8 @@ fun EditorScreen(
     onOpenProjectsHub: () -> Unit = {},
     /** Phase 55 — the side panel's **Packages** cell: the Packages tab. */
     onOpenPackages: () -> Unit = {},
+    /** Phase 107.2 — "Run with GUI": the activity starts the display run and opens it. */
+    onGuiRun: (GuiRunRequest) -> Unit = {},
     viewModel: EditorViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -805,7 +808,7 @@ fun EditorScreen(
     val editorModalOpen = showUnsavedDialog || showRenameDialog || showMoreMenu ||
         showSaveToProject || showGoToLineDialog ||
         showCodecConfig || showDiagnosticsDialog ||
-        installPrompt != null || runChooserDefault != null
+        installPrompt != null || runChooserDefault != null || guiOffer != null
     // Phase 57.3 — the pill: the VM owns WHICH message is owed, the screen owns
     // how long it stays. The timer is re-keyed by the message, so two pills in a
     // row each get their full window (a second refresh must not inherit the
@@ -1064,9 +1067,13 @@ fun EditorScreen(
     // navigation as `web` projects.
     val openPreviewUrlState = rememberUpdatedState(onOpenPreviewUrl)
     val openPreviewState = rememberUpdatedState(onOpenPreview)
+    // Phase 107.2 — the GUI offer is the ViewModel's; the run is the activity's.
+    val openGuiRunState = rememberUpdatedState(onGuiRun)
+    val guiOffer by viewModel.guiOffer.collectAsState()
     LaunchedEffect(Unit) {
         viewModel.setServerReadyHandler { project, url -> openPreviewUrlState.value(project, url) }
         viewModel.setWebPreviewHandler { project, entry -> openPreviewState.value(project, entry) }
+        viewModel.setGuiRunHandler { request -> openGuiRunState.value(request) }
     }
 
     // Phase 16 — the drawer tree + git meta refresh on open (and the tree once
@@ -1455,6 +1462,27 @@ fun EditorScreen(
                     Text(stringResource(R.string.cancel))
                 }
             }
+        )
+    }
+
+    // Phase 107.2 — a tkinter/turtle script: GUI mode is offered, never
+    // switched on silently. Dismissing runs nothing; the two buttons are
+    // remembered for this file for the rest of the session (the no-nag law).
+    guiOffer?.let { offer ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelGuiOffer() },
+            title = { Text(stringResource(R.string.gui_offer_title)) },
+            text = { Text(stringResource(R.string.gui_offer_text, offer.names.joinToString(", "))) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmGuiRun() }) {
+                    Text(stringResource(R.string.gui_offer_yes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.declineGuiRun(context) }) {
+                    Text(stringResource(R.string.gui_offer_no))
+                }
+            },
         )
     }
 
