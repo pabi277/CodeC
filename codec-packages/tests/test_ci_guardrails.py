@@ -132,6 +132,40 @@ class PackageGroupSplitTest(unittest.TestCase):
         # k16_heavy, split on the recipe evidence), so 17 groups hold the 136.
         self.assertEqual(len(chunks), 17, f"16 chunks as 17 dispatch groups, found {len(chunks)}")
 
+    def test_incremental_publish_is_wired_and_opt_in(self) -> None:
+        """Carry-forward exists so a chunk can be published on its own.
+
+        Publishing regenerates the whole repository from one pool, so without
+        this every publish had to rebuild base/llvm/langs. Three things have to
+        stay true for it to be safe: the input must default to off (a dispatch
+        that forgets it must not silently publish a one-chunk repository), the
+        step must call the hash-checking script rather than ad-hoc curl, and
+        the pool it seeds must be the same directory the merge step reads.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn("      carry_forward:\n", workflow)
+        self.assertIn("default: false", workflow.split("carry_forward:")[1].split("max_parallel:")[0])
+        self.assertIn("if: ${{ inputs.carry_forward == true }}", workflow)
+        self.assertIn("codec-packages/scripts/carry-forward-pool.py", workflow)
+        carry_step = workflow.split("Carry the published pool forward")[1].split("- name:")[0]
+        self.assertIn("--output input/debs", carry_step, "carry-forward must seed the pool the merge step reads")
+        self.assertIn("CODEC_PACKAGE_REPOSITORY_URL", carry_step, "the channel URL must come from properties.codec.sh")
+
+    def test_a_many_group_dispatch_can_be_throttled(self) -> None:
+        """A dispatch that carries a lot of chunks at once needs bounded legs.
+
+        With every leg at once the artifact queue grows to gigabytes and a red
+        leg disappears between its green neighbours; max_parallel turns that
+        into readable waves inside the same run, which keeps the single pool
+        that publishing needs.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn("      max_parallel:\n", workflow)
+        self.assertIn('default: "0"', workflow.split("max_parallel:")[1].split("push:")[0])
+        build = workflow.split("\n  build:\n")[1].split("\n  publish-dev:\n")[0]
+        self.assertIn("max-parallel: ${{ fromJSON(inputs.max_parallel || '0') || 250 }}", build)
+        self.assertIn("fail-fast: false", build)
+
     def test_workflow_split_references_are_consistent(self) -> None:
         wf = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
         # Matrix is fed by the plan job (the groups dispatch input filters

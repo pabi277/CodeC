@@ -23,6 +23,16 @@ on:
         required: false
         default: ""
         type: string
+      carry_forward:
+        description: Incremental publish — seed the pool with the debs already on the development channel, so a dispatch publishes its own groups without rebuilding base/llvm/langs (needs publish=true)
+        required: false
+        default: false
+        type: boolean
+      max_parallel:
+        description: Maximum build legs running at once (0 = no limit). Set 6-8 for a many-group dispatch — it keeps the artifact queue small and makes a red leg easy to read
+        required: false
+        default: "0"
+        type: string
   push:
     branches: ["**"]
     paths:
@@ -55,6 +65,7 @@ jobs:
           REQUESTED: ${{ inputs.groups || 'base,llvm,langs' }}
           REUSE_RUN: ${{ inputs.reuse_run_id }}
           SOURCE_RUN: ${{ inputs.source_run_id }}
+          MAX_PARALLEL: ${{ inputs.max_parallel }}
         run: |
           set -euo pipefail
           if [[ -n "$SOURCE_RUN" && -n "$REUSE_RUN" ]]; then
@@ -63,6 +74,10 @@ jobs:
           fi
           if [[ -n "$REUSE_RUN" && ! "$REUSE_RUN" =~ ^[0-9]+$ ]]; then
             echo "ERROR: reuse_run_id must be a GitHub Actions run ID (digits only), got: $REUSE_RUN" >&2
+            exit 1
+          fi
+          if [[ ! "${MAX_PARALLEL:-0}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: max_parallel must be a whole number (0 = no limit), got: ${MAX_PARALLEL}" >&2
             exit 1
           fi
           # The dispatchable group names are the CODEC_REPOSITORY_GROUP_*
@@ -134,6 +149,12 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
+      # A dispatch that carries many chunks at once would otherwise put every
+      # leg on a runner at the same moment: the artifact queue grows to a few
+      # gigabytes and a red leg scrolls out of view between its greener
+      # neighbours. max_parallel turns that into readable waves inside ONE run
+      # — one pool, so the incremental publish still sees every leg.
+      max-parallel: ${{ fromJSON(inputs.max_parallel || '0') || 250 }}
       matrix:
         arch: [aarch64, x86_64]
         # 360 min is GitHub's per-job ceiling; the monolithic round-4 build
@@ -377,6 +398,24 @@ jobs:
           path: input/x86_64
           run-id: ${{ inputs.source_run_id || github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Incremental publish. Publishing regenerates the WHOLE repository from
+      # the pool, which is why every publish used to have to rebuild
+      # base/llvm/langs (~3-4 h) just to keep them from disappearing. With
+      # carry_forward, the pool is seeded from what the development channel
+      # already serves, so a dispatch can carry one chunk of Phase 108 and
+      # publish it on its own. Every deb is hash-checked against the signed
+      # index it came from, and the count gate below makes a short read fail
+      # the run instead of publishing a repository that shrank.
+      - name: Carry the published pool forward
+        if: ${{ inputs.carry_forward == true }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          python3 codec-packages/scripts/carry-forward-pool.py \
+            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
+            --output input/debs
 
       - name: Merge, sign, and validate repository
         env:
