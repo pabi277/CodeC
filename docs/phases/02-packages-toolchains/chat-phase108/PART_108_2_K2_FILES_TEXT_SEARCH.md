@@ -59,6 +59,17 @@ Roots + `CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH` → 11 cards + 3 `noCard` 
 snapshot rows → host suite → one dispatch (estimated 45–70 min/arch) → publish (carry-forward:
 no base/llvm/langs rebuild) → device smoke round.
 
+## Result
+
+| Round | Groups | Outcome |
+|---|---|---|
+| `52834838476` | both halves, split for the first time | 🟢 compression 12m11s / 15m24s · 🔴 text/search at parallel |
+| **`52849893602`** | `k2_text_search` without the two perl roots | 🟢 **both arches** — aarch64 19m51s, x86_64 18m59s |
+
+**Twelve of K2's fourteen roots build on both architectures.** `parallel` and `moreutils` are
+registured as `k2_perl_deferred` and are the diagnosis for a future round: the fault is the
+from-source perl build their closure pulls in, not the two recipes.
+
 ## The perl rebuild is the fault (2026-12-30, six rounds)
 
 Six dispatches, both architectures every time, the same line. What the widened annotation
