@@ -330,7 +330,7 @@ eza
 ncdu
 pv"
 
-# K2 · deferred: the two roots whose closure rebuilds perl from source.
+# K2 · deferred: the roots whose closure rebuilds perl from source.
 # Registered so nothing is lost and the census stays countable, but not
 # dispatched: the leg dies inside perl's install on both arches with the
 # log ending at a curl progress bar (52815993366, 52828776423,
@@ -338,7 +338,8 @@ pv"
 # recording before this group is ever published.
 CODEC_REPOSITORY_GROUP_K2_PERL_DEFERRED="
 parallel
-moreutils"
+moreutils
+exiftool"
 # K3 · network · ssh — 14 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K3_NETWORK_SSH="
 openssh
@@ -449,7 +450,6 @@ CODEC_REPOSITORY_GROUP_K14_MEDIA="
 ffmpeg
 sox
 mediainfo
-exiftool
 atomicparsley
 libwebp"
 # K15 · documents and the web — 9 roots (Phase 108 census).

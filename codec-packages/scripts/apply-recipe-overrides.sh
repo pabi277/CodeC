@@ -513,6 +513,56 @@ else
   echo "recipe-overrides: mandoc recipe not found; skipping debscripts stub" >&2
 fi
 
+# Every recipe that defines its OWN termux_step_create_debscripts needs the same
+# per-recipe stub, for the same reason as mandoc: the recipe is sourced last, so
+# it beats the shared stub, and `repository_lib.validate_control_scripts` allows
+# maintainer scripts for the five reviewed update-alternatives packages only.
+# K12 proved the point the expensive way (run 52853390474): ten roots built,
+# tokei finished, and then
+#   generate-repository: ERROR: gh_2.97.0_aarch64.deb:
+#   maintainer scripts are not allowed: postinst
+# Each stub below carries its consequence instead of hiding it:
+#   gh        completions for bash/zsh/fish are not generated at install time
+#             (`gh completion -s bash > ...` is the only thing the script did);
+#   pandoc    same, one bash completion file;
+#   ffmpeg    the postinst only RUNS the new binaries to print advice on a link
+#             failure — dropping it removes a diagnostic, not a fix;
+#   openjdk-* the script removes alternatives left by pre-25 releases; a fresh
+#             install has none to remove;
+#   openssh   `$PREFIX/var/empty`, `~/.ssh` and the host keys are no longer
+#             created at install. The ssh CLIENT is unaffected (the card probes
+#             `ssh -V`); anyone running `sshd` must run `ssh-keygen -A` once.
+# Fail loudly on pinned-revision drift: a recipe that stops defining the function
+# means upstream moved the script somewhere else, and guessing is not allowed.
+stub_recipe_debscripts() {
+  local recipe="$1" label="$2"
+  if [[ ! -f "$recipe" ]]; then
+    echo "recipe-overrides: $label recipe not found; skipping debscripts stub" >&2
+    return 0
+  fi
+  if ! grep -q '^termux_step_create_debscripts()' "$recipe"; then
+    echo "recipe-overrides: $label recipe no longer defines termux_step_create_debscripts (pinned-revision drift) — re-review the stub" >&2
+    exit 1
+  fi
+  if ! grep -q "CodeC: $label maintainer scripts forbidden" "$recipe"; then
+    cat >> "$recipe" <<SH
+
+# CodeC: $label maintainer scripts forbidden (repository policy — no postinst,
+# no triggers; see apply-recipe-overrides.sh for the consequence on the record).
+termux_step_create_debscripts() { :; }
+SH
+  fi
+  if ! tail -n 1 "$recipe" | grep -qF 'termux_step_create_debscripts() { :; }'; then
+    echo "recipe-overrides: $label debscripts stub did not land last — refusing to continue" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: $label debscripts stubbed (no maintainer scripts)"
+}
+
+for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh; do
+  stub_recipe_debscripts "$TREE/packages/$codec_stub_recipe/build.sh" "$codec_stub_recipe"
+done
+
 # CodeC userland ships no Python interpreter at all (fresh-device evidence
 # 2026-08-23: the Phase 3 closure contains no python3), so the auto-generated
 # py3compile/py3clean postinst/prerm scripts could never succeed on device.

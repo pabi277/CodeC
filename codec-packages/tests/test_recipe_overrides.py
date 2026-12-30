@@ -1158,3 +1158,36 @@ class RecipeOverrideTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class RecipeDebscriptsStubTest(unittest.TestCase):
+    """A recipe's own debscripts function must be neutralized, per recipe.
+
+    The shared stub loses to a recipe that defines the function (the recipe is
+    sourced last), and the repository gate allows maintainer scripts only for the
+    five reviewed update-alternatives packages. K12 died on gh's postinst after
+    every root had built (run 52853390474), so the list is explicit and each
+    entry carries its consequence.
+    """
+
+    SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "apply-recipe-overrides.sh"
+
+    def test_every_recipe_that_creates_scripts_is_listed(self) -> None:
+        text = self.SCRIPT.read_text()
+        self.assertIn("stub_recipe_debscripts()", text)
+        for package in ("gh", "pandoc", "ffmpeg", "openjdk-17", "openjdk-21", "openssh"):
+            self.assertIn(package, text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
+            self.assertIn(f"$TREE/packages/$codec_stub_recipe/build.sh", text)
+
+    def test_the_stub_is_appended_last_and_verified(self) -> None:
+        text = self.SCRIPT.read_text()
+        body = text.split("stub_recipe_debscripts() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("pinned-revision drift", body, "drift must fail loudly, not guess")
+        self.assertIn("termux_step_create_debscripts() { :; }", body)
+        self.assertIn("did not land last", body)
+
+    def test_the_stub_does_not_hide_why(self) -> None:
+        text = self.SCRIPT.read_text()
+        section = text.split("# Every recipe that defines its OWN", 1)[1].split("stub_recipe_debscripts() {", 1)[0]
+        for consequence in ("completions", "var/empty", "diagnostic", "alternatives"):
+            self.assertIn(consequence, section)
+
