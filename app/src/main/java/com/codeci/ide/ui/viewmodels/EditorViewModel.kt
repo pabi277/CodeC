@@ -1037,6 +1037,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
             ?.takeIf { it.isFile && it.length() <= GUI_SNIFF_BYTES }
             ?.let { runCatching { it.readText() }.getOrNull() }
             ?: return false
+        if (runCommand.isBlank()) return false
         val detection = GuiScriptDetector.detect(text, displayName)
         if (!detection.isGui) return false
         val names = detection.names.joinToString(", ")
@@ -3855,7 +3856,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
                                 sourceFile = ProjectPathUtils.resolveInside(info.root, activeRel),
                                 pathKey = "${info.name}/$activeRel",
                                 displayName = activeRel.substringAfterLast('/'),
-                                runCommand = decision.plan.run,
+                                runCommand = decision.plan.run.orEmpty(),
                                 workDir = workDir.absolutePath,
                                 target = target,
                             )
@@ -3937,7 +3938,7 @@ class EditorViewModel : ViewModel(), com.codeci.ide.ui.projects.GitDiscardEditor
                             sourceFile = source,
                             pathKey = path,
                             displayName = source.name,
-                            runCommand = decision.plan.run,
+                            runCommand = decision.plan.run.orEmpty(),
                             workDir = workDir.absolutePath,
                             target = target,
                         )

@@ -19,7 +19,9 @@ import java.io.InputStreamReader
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,7 +106,8 @@ class GuiRunViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val tmp = File(prepared.env["TMPDIR"] ?: File(prepared.prefix, "tmp").absolutePath)
-        val taken = (tmp.list() ?: emptyArray()) + (File(tmp, ".X11-unix").list() ?: emptyArray())
+        val taken: List<String> = (tmp.list() ?: emptyArray()).toList() +
+            (File(tmp, ".X11-unix").list() ?: emptyArray()).toList()
         val display = GuiDisplayNumber.firstFree(taken)
         val metrics = app.resources.displayMetrics
         val plan = GuiLaunchPolicy.plan(display, metrics.widthPixels, metrics.heightPixels, prepared.env)
@@ -117,11 +120,19 @@ class GuiRunViewModel(app: Application) : AndroidViewModel(app) {
         xvnc = server
         pump(server, tag = "Xvnc")
 
-        val up = GuiServerWait.awaitPort(
-            port = plan.rfbPort,
-            isReady = GuiServerWait::portIsOpen,
-            sleep = { delay(it) },
-        )
+        // The pure wait parks its thread; it runs on IO, and the park
+        // notices Stop within one poll instead of waiting out the window.
+        val runContext = currentCoroutineContext()
+        val up = withContext(Dispatchers.IO) {
+            GuiServerWait.awaitPort(
+                port = plan.rfbPort,
+                isReady = GuiServerWait::portIsOpen,
+                sleep = { ms ->
+                    if (!runContext.isActive) throw CancellationException("display wait cancelled")
+                    Thread.sleep(ms)
+                },
+            )
+        }
         if (!up) {
             val exit = exitOf(server)
             val reason = if (exit != null) {
