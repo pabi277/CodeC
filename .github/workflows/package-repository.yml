@@ -241,7 +241,7 @@ jobs:
           # exactly the failure mode this step exists to avoid.
           lines="$(wc -l < "$log")"
           # Noise that has crowded out a real error before. -a: the log is not text.
-          noise='Skip shebang fix|% Total|Dload  Upload|^ *$|^ *Total +Spent|^ *[0-9]+ +[0-9]+ +[0-9]+ '
+          noise='Skip shebang fix|% Total|Dload  Upload|Trying .*\.\.\.|^ *$|^ *Total +Spent|^ *[0-9]+ +[0-9]+ +[0-9]+ '
           pack() {
             sed -e 's/%/%25/g' -e 's/\r$//' \
               | awk '{ printf "%s%%0A", $0 } END { if (NR == 0) printf "(empty)"; printf "\n" }'
@@ -258,11 +258,16 @@ jobs:
           }
           # 1. Which package the leg was on when it died.
           echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-300)"
-          # 2. The fatal lines themselves, deduplicated — first slot after the banner.
+          # 2. The RAW last lines, unfiltered: whatever the build said just before
+          # it stopped, even if a filter would call it noise. A download that
+          # dies mid-transfer logs its error between curl progress lines, and
+          # filtering first hid exactly that on the K2 legs (run 52809572225).
+          emit "raw tail:" bash -c "tail -n 6 '$log'"
+          # 3. The fatal lines themselves, deduplicated.
           emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\[[0-9]+\])?: \*\*\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \(|timed out|refused|permission denied|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
-          # 3. The filtered tail — what the build was doing when it stopped.
+          # 4. The filtered tail — what the build was doing when it stopped.
           emit "tail:" bash -c "grep -avE '$noise' '$log' | tail -n 12"
-          # 4. A wider window, for failures whose message is a few lines up.
+          # 5. A wider window, for failures whose message is a few lines up.
           emit "context:" bash -c "grep -avE '$noise' '$log' | tail -n 40 | head -n 20"
 
       - name: Keep the failing build log as an artifact

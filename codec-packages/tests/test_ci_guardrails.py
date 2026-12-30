@@ -64,9 +64,16 @@ class FailureAnnotationTest(unittest.TestCase):
         log += "".join(f"INFO: Skip shebang fix for './bin/tool{i}' as shebang already valid\n" for i in range(60))
         log += "ERROR: libperl.so has undefined symbols: Perl_foo\ntermux_error_exit: build of 'perl' failed\n"
         out = self._annotations(log)
-        self.assertIn("ERROR: libperl.so has undefined symbols", out)
-        self.assertIn("termux_error_exit", out)
-        self.assertNotIn("Skip shebang fix", out, "noise must never spend an annotation slot")
+        # The error is named twice: in the raw tail (where it really sits) and in
+        # the filtered 'fatal:' view.
+        fatal = [line for line in out.splitlines() if line.startswith("::error::fatal:")]
+        self.assertTrue(fatal and "ERROR: libperl.so has undefined symbols" in fatal[0])
+        self.assertIn("termux_error_exit", "\n".join(fatal))
+        # Noise may appear in the raw tail — that is the point of a raw view —
+        # but never in a filtered one.
+        for line in out.splitlines():
+            if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
+                self.assertNotIn("Skip shebang fix", line, "noise must not spend a filtered annotation")
         self.assertLessEqual(out.count("::error::"), 5, "GitHub drops annotations past a dozen; stay well under")
 
     def test_a_curl_progress_table_does_not_crowd_out_the_failure(self) -> None:
@@ -76,7 +83,9 @@ class FailureAnnotationTest(unittest.TestCase):
         log += "curl: (22) The requested URL returned error: 404\n"
         out = self._annotations(log)
         self.assertIn("curl: (22) The requested URL returned error: 404", out)
-        self.assertNotIn("Dload  Upload", out)
+        for line in out.splitlines():
+            if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
+                self.assertNotIn("Dload  Upload", line)
 
     def test_a_silent_log_still_says_something(self) -> None:
         out = self._annotations("")
@@ -404,10 +413,12 @@ class FailureChannelTest(unittest.TestCase):
         self.assertIn("noise=", step)
         self.assertIn("grep -avE", step)
         # Order matters because the cap is applied in emission order: the banner
-        # says which package died, the fatal lines say why, the tail says where.
-        self.assertLess(step.index("last banner"), step.index("fatal:"))
-        self.assertLess(step.index("fatal:"), step.index("tail:"))
-        self.assertLess(step.index("tail:"), step.index("context:"))
+        # says which package died, the raw tail says what it last printed (an
+        # error can sit between curl progress lines, so it comes before any
+        # filter), then the filtered fatal/tail/context views.
+        order = ["last banner:", 'emit "raw tail:"', 'emit "fatal:"', 'emit "tail:"', 'emit "context:"']
+        positions = [step.index(marker) for marker in order]
+        self.assertEqual(positions, sorted(positions), f"emission order must be {order}")
 
     def test_every_package_announces_itself(self) -> None:
         script = (
