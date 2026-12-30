@@ -204,27 +204,34 @@ jobs:
             echo "::error::the build failed before writing any output (setup step, not a recipe)"
             exit 0
           fi
-          # A few candid lines beat a wall of silence: the last error-looking
-          # lines of the failing leg, one annotation each.
-          grep -aE 'error:|Error |ERROR|failed|Failed|not found|No such file|termux_error_exit|abort' \
-            build-package-repository.log | tail -n 12 | while IFS= read -r line; do
-              echo "::error::${line:0:1800}"
-            done
-          # An error line alone rarely names the cause ("failed to load source for
-          # dependency X" hides the URL and the reason in the lines below it), so
-          # the first ERROR/error: line is reprinted with six lines of context.
-          first="$(grep -anE 'termux_error_exit|^ERROR|error:' build-package-repository.log | head -1 | cut -d: -f1)"
-          if [[ -n "${first:-}" ]]; then
-            start=$(( first > 3 ? first - 3 : 1 ))
-            echo "::error::leg ${ARCH}/${GROUP}: first error with context (line ${start}+):"
-            sed -n "${start},$(( first + 6 ))p" build-package-repository.log | while IFS= read -r line; do
-              echo "::error::ctx ${line:0:1800}"
-            done
+          # GitHub keeps only a handful of annotations per check run (a dozen, in
+          # practice) and silently drops the rest, so the READ-ONLY channel this
+          # sandbox has — check-runs/annotations, because job logs and artifacts
+          # both resolve to a blocked host — must not spend those few on noise.
+          # The tail of the log is the most informative thing there is: it holds
+          # the command that failed and why. Print it first, packed several lines
+          # per annotation (%0A = newline inside a workflow-command message), and
+          # keep every later annotation below the cap.
+          lines="$(wc -l < build-package-repository.log)"
+          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; the last 45 follow, packed"
+          # Escape the log for a workflow-command message: % first, then CR/LF.
+          pack() {
+            sed -e 's/%/%25/g' -e 's/\r$//' \
+              | awk '{ printf "%s%%0A", $0 } END { if (NR == 0) printf "(empty)"; printf "\n" }'
+          }
+          tail -n 45 build-package-repository.log | head -n 15 | pack | \
+            while IFS= read -r payload; do echo "::error::tail 45-31 ${payload}"; done
+          tail -n 30 build-package-repository.log | head -n 15 | pack | \
+            while IFS= read -r payload; do echo "::error::tail 30-16 ${payload}"; done
+          tail -n 15 build-package-repository.log | pack | \
+            while IFS= read -r payload; do echo "::error::tail 15-1 ${payload}"; done
+          # Then the two things a tail can miss on a long leg: which package the
+          # build was on, and the only genuinely fatal lines in the whole log.
+          echo "::error::last package banners: $(grep -a '^===== building ' build-package-repository.log | tail -n 3 | tr '\n' ' ' | cut -c1-1500)"
+          fatal="$(grep -aE 'configure: error:|CMake Error|make(\[[0-9]+\])?: \*\*\*|^ERROR:|termux_error_exit|^error: ' build-package-repository.log | tail -n 3 | tr '\n' ' ' | cut -c1-1500)"
+          if [[ -n "$fatal" ]]; then
+            echo "::error::fatal lines: ${fatal}"
           fi
-          echo "::error::leg ${ARCH}/${GROUP} failed — the last 20 lines were:"
-          tail -n 20 build-package-repository.log | while IFS= read -r line; do
-            echo "::error::tail ${line:0:1800}"
-          done
 
       - name: Keep the failing build log as an artifact
         if: failure()

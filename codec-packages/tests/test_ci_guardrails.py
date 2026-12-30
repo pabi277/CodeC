@@ -200,6 +200,40 @@ class PackageGroupSplitTest(unittest.TestCase):
         self.assertIn("unknown package group", proc.stderr)
 
 
+class FailureChannelTest(unittest.TestCase):
+    """The only channel this sandbox can read back is check-runs annotations.
+
+    Job logs and artifacts both resolve to a host the sandbox cannot reach, and
+    GitHub silently drops all but a dozen annotations per check run. So the
+    failure step must spend its annotations on the *tail* of the log — packed,
+    several lines per message — and every package must announce itself first.
+    """
+
+    def test_failure_step_packs_the_log_tail(self) -> None:
+        workflow = (
+            REPO_ROOT / ".github" / "workflows" / "package-repository.yml"
+        ).read_text()
+        step = workflow[workflow.index("Name the build failure"):]
+        self.assertIn("the last 45 follow, packed", step)
+        self.assertIn("pack()", step)
+        # %0A packing keeps a dozen annotations' worth of log reachable.
+        self.assertIn("%0A", step)
+        # The tail is emitted before the pattern greps, because the cap is
+        # applied in emission order.
+        self.assertLess(step.index("tail 15-1"), step.index("fatal lines"))
+
+    def test_every_package_announces_itself(self) -> None:
+        script = (
+            REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh"
+        ).read_text()
+        self.assertIn('echo "===== building $package for $ARCH ====="', script)
+        workflow = (
+            REPO_ROOT / ".github" / "workflows" / "package-repository.yml"
+        ).read_text()
+        # The failure step greps the same banner the script prints.
+        self.assertIn("^===== building ", workflow)
+
+
 class PinnedBuilderImageTest(unittest.TestCase):
     """The builder image is part of the pin (Phase 108.1 fix, run 52711072348).
 

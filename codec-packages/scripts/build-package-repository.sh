@@ -94,6 +94,10 @@ rm -rf "$SRC/output" "$SRC/debs"
 
 build_one() {
   local package="$1"
+  # The banner is what makes a failed leg name the package it died on: the tail
+  # of the build log is otherwise an anonymous wall of compiler output, and the
+  # workflow's failure step greps exactly this line.
+  echo "===== building $package for $ARCH ====="
   if [[ "${CODEC_USE_DOCKER:-1}" == "1" ]]; then
     if [[ ! -x "$SRC/scripts/run-docker.sh" ]]; then
       echo "build-package-repository: official run-docker.sh is missing" >&2
