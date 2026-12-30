@@ -1,0 +1,1231 @@
+{
+ "readOn": "2026-12-30",
+ "ref": "1bbe66903526df2e8af51e704316bc68ede72603",
+ "roots": {
+  "7zip": {
+   "build_depends": "dos2unix",
+   "chunk": "K2",
+   "depends": "",
+   "dir": "packages",
+   "license": "LGPL-2.1, BSD 3-Clause, BSD 2-Clause",
+   "srcurl": "(",
+   "version": "26.02"
+  },
+  "age": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://github.com/FiloSottile/age/archive/refs/tags/v${TERMUX_PKG_VERSION:2}.tar.gz",
+   "version": "1:1.3.1"
+  },
+  "aria2": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "libc++, c-ares, openssl, libxml2, zlib",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/aria2/aria2/releases/download/release-${TERMUX_PKG_VERSION}/aria2-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "1.37.0"
+  },
+  "atomicparsley": {
+   "build_depends": "",
+   "chunk": "K14",
+   "depends": "libc++, zlib",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/wez/atomicparsley/archive/${TERMUX_PKG_VERSION:2}.tar.gz",
+   "version": "1:20240608.083822.1ed9031"
+  },
+  "bash-completion": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "bash",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/scop/bash-completion/releases/download/${TERMUX_PKG_VERSION}/bash-completion-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "2.18.0"
+  },
+  "bc": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "readline,flex",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/bc/bc-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.08.2"
+  },
+  "binutils": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "libc++, zlib, zstd",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/binutils/binutils-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "2.47"
+  },
+  "bison": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "m4",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/bison/bison-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "3.8.2"
+  },
+  "cabextract": {
+   "build_depends": "",
+   "chunk": "K8",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://cabextract.org.uk/cabextract-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "1.11"
+  },
+  "ccache": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "fmt, libandroid-spawn, libc++, libhiredis, xxhash, zlib, zstd",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://github.com/ccache/ccache/releases/download/v$TERMUX_PKG_VERSION/ccache-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "4.13.6"
+  },
+  "cmake": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "libarchive, libc++, libcurl, libexpat, jsoncpp, libuv, rhash, zlib",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://www.cmake.org/files/v${TERMUX_PKG_VERSION:0:3}/cmake-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.4.2"
+  },
+  "cpio": {
+   "build_depends": "",
+   "chunk": "K8",
+   "depends": "tar",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/cpio/cpio-$TERMUX_PKG_VERSION.tar.bz2",
+   "version": "2.15"
+  },
+  "cscope": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "ncurses",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://fossies.org/linux/misc/cscope-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "15.9"
+  },
+  "ctags": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "libiconv, libjansson, libxml2, libyaml",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/universal-ctags/ctags/archive/refs/tags/v${TERMUX_PKG_VERSION:2}.tar.gz",
+   "version": "2:6.2.1"
+  },
+  "dialog": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "libandroid-support, ncurses",
+   "dir": "packages",
+   "license": "LGPL-2.1",
+   "srcurl": "https://invisible-island.net/archives/dialog/dialog-${TERMUX_PKG_VERSION}.tgz",
+   "version": "1.3-20260721"
+  },
+  "dnsutils": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "cmocka, json-c, krb5, libandroid-execinfo, libandroid-glob, libcap, libnghttp2, liburcu, libuv, libxml2, openssl, readline, resolv-conf, zlib",
+   "dir": "packages",
+   "license": "MPL-2.0",
+   "srcurl": "https://downloads.isc.org/isc/bind9/${TERMUX_PKG_VERSION}/bind-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "9.20.27"
+  },
+  "dos2unix": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "libandroid-support",
+   "dir": "packages",
+   "license": "BSD 2-Clause",
+   "srcurl": "https://waterlander.net/dos2unix/files/dos2unix-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "7.5.6"
+  },
+  "doxygen": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "libc++, libiconv",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/doxygen/doxygen/archive/refs/tags/Release_${TERMUX_PKG_VERSION//./_}.tar.gz",
+   "version": "1.18.0"
+  },
+  "dust": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "Apache-2.0",
+   "srcurl": "https://github.com/bootandy/dust/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.2.5"
+  },
+  "e2fsprogs": {
+   "build_depends": "",
+   "chunk": "K8",
+   "depends": "libarchive, libblkid, libuuid",
+   "dir": "packages",
+   "license": "GPL-2.0, LGPL-2.0",
+   "srcurl": "https://www.kernel.org/pub/linux/kernel/people/tytso/e2fsprogs/v$TERMUX_PKG_VERSION/e2fsprogs-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "1.47.4"
+  },
+  "entr": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "",
+   "dir": "packages",
+   "license": "ISC",
+   "srcurl": "https://eradman.com/entrproject/code/entr-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "5.8"
+  },
+  "exiftool": {
+   "build_depends": "",
+   "chunk": "K14",
+   "depends": "perl",
+   "dir": "packages",
+   "license": "Artistic-License-2.0",
+   "srcurl": "https://github.com/exiftool/exiftool/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "13.59"
+  },
+  "eza": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "libgit2",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/eza-community/eza/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.23.5"
+  },
+  "fastfetch": {
+   "build_depends": "chafa, dbus, freetype, glib, imagemagick, libandroid-wordexp-static, libelf, libxcb, libxrandr, mesa-dev, ocl-icd, opencl-headers, pulseaudio, vulkan-headers, vulkan-loader-generic, zlib",
+   "chunk": "K16",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/fastfetch-cli/fastfetch/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.67.1"
+  },
+  "ffmpeg": {
+   "build_depends": "opencl-headers, vulkan-headers",
+   "chunk": "K14",
+   "depends": "fontconfig, freetype, fribidi, game-music-emu, glslang, harfbuzz, libaom, libandroid-glob, libandroid-stub, libass, libbluray, libbs2b, libbz2, libdav1d, libdvdnav, libdvdread, libiconv, libjxl, liblzma, libmysofa, libmp3lame, libopencore-amr, libopenmpt, libopus, libplacebo, librav1e, libsoxr, libsrt, libssh, libtheora, libv4l, libvidstab, libvmaf, libvo-amrwbenc, libvorbis, libvpx, libwebp, libx264, libx265, libxml2, libzimg, libzmq, littlecms, ocl-icd, openssl, rubberband, svt-av1, vulkan-icd, xvidcore, zlib",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://www.ffmpeg.org/releases/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "8.1.2"
+  },
+  "findutils": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "libandroid-support",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/findutils/findutils-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "4.10.0"
+  },
+  "fish": {
+   "build_depends": "python",
+   "chunk": "K1",
+   "depends": "bc, libandroid-support, libc++, mandoc, ncurses, ncurses-utils, pcre2",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/fish-shell/fish-shell/releases/download/$TERMUX_PKG_VERSION/fish-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "4.8.1"
+  },
+  "flex": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "m4",
+   "dir": "packages",
+   "license": "BSD 2-Clause",
+   "srcurl": "https://github.com/westes/flex/releases/download/v${TERMUX_PKG_VERSION}/flex-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.6.4"
+  },
+  "fzf": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "bash, findutils, ncurses-utils",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/junegunn/fzf/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.74.3"
+  },
+  "gdb": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "guile, libc++, libexpat, libgmp, libiconv, liblzma, libmpfr, libthread-db, ncurses, python, readline, zlib, zstd",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/gdb/gdb-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "16.3"
+  },
+  "gettext": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "attr, libc++, libiconv, libunistring, libxml2, ncurses",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/gettext/gettext-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "1.0"
+  },
+  "gh": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/cli/cli/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.97.0"
+  },
+  "ghostscript": {
+   "build_depends": "aosp-libs, libexpat",
+   "chunk": "K15",
+   "depends": "fontconfig, freetype, jbig2dec, leptonica, libandroid-support, libc++, libiconv, libidn, libjpeg-turbo, libpng, libtiff, littlecms, openjpeg, zlib",
+   "dir": "packages",
+   "license": "AGPL-3.0-or-later",
+   "srcurl": "https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs${TERMUX_PKG_VERSION//.}/ghostpdl-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "10.07.1"
+  },
+  "git-crypt": {
+   "build_depends": "",
+   "chunk": "K9",
+   "depends": "git, libc++, openssl",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://www.agwa.name/projects/git-crypt/downloads/git-crypt-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.8.0"
+  },
+  "git-lfs": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/git-lfs/git-lfs/archive/refs/tags/v$TERMUX_PKG_VERSION.tar.gz",
+   "version": "3.7.1"
+  },
+  "gitui": {
+   "build_depends": "",
+   "chunk": "K9",
+   "depends": "libgit2, libssh2, openssl, zlib",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/gitui-org/gitui/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.28.1"
+  },
+  "global": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "coreutils, ncurses, libltdl",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/global/global-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "6.7"
+  },
+  "glow": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/charmbracelet/glow/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "3.0.0"
+  },
+  "golang": {
+   "build_depends": "",
+   "chunk": "K10",
+   "depends": "clang",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://go.dev/dl/go${TERMUX_PKG_VERSION#*:}.src.tar.gz",
+   "version": "3:1.26.5"
+  },
+  "guile": {
+   "build_depends": "libtool",
+   "chunk": "K10",
+   "depends": "libandroid-spawn, libandroid-support, libffi, libgc, libgmp, libiconv, libunistring, ncurses, readline",
+   "dir": "packages",
+   "license": "LGPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/guile/guile-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "3.0.11"
+  },
+  "html2text": {
+   "build_depends": "",
+   "chunk": "K15",
+   "depends": "libc++, libiconv",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://gitlab.com/grobian/html2text/-/archive/v${TERMUX_PKG_VERSION:2}/html2text-v${TERMUX_PKG_VERSION:2}.tar.gz",
+   "version": "1:2.4.0"
+  },
+  "hub": {
+   "build_depends": "",
+   "chunk": "K9",
+   "depends": "git",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/github/hub/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.14.2"
+  },
+  "imagemagick": {
+   "build_depends": "",
+   "chunk": "K16",
+   "depends": "djvulibre, fftw, fontconfig, freetype, gdk-pixbuf, ghostscript, glib, graphviz, harfbuzz, imath, jbig2dec, libandroid-support, libbz2, libc++, libcairo, libheif, libjpeg-turbo, libjxl, liblqr, libltdl, liblzma, libpng, libraqm, libraw, librsvg, libtiff, libwebp, libx11, libxext, libxml2, libzip, littlecms, openexr, openjpeg, pango, zlib",
+   "dir": "packages",
+   "license": "ImageMagick",
+   "srcurl": "https://github.com/ImageMagick/ImageMagick/archive/refs/tags/${TERMUX_PKG_VERSION%.*}-${TERMUX_PKG_VERSION##*.}.tar.gz",
+   "version": "7.1.2.29"
+  },
+  "indent": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "libandroid-support",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/indent/indent-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "2.2.13"
+  },
+  "inetutils": {
+   "build_depends": "libandroid-glob",
+   "chunk": "K1",
+   "depends": "readline",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/inetutils/inetutils-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.7"
+  },
+  "inotify-tools": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/rvoicilas/inotify-tools/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.25.9.0"
+  },
+  "iperf3": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "openssl",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://github.com/esnet/iperf/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "3.21"
+  },
+  "joe": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "ncurses",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://sourceforge.net/projects/joe-editor/files/JOE%20sources/joe-${TERMUX_PKG_VERSION}/joe-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.6"
+  },
+  "jq": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "oniguruma",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/jqlang/jq/releases/download/jq-$TERMUX_PKG_VERSION/jq-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "1.8.2"
+  },
+  "kotlin": {
+   "build_depends": "",
+   "chunk": "K10",
+   "depends": "openjdk-21",
+   "dir": "packages",
+   "license": "Apache-2.0",
+   "srcurl": "https://github.com/JetBrains/kotlin/releases/download/v${TERMUX_PKG_VERSION}/kotlin-compiler-${TERMUX_PKG_VERSION}.zip",
+   "version": "2.4.10"
+  },
+  "lazygit": {
+   "build_depends": "",
+   "chunk": "K9",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/jesseduffield/lazygit/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.64.1"
+  },
+  "lf": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/gokcehan/lf/archive/refs/tags/r${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "42"
+  },
+  "lftp": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "libandroid-support, libc++, libexpat, libiconv, openssl, readline, libidn2, zlib",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "http://lftp.yar.ru/ftp/lftp-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "4.9.2"
+  },
+  "libcurl": {
+   "build_depends": "",
+   "chunk": "K16",
+   "depends": "libnghttp2, libnghttp3, libngtcp2, libssh2, openssl (>= 1:3.2.1-1), zlib",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/curl/curl/releases/download/curl-${TERMUX_PKG_VERSION//./_}/curl-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "8.21.0"
+  },
+  "liblzma": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "",
+   "dir": "packages",
+   "license": "LGPL-2.1, GPL-2.0, GPL-3.0",
+   "srcurl": "https://github.com/tukaani-project/xz/releases/download/v$TERMUX_PKG_VERSION/xz-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "5.8.3"
+  },
+  "libsqlite": {
+   "build_depends": "tcl",
+   "chunk": "K16",
+   "depends": "zlib",
+   "dir": "packages",
+   "license": "Public Domain",
+   "srcurl": "https://www.sqlite.org/${_SQLITE_YEAR}/sqlite-src-$(sed 's/\\./''/; s/\\./0/' <<< ",
+   "version": "3.53.4"
+  },
+  "libwebp": {
+   "build_depends": "",
+   "chunk": "K14",
+   "depends": "giflib, libjpeg-turbo, libpng, libtiff, zlib",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://github.com/webmproject/libwebp/archive/refs/tags/v$TERMUX_PKG_VERSION.tar.gz",
+   "version": "1.6.0"
+  },
+  "libxml2": {
+   "build_depends": "doxygen, python, readline",
+   "chunk": "K15",
+   "depends": "libandroid-glob, libiconv, libicu, zlib",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://download.gnome.org/sources/libxml2/${TERMUX_PKG_VERSION%.*}/libxml2-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "2.15.3"
+  },
+  "lsof": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "libandroid-support, libtirpc",
+   "dir": "packages",
+   "license": "custom",
+   "srcurl": "https://github.com/lsof-org/lsof/archive/refs/tags/${TERMUX_PKG_VERSION}/lsof-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.99.7"
+  },
+  "ltrace": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "libc++, libelf, libdw",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://gitlab.com/cespedes/ltrace/-/archive/${TERMUX_PKG_VERSION:2}/ltrace-${TERMUX_PKG_VERSION:2}.tar.gz",
+   "version": "1:0.8.1"
+  },
+  "lua-language-server": {
+   "build_depends": "",
+   "chunk": "K16",
+   "depends": "binutils, libandroid-spawn, libc++",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "git+https://github.com/sumneko/lua-language-server",
+   "version": "3.19.1"
+  },
+  "lua51": {
+   "build_depends": "readline",
+   "chunk": "K10",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://www.lua.org/ftp/lua-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "5.1.5"
+  },
+  "lynx": {
+   "build_depends": "",
+   "chunk": "K15",
+   "depends": "brotli, libiconv, ncurses, openssl, libbz2, libidn, zlib",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://invisible-mirror.net/archives/lynx/tarballs/lynx${TERMUX_PKG_VERSION}.tar.bz2",
+   "version": "2.9.2"
+  },
+  "mandoc": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "less, libandroid-glob, zlib",
+   "dir": "packages",
+   "license": "ISC, BSD 2-Clause, BSD 3-Clause",
+   "srcurl": "http://mdocml.bsd.lv/snapshots/mandoc-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.14.6"
+  },
+  "mc": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "glib, libandroid-support, libssh2, ncurses, which",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://github.com/MidnightCommander/mc/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.8.33"
+  },
+  "mediainfo": {
+   "build_depends": "",
+   "chunk": "K14",
+   "depends": "libandroid-support, libc++, libmediainfo, libzen",
+   "dir": "packages",
+   "license": "BSD 2-Clause",
+   "srcurl": "https://github.com/MediaArea/MediaInfo/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "26.05"
+  },
+  "mg": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "libbsd, ncurses",
+   "dir": "packages",
+   "license": "Public Domain",
+   "srcurl": "https://github.com/hboetes/mg/archive/$TERMUX_PKG_VERSION.tar.gz",
+   "version": "20260719"
+  },
+  "micro": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "git+https://github.com/zyedidia/micro",
+   "version": "2.0.15"
+  },
+  "moreutils": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "perl",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "git+https://git.joeyh.name/git/moreutils.git",
+   "version": "0.70"
+  },
+  "mosh": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "abseil-cpp, libandroid-support, libc++, libprotobuf, ncurses, openssl, openssh | dropbear",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://github.com/mobile-shell/mosh/releases/download/mosh-${TERMUX_PKG_VERSION}/mosh-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.4.0"
+  },
+  "most": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "slang",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/jedsoft/most/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "5.2.0"
+  },
+  "mtools": {
+   "build_depends": "",
+   "chunk": "K8",
+   "depends": "libandroid-support, libiconv",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/mtools/mtools-${TERMUX_PKG_VERSION}.tar.lz",
+   "version": "4.0.49"
+  },
+  "ncdu": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "libandroid-support, ncurses",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://dev.yorhel.nl/download/ncdu-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.22"
+  },
+  "ne": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "libandroid-support, ncurses",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://github.com/vigna/ne/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "3.3.4"
+  },
+  "neovim": {
+   "build_depends": "",
+   "chunk": "K4",
+   "depends": "libandroid-support, libiconv, libmsgpack, libunibilium, libuv, libvterm (>= 1:0.3-0), lua51-lpeg, luajit, luv, tree-sitter, tree-sitter-parsers, utf8proc",
+   "dir": "packages",
+   "license": "Apache-2.0, VIM License",
+   "srcurl": "https://github.com/neovim/neovim/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.12.4"
+  },
+  "netcat-openbsd": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "libbsd",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://salsa.debian.org/debian/netcat-openbsd/-/archive/debian/${TERMUX_PKG_VERSION}/netcat-openbsd-debian-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.238-1"
+  },
+  "ninja": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "libandroid-spawn, libc++",
+   "dir": "packages",
+   "license": "Apache-2.0",
+   "srcurl": "https://github.com/ninja-build/ninja/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.13.2"
+  },
+  "nmap": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "libc++, lua54, libpcap, libssh2, openssl, pcre2, resolv-conf, zlib",
+   "dir": "packages",
+   "license": "custom",
+   "srcurl": "https://nmap.org/dist/nmap-${TERMUX_PKG_VERSION}.tar.bz2",
+   "version": "7.991"
+  },
+  "nnn": {
+   "build_depends": "",
+   "chunk": "K16",
+   "depends": "file, findutils, readline, wget, libandroid-support, lzip",
+   "dir": "packages",
+   "license": "BSD 2-Clause",
+   "srcurl": "https://github.com/jarun/nnn/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "5.3"
+  },
+  "openjdk-17": {
+   "build_depends": "cups, fontconfig, libxrandr, libxt, xorgproto, alsa-lib",
+   "chunk": "K10",
+   "depends": "libandroid-shmem, libandroid-spawn, libiconv, libjpeg-turbo, zlib, littlecms, alsa-plugins",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/openjdk/jdk17u/archive/refs/tags/jdk-${TERMUX_PKG_VERSION}-ga.tar.gz",
+   "version": "17.0.20"
+  },
+  "openjdk-21": {
+   "build_depends": "cups, fontconfig, libxrandr, libxt, xorgproto, alsa-lib",
+   "chunk": "K10",
+   "depends": "libandroid-shmem, libandroid-spawn, libiconv, libjpeg-turbo, zlib, littlecms, alsa-plugins",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/openjdk/jdk21u/archive/refs/tags/jdk-${TERMUX_PKG_VERSION}-ga.tar.gz",
+   "version": "21.0.12"
+  },
+  "openssh": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "krb5, ldns, libandroid-support, libedit, openssh-sftp-server, openssl, termux-auth, zlib",
+   "dir": "packages",
+   "license": "BSD",
+   "srcurl": "https://github.com/openssh/openssh-portable/archive/refs/tags/V_$(sed 's/\\./_/g; s/p/_P/g' <<< $TERMUX_PKG_VERSION).tar.gz",
+   "version": "10.5p1"
+  },
+  "openssl": {
+   "build_depends": "",
+   "chunk": "K16",
+   "depends": "ca-certificates, zlib",
+   "dir": "packages",
+   "license": "Apache-2.0",
+   "srcurl": "https://github.com/openssl/openssl/releases/download/openssl-${TERMUX_PKG_VERSION:2}/openssl-${TERMUX_PKG_VERSION:2}.tar.gz",
+   "version": "1:3.6.3"
+  },
+  "pandoc": {
+   "build_depends": "aosp-libs",
+   "chunk": "K16",
+   "depends": "libffi, libiconv, libgmp, lua54, zlib, libandroid-posix-semaphore, libandroid-utimes",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://hackage.haskell.org/package/pandoc-cli-$TERMUX_PKG_VERSION/pandoc-cli-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "3.10.1"
+  },
+  "parallel": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "perl",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/parallel/parallel-${TERMUX_PKG_VERSION}.tar.bz2",
+   "version": "20260622"
+  },
+  "parted": {
+   "build_depends": "",
+   "chunk": "K8",
+   "depends": "libblkid, libiconv, libuuid, ncurses, readline",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/parted/parted-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "3.6"
+  },
+  "patchelf": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "libc++",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://github.com/NixOS/patchelf/archive/refs/tags/$TERMUX_PKG_VERSION.tar.gz",
+   "version": "0.19.1"
+  },
+  "perl": {
+   "build_depends": "",
+   "chunk": "K10",
+   "depends": "libandroid-utimes",
+   "dir": "packages",
+   "license": "Artistic-License-2.0",
+   "srcurl": "(",
+   "version": "(5.42.2"
+  },
+  "pkg-config": {
+   "build_depends": "",
+   "chunk": "K5",
+   "depends": "glib",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://pkgconfig.freedesktop.org/releases/pkg-config-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.29.2"
+  },
+  "plantuml": {
+   "build_depends": "",
+   "chunk": "K10",
+   "depends": "openjdk-21",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://github.com/plantuml/plantuml/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.2026.2"
+  },
+  "poppler": {
+   "build_depends": "boost, boost-headers, g-ir-scanner, openjpeg-tools",
+   "chunk": "K15",
+   "depends": "fontconfig, freetype, glib, gpgme, gpgmepp, libc++, libcairo, libcurl, libiconv, libjpeg-turbo, libnspr, libnss, libpng, libtiff, littlecms, openjpeg, zlib",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://poppler.freedesktop.org/poppler-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "26.02.0"
+  },
+  "procps": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "ncurses",
+   "dir": "packages",
+   "license": "LGPL-2.0",
+   "srcurl": "https://sourceforge.net/projects/procps-ng/files/Production/procps-ng-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "3.3.17"
+  },
+  "psmisc": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "ncurses",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://fossies.org/linux/misc/psmisc-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "23.7"
+  },
+  "pv": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://www.ivarch.com/programs/sources/pv-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.11.0"
+  },
+  "qpdf": {
+   "build_depends": "",
+   "chunk": "K15",
+   "depends": "libc++, libjpeg-turbo, zlib",
+   "dir": "packages",
+   "license": "Apache-2.0",
+   "srcurl": "https://github.com/qpdf/qpdf/releases/download/v$TERMUX_PKG_VERSION/qpdf-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "12.4.0"
+  },
+  "rclone": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/rclone/rclone/releases/download/v${TERMUX_PKG_VERSION}/rclone-v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.75.0"
+  },
+  "re2c": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "libc++",
+   "dir": "packages",
+   "license": "Public Domain",
+   "srcurl": "https://github.com/skvadrik/re2c/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.5.1"
+  },
+  "restic": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "BSD",
+   "srcurl": "https://github.com/restic/restic/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.19.1"
+  },
+  "rsync": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "libiconv, liblz4, libpopt, openssh | dropbear, openssl, openssl-tool, xxhash, zlib, zstd",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://rsync.samba.org/ftp/rsync/src/rsync-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "3.5.0"
+  },
+  "rust": {
+   "build_depends": "wasi-libc",
+   "chunk": "K11",
+   "depends": "clang, libandroid-execinfo, libc++, libllvm (<< $TERMUX_LLVM_NEXT_MAJOR_VERSION), lld, openssl, zlib",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://static.rust-lang.org/dist/rustc-${TERMUX_PKG_VERSION}-src.tar.xz",
+   "version": "1.97.1"
+  },
+  "screen": {
+   "build_depends": "libcrypt",
+   "chunk": "K16",
+   "depends": "libandroid-support, ncurses, termux-auth",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/screen/screen-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "5.0.2"
+  },
+  "shellcheck": {
+   "build_depends": "aosp-libs",
+   "chunk": "K10",
+   "depends": "libffi, libgmp, libiconv",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://hackage.haskell.org/package/ShellCheck-${TERMUX_PKG_VERSION}/ShellCheck-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "0.11.0"
+  },
+  "shfmt": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "BSD 3-Clause",
+   "srcurl": "https://github.com/mvdan/sh/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "3.13.1"
+  },
+  "socat": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "openssl, readline",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "http://www.dest-unreach.org/socat/download/socat-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "1.8.1.3"
+  },
+  "sox": {
+   "build_depends": "",
+   "chunk": "K14",
+   "depends": "libandroid-glob, libao, libflac, libiconv, libid3tag, libltdl, libmad, libmagic, libmp3lame, libogg, libpng, libsndfile, libvorbis, opusfile, pulseaudio, zlib, wget",
+   "dir": "packages",
+   "license": "GPL-2.0, LGPL-2.1",
+   "srcurl": "https://downloads.sourceforge.net/project/sox/sox/${TERMUX_PKG_VERSION}/sox-${TERMUX_PKG_VERSION}.tar.bz2",
+   "version": "14.4.2"
+  },
+  "sshpass": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "http://downloads.sourceforge.net/project/sshpass/sshpass/${TERMUX_PKG_VERSION}/sshpass-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.10"
+  },
+  "starship": {
+   "build_depends": "zlib",
+   "chunk": "K1",
+   "depends": "",
+   "dir": "packages",
+   "license": "ISC",
+   "srcurl": "https://github.com/starship/starship/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.26.0"
+  },
+  "strace": {
+   "build_depends": "",
+   "chunk": "K7",
+   "depends": "libdw",
+   "dir": "packages",
+   "license": "LGPL-2.1-or-later, GPL-2.0",
+   "srcurl": "https://github.com/strace/strace/releases/download/v$TERMUX_PKG_VERSION/strace-$TERMUX_PKG_VERSION.tar.xz",
+   "version": "7.2"
+  },
+  "subversion": {
+   "build_depends": "",
+   "chunk": "K9",
+   "depends": "apr, apr-util, serf, libexpat, libsqlite, liblz4, utf8proc, zlib, libmagic",
+   "dir": "packages",
+   "license": "Apache-2.0",
+   "srcurl": "https://downloads.apache.org/subversion/subversion-${TERMUX_PKG_VERSION}.tar.bz2",
+   "version": "1.14.5"
+  },
+  "swig": {
+   "build_depends": "",
+   "chunk": "K6",
+   "depends": "libc++, pcre2, zlib",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://downloads.sourceforge.net/swig/swig-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "4.5.0"
+  },
+  "tcl": {
+   "build_depends": "",
+   "chunk": "K13",
+   "depends": "zlib",
+   "dir": "packages",
+   "license": "custom",
+   "srcurl": "https://downloads.sourceforge.net/project/tcl/Tcl/${TERMUX_PKG_VERSION}/tcl${TERMUX_PKG_VERSION}-src.tar.gz",
+   "version": "8.6.16"
+  },
+  "tidy": {
+   "build_depends": "",
+   "chunk": "K15",
+   "depends": "libxslt",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/htacg/tidy-html5/archive/refs/tags/${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "5.9.14-next"
+  },
+  "tig": {
+   "build_depends": "",
+   "chunk": "K9",
+   "depends": "git, libandroid-support, libiconv, ncurses, pcre2",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/jonas/tig/releases/download/tig-$TERMUX_PKG_VERSION/tig-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "2.6.1"
+  },
+  "tigervnc": {
+   "build_depends": "xorg-font-util, xorg-server, xorg-util-macros, xorgproto, xtrans",
+   "chunk": "K13",
+   "depends": "libandroid-shmem, libc++, libgmp, libgnutls, libjpeg-turbo, libnettle, libpixman, libx11, libxau, libxdamage, libxdmcp, libxext, libxfixes, libxfont2, libxrandr, libxshmfence, libxtst, opengl, openssl, perl, xkeyboard-config, xorg-xauth, xorg-xkbcomp, zlib",
+   "dir": "x11-packages",
+   "license": "GPL-2.0",
+   "srcurl": "(",
+   "version": "(1.16.2"
+  },
+  "time": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-3.0",
+   "srcurl": "https://mirrors.kernel.org/gnu/time/time-$TERMUX_PKG_VERSION.tar.gz",
+   "version": "1.9"
+  },
+  "tk": {
+   "build_depends": "",
+   "chunk": "K13",
+   "depends": "fontconfig, libx11, libxft, libxss, tcl",
+   "dir": "packages",
+   "license": "custom",
+   "srcurl": "https://downloads.sourceforge.net/sourceforge/tcl/tk${TERMUX_PKG_VERSION}-src.tar.gz",
+   "version": "8.6.14"
+  },
+  "tokei": {
+   "build_depends": "",
+   "chunk": "K12",
+   "depends": "",
+   "dir": "packages",
+   "license": "Apache-2.0, MIT",
+   "srcurl": "https://github.com/XAMPPRocky/tokei/archive/refs/tags/v$TERMUX_PKG_VERSION.tar.gz",
+   "version": "14.0.0"
+  },
+  "traceroute": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://downloads.sourceforge.net/project/traceroute/traceroute/traceroute-${TERMUX_PKG_VERSION}/traceroute-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.1.6"
+  },
+  "unar": {
+   "build_depends": "",
+   "chunk": "K8",
+   "depends": "libandroid-utimes, libbz2, libc++, libgnustep-base, libicu, libwavpack, zlib",
+   "dir": "packages",
+   "license": "LGPL-2.1",
+   "srcurl": "(https://github.com/MacPaw/XADMaster/archive/refs/tags/v${TERMUX_PKG_VERSION}/XADMaster-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "()"
+  },
+  "unrar": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "libandroid-support, libc++",
+   "dir": "packages",
+   "license": "non-free",
+   "srcurl": "https://www.rarlab.com/rar/unrarsrc-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "7.2.7"
+  },
+  "unzip": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "libbz2",
+   "dir": "packages",
+   "license": "BSD",
+   "srcurl": "https://downloads.sourceforge.net/infozip/unzip60.tar.gz",
+   "version": "6.0"
+  },
+  "util-linux": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "libandroid-glob, libandroid-posix-semaphore, libcap-ng, libsmartcols, ncurses, zlib",
+   "dir": "packages",
+   "license": "GPL-3.0-or-later, GPL-2.0-or-later, LGPL-2.1-or-later, BSD 3-Clause, BSD, ISC",
+   "srcurl": "https://www.kernel.org/pub/linux/utils/util-linux/v${TERMUX_PKG_VERSION:0:4}/util-linux-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "2.42.1"
+  },
+  "vim": {
+   "build_depends": "luajit, perl, python, ruby, tcl",
+   "chunk": "K4",
+   "depends": "libiconv, libsodium, ncurses",
+   "dir": "packages",
+   "license": "VIM License",
+   "srcurl": "https://github.com/vim/vim/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "9.2.0950"
+  },
+  "w3m": {
+   "build_depends": "imlib2, libsixel",
+   "chunk": "K15",
+   "depends": "libgc, ncurses, openssl, zlib",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://git.sr.ht/~rkta/w3m/archive/v$TERMUX_PKG_VERSION.tar.gz",
+   "version": "0.5.6"
+  },
+  "websocat": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "openssl",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/vi/websocat/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.14.1"
+  },
+  "which": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "",
+   "dir": "packages",
+   "license": "GPL-2.0-or-later",
+   "srcurl": "https://mirrors.kernel.org/gnu/which/which-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.25"
+  },
+  "whois": {
+   "build_depends": "",
+   "chunk": "K3",
+   "depends": "libcrypt, libiconv, libidn2",
+   "dir": "packages",
+   "license": "GPL-2.0",
+   "srcurl": "https://github.com/rfc1036/whois/archive/refs/tags/v$TERMUX_PKG_VERSION.tar.gz",
+   "version": "5.6.6"
+  },
+  "xkeyboard-config": {
+   "build_depends": "python",
+   "chunk": "K13",
+   "depends": "",
+   "dir": "x11-packages",
+   "license": "HPND, MIT",
+   "srcurl": "https://gitlab.freedesktop.org/xkeyboard-config/xkeyboard-config/-/archive/xkeyboard-config-${TERMUX_PKG_VERSION}/xkeyboard-config-xkeyboard-config-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "2.48"
+  },
+  "xmlstarlet": {
+   "build_depends": "",
+   "chunk": "K15",
+   "depends": "libxslt, libxml2",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "http://downloads.sourceforge.net/project/xmlstar/xmlstarlet/${TERMUX_PKG_VERSION}/xmlstarlet-${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "1.6.1"
+  },
+  "xorg-server": {
+   "build_depends": "mesa-dev",
+   "chunk": "K13",
+   "depends": "libandroid-shmem, libdrm, libpciaccess, libpixman, libx11, libxau, libxcvt, libxfont2, libxinerama, libxkbfile, libxshmfence, opengl, openssl, xkeyboard-config, xorg-protocol-txt, xorg-xkbcomp",
+   "dir": "x11-packages",
+   "license": "MIT",
+   "srcurl": "https://xorg.freedesktop.org/releases/individual/xserver/xorg-server-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "21.1.16"
+  },
+  "xorg-xauth": {
+   "build_depends": "xorg-util-macros",
+   "chunk": "K13",
+   "depends": "libx11, libxau, libxext, libxmu",
+   "dir": "x11-packages",
+   "license": "MIT",
+   "srcurl": "https://xorg.freedesktop.org/releases/individual/app/xauth-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "1.1.5"
+  },
+  "yq": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/mikefarah/yq/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz",
+   "version": "4.53.6"
+  },
+  "zig": {
+   "build_depends": "",
+   "chunk": "K16",
+   "depends": "resolv-conf",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://ziglang.org/download/${TERMUX_PKG_VERSION}/zig-bootstrap-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "0.16.0"
+  },
+  "zip": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "libandroid-support, libbz2",
+   "dir": "packages",
+   "license": "BSD",
+   "srcurl": "https://downloads.sourceforge.net/infozip/zip${TERMUX_PKG_VERSION/.}.tar.gz",
+   "version": "3.0"
+  },
+  "zoxide": {
+   "build_depends": "",
+   "chunk": "K2",
+   "depends": "",
+   "dir": "packages",
+   "license": "MIT",
+   "srcurl": "https://github.com/ajeetdsouza/zoxide/archive/refs/tags/v$TERMUX_PKG_VERSION.tar.gz",
+   "version": "0.10.0"
+  },
+  "zsh": {
+   "build_depends": "",
+   "chunk": "K1",
+   "depends": "libandroid-support, libcap, ncurses, termux-tools, pcre2",
+   "dir": "packages",
+   "license": "custom",
+   "srcurl": "https://www.zsh.org/pub/zsh-${TERMUX_PKG_VERSION}.tar.xz",
+   "version": "5.9.2"
+  }
+ },
+ "what": "Every Phase 108 planned root's recipe metadata, read from termux/termux-packages at TERMUX_PACKAGES_REF on 2026-12-30 while k16_heavy was building. Evidence for the census' pre-flight risk map (\u00a77); regenerable with the same gh api calls."
+}

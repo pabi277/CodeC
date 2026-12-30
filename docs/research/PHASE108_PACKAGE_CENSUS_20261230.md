@@ -364,3 +364,68 @@ pass caught twelve of them): `valgrind`, `meson`, `httpie`, `yt-dlp`, `tcpdump`,
   (`pandoc`: Haskell; `zig`: size). Its part doc names the split trigger — a leg past ~4 h
   splits the chunk into `k16_additions` + `k16_heavy` — so the 6-hour ceiling is never the
   thing that decides it.
+
+## 7. Pre-flight risk map — the classes that already cost K1 dispatches
+
+Written 2026-12-30 while `k16_heavy` was building, by reading every planned root's `build.sh`
+at the pin (137 roots scanned, 136 found; the one miss is the literal string `custom` that the
+census text quotes, not a package). The point is to stop discovering these classes one burned
+dispatch at a time: K1's six reds were exactly this list showing up unannounced.
+
+### 7.1 `git+` sources — the fish/codeberg class (3 roots)
+
+| Root | Chunk | Git host |
+|---|---|---|
+| `moreutils` | K2 | `git.joeyh.name` |
+| `micro` | K4 | github.com |
+| `lua-language-server` | K16 | github.com |
+
+`k16_additions` proved the two github ones build inside the image as-is (run `52775270569`).
+`moreutils` is the one to watch: a single-maintainer git host, and K2 is the first chunk that
+touches it. **Rule:** if a `git+` fetch fails, move the host — never the commit — exactly as the
+fish/codeberg fix did (the revision SHA-1 is what cargo/git verifies).
+
+### 7.2 Single-maintainer download hosts — the zsh `pub/old` class
+
+These roots download from one small host each (the list is from `TERMUX_PKG_SRCURL` at the pin,
+minus github/GNU/kernel.org/npm/crates): `zsh` (www.zsh.org — *already hit*, 5.9.2 moved to
+`/pub/old`), `mandoc` (mdocml.bsd.lv), `dialog` (invisible-island.net), `which`
+(waterlander.net), `unrar` (www.rarlab.com), `ncdu` (dev.yorhel.nl), `pv` (www.ivarch.com),
+`moreutils` (above), `rsync` (rsync.samba.org), `lftp` (lftp.yar.ru), `entr` (eradman.com),
+`cabextract` (cabextract.org.uk), `git-crypt` (www.agwa.name), `dnsutils` (downloads.isc.org),
+`dpkg` (salsa.debian.org), `nmap` (nmap.org), `cmake` (www.cmake.org), `pkg-config`
+(pkgconfig.freedesktop.org), `xz`/`dialog` (fossies.org), two `gitlab.com` projects and one
+`git.sr.ht` project, `pandoc` (hackage.haskell.org), `rust` (static.rust-lang.org), `zig`
+(ziglang.org), `ffmpeg` (www.ffmpeg.org), `poppler` (poppler.freedesktop.org), `sqlite`
+(www.sqlite.org).
+
+The machine-readable evidence for all of this — version, `SRCURL`, `DEPENDS`,
+`BUILD_DEPENDS`, licence and recipe directory per root — is
+[`PHASE108_PIN_RECIPE_SCAN_20261230.json`](PHASE108_PIN_RECIPE_SCAN_20261230.json), so a later
+chunk can re-check a host without re-reading 136 recipes.
+
+`which` and `dialog` are already in K1 and **did** download, which is why this is a watch-list
+and not a rejection list. **Rule (TROUBLESHOOTING §78):** fix a 404 with a narrow, hash-proved
+rewrite in `apply-recipe-overrides.sh`; never swap in a mirror whose hash we cannot match.
+
+### 7.3 Exotic build toolchains (3 roots)
+
+`shellcheck` (K10), `ghostscript` (K15) and `pandoc` (K16) build with **`aosp-libs`** — the
+Haskell/NDK glue that made `shellcheck` the census' named uncertainty. `ghostscript` joining
+that list is new information: K15 is heavier than its estimate implies.
+
+### 7.4 Licences that need the "unmodified" sentence in their part doc (10 roots)
+
+`unrar` (**non-free**), `nmap` (**custom**, NPSL), `lsof` (**custom**), `vim`/`neovim`
+(**VIM licence**), `perl`/`exiftool` (**Artistic-2.0**), `ghostscript` (**AGPL-3.0-or-later**),
+`imagemagick` (**ImageMagick licence**), `tcl`/`tk` (**custom**, BSD-like), `zsh` (**custom**,
+MIT-like), `xkeyboard-config` (HPND/MIT). Every one is redistributed byte-unmodified, as Termux
+does; none is linked into CodeC. Usual rule: the part doc names the licence before the chunk is
+dispatched, not after.
+
+### 7.5 Recipe location
+
+Four planned roots live in `x11-packages/`, not `packages/`: `tigervnc`, `xorg-server`,
+`xorg-xauth`, `xkeyboard-config` — all K13, all already recorded there as that chunk's build
+risk. The other 132 come from `packages/`.
+
