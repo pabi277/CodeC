@@ -254,7 +254,7 @@ PDF and HTML on a phone: `pdftotext`/`pdftoppm` (poppler), `qpdf` to repair or s
 unmodified, and CodeC links none of it. Smoke: `pdftotext -v`, `qpdf --version`, `xmllint
 --version`, `lynx -version`. Estimated 60–100 min/arch.
 
-### K16 · additions — 10 roots — *owner-requested 2026-12-30*
+### K16 · additions — 10 roots, two dispatch groups — *owner-requested 2026-12-30*
 
 `imagemagick` `fastfetch` `nnn` `screen` `lua-language-server` `libcurl` `openssl`
 `libsqlite` `pandoc` `zig`
@@ -275,16 +275,31 @@ retrofitted into a chunk that already ran. Three groups of work:
   out), `screen` (the other multiplexer, for people who do not want `tmux`), and
   `lua-language-server` (LSP for Lua in the editor, the same shape as the CSS/JSON servers
   Phase 106 ships).
-- **Two heavy builds, in the same chunk and flagged, not smuggled.** `pandoc` is a **Haskell**
-  build (same risk class as `shellcheck` in K10) and `zig` is a large toolchain with large
-  artifacts. If the leg passes ~4 h/arch, the recorded fallback is the `llvm` precedent: split
-  this chunk into `k16_additions` (the eight small ones) and `k16_heavy` (`pandoc`, `zig`)
-  rather than let it approach the 6-hour ceiling.
+- **The chunk is split into two dispatch groups — decided before the first dispatch, from the
+  recipes, not from a red leg.** Reading each `build.sh` at the pin (§5.1) showed the cost is
+  **not** where the owner's list implies:
+
+  | Root | What the pin actually says | Verdict |
+  |---|---|---|
+  | `imagemagick` | **36 runtime dependencies**: `ghostscript`, `graphviz`, `djvulibre`, `libheif`, `libjxl`, `gdk-pixbuf`, `libcairo`, `fontconfig`, … | heavy |
+  | `fastfetch` | `BUILD_DEPENDS` pulls `imagemagick`, `chafa`, `dbus`, `freetype`, `glib` and the **X11/GL header** packages (`libxcb`, `libxrandr`, `mesa-dev`, `vulkan-headers`, `vulkan-loader-generic`) | heavy |
+  | `pandoc` | `pandoc-cli` from hackage, **cabal** build with `aosp-libs` — the `shellcheck` risk class | heavy |
+  | `zig` | `zig-bootstrap` from source, large artifacts | heavy |
+  | `libcurl`, `openssl`, `libsqlite` | already in the closure (promotions); one rebuild each | light |
+  | `nnn`, `screen`, `lua-language-server` | small; `screen` adds a `termux-auth` edge (the same GPL-3 source-built package K3 needs for `openssh`); `lua-language-server` builds from a **git** source | light |
+
+  So: **`k16_additions`** = `libcurl openssl libsqlite nnn screen lua-language-server` (proves the
+  three promotions and the three small tools inside a normal leg) and **`k16_heavy`** =
+  `imagemagick fastfetch pandoc zig` (kept together because `fastfetch` depends on
+  `imagemagick`, so splitting them would build `imagemagick` twice). Two dispatches, two
+  publishes in the same batch; the `llvm`/`rust` isolation precedent, applied before the
+  ceiling had any say.
 
 Smoke: `convert -version` + a real resize, `fastfetch --version`, `nnn -V`, `screen -v`,
 `lua-language-server --version`, `curl --version`, `openssl version`, `sqlite3 :memory: '.databases'`,
-`pandoc --version` + one markdown→html, `zig version`. Estimated 40–70 min/arch for the eight
-small roots, +30–60 min for `pandoc`, +20–40 min for `zig`.
+`pandoc --version` + one markdown→html, `zig version`. Estimated 30–60 min/arch for
+`k16_additions`; `k16_heavy` is decided by `imagemagick`'s 36-dependency closure and is
+recorded with the measured number after its own dispatch.
 
 ## 4. Rejected, with reasons (so the next phase does not re-litigate)
 

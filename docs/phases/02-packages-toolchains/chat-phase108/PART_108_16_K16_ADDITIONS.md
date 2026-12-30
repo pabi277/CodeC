@@ -6,7 +6,8 @@
 > **Roots (10):** `imagemagick` `fastfetch` `nnn` `screen` `lua-language-server` `libcurl`
 > `openssl` `libsqlite` `pandoc` `zig`
 > **Census:** [`PHASE108_PACKAGE_CENSUS_20261230.md`](../../../research/PHASE108_PACKAGE_CENSUS_20261230.md) §3 K16
-> **Group:** `CODEC_REPOSITORY_GROUP_K16_ADDITIONS` in `codec-packages/properties.codec.sh`
+> **Groups (two dispatches):** `CODEC_REPOSITORY_GROUP_K16_ADDITIONS` (6) and
+> `CODEC_REPOSITORY_GROUP_K16_HEAVY` (4) in `codec-packages/properties.codec.sh`
 
 ## Why this chunk exists
 
@@ -34,19 +35,33 @@ nobody can quietly change them later.
    picked over the heavier `yazi`; `screen` is the multiplexer for people who do not want
    `tmux`; `lua-language-server` is the LSP the editor can use for Lua, the same shape as the
    CSS/JSON servers Phase 106 ships.
-3. **Two heavy builds (2): `pandoc`, `zig` — flagged, not smuggled.** `pandoc` is a **Haskell**
-   build, the same risk class as `shellcheck` in K10; `zig` is a large toolchain with large
-   artifacts. **Split trigger, recorded now:** if the leg passes ~4 h/arch, the chunk splits
-   into `k16_additions` (the eight small roots) and `k16_heavy` (`pandoc`, `zig`) — the
-   `llvm`/`rust` isolation precedent — rather than approaching the 6-hour job ceiling. A heavy
-   root that cannot build inside budget is deferred **with its reason in this doc**, never
-   silently dropped.
+3. **Two heavy builds (2): `pandoc`, `zig` — and the split happened before the first dispatch,
+   on evidence rather than on a red leg.** Reading every recipe at the pin showed the heavy
+   half is bigger than the owner's list suggests and, importantly, that `fastfetch` depends on
+   `imagemagick` (so they belong together) while `imagemagick` alone pulls **36 runtime
+   dependencies** (ghostscript, graphviz, djvulibre, libheif, libjxl, gdk-pixbuf, …) and
+   `fastfetch`'s build pulls the X11/GL header packages (`libxcb`, `libxrandr`, `mesa-dev`,
+   `vulkan-headers`). So the chunk is **two dispatch groups**:
+
+   - `k16_additions` — `libcurl openssl libsqlite nnn screen lua-language-server`
+     (~30–60 min/arch; proves the three promotions and the three small tools)
+   - `k16_heavy` — `imagemagick fastfetch pandoc zig`
+     (`pandoc` is cabal/Haskell with `aosp-libs`, the `shellcheck` risk class; `zig` builds
+     `zig-bootstrap`; the measured number lands here after its own dispatch)
+
+   A heavy root that cannot build inside budget is deferred **with its reason in this doc**,
+   never silently dropped.
+
+   Two edges worth naming: `screen` depends on **`termux-auth`** (the GPL-3 source-built package
+   K3 needs for `openssh`, so the two chunks share it), and `lua-language-server` builds from a
+   **git** source on github.com — the same shape as the fish/codeberg fix, and a source that
+   must be re-checked if the pin moves.
 
 ## The motion (same as every chunk)
 
-Implement (cards for the ten, snapshot rows, any recipe override) → one dispatch
-(`gh workflow run … -f groups=k16_additions -f publish=false`) → both arch legs green → publish
-in the batch that carries it → **device smoke round**:
+Implement (cards for the ten, snapshot rows, any recipe override) → **two dispatches**
+(`-f groups=k16_additions` then `-f groups=k16_heavy`, `publish=false` each) → both arch legs
+green → publish in the batch that carries it → **device smoke round**:
 
 ```
 pkg install imagemagick fastfetch nnn screen lua-language-server libcurl openssl libsqlite pandoc zig
@@ -56,9 +71,9 @@ curl --version ; openssl version ; sqlite3 :memory: '.databases'
 pandoc --version ; printf '# hi\n' | pandoc -f markdown -t html ; zig version
 ```
 
-Estimated 40–70 min/arch for the eight small roots, +30–60 min for `pandoc`, +20–40 min for
-`zig` — i.e. ~1.5–3 h/arch, comfortably inside the ceiling on the measured K1 numbers
-(38m22s / 54m36s for 14 roots including the ≈11-minute builder image).
+Estimated 30–60 min/arch for `k16_additions`; `k16_heavy` gets its own measured number
+(written here after that dispatch) — and both legs of K1 measured 38m22s / 54m36s for 14
+roots *including* the ≈11-minute builder image, which is the calibration these estimates sit on.
 
 ## Exit condition
 

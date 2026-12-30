@@ -293,17 +293,30 @@ time
 # already worked, but they had no card and no coverage guarantee. Promoting
 # them makes that visible instead of accidental. Like every chunk group these
 # roots are NOT published until their publish commit moves them.
+#
+# Split into two dispatch groups on 2026-12-30, BEFORE the first dispatch, from
+# reading the recipes at the pin rather than from a red leg:
+#   * imagemagick lists 36 runtime dependencies (ghostscript, graphviz, djvulibre,
+#     libheif, libjxl, gdk-pixbuf, …);
+#   * fastfetch's BUILD_DEPENDS pulls imagemagick, chafa, freetype, glib, dbus and
+#     the X11/GL header packages (libxcb, libxrandr, mesa-dev, vulkan-headers);
+#   * pandoc is a cabal/Haskell build (aosp-libs), the shellcheck risk class;
+#   * zig builds zig-bootstrap from source.
+# Those four stay together because fastfetch depends on imagemagick, so building
+# them apart would build imagemagick twice.
 CODEC_REPOSITORY_GROUP_K16_ADDITIONS="
-imagemagick
-fastfetch
-nnn
-screen
-lua-language-server
 libcurl
 openssl
 libsqlite
+nnn
+screen
+lua-language-server"
+CODEC_REPOSITORY_GROUP_K16_HEAVY="
+imagemagick
+fastfetch
 pandoc
 zig"
+
 
 # Development channel URL. CI/release automation may override this; the app
 # never falls back to an official Termux repository.

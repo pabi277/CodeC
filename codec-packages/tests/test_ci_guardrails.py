@@ -101,10 +101,16 @@ class PackageGroupSplitTest(unittest.TestCase):
         # left out plus three root promotions of packages already shipped as
         # dependencies. Pinned exactly so a later edit cannot quietly change
         # what the owner asked for.
+        # The split is pinned too: the light half proves the three promotions and
+        # the three small tools inside a normal leg, while the heavy half carries
+        # the closures that would otherwise decide the chunk's duration.
         self.assertEqual(
             chunks["k16_additions"],
-            "imagemagick fastfetch nnn screen lua-language-server libcurl openssl libsqlite "
-            "pandoc zig".split(),
+            "libcurl openssl libsqlite nnn screen lua-language-server".split(),
+        )
+        self.assertEqual(
+            chunks["k16_heavy"],
+            "imagemagick fastfetch pandoc zig".split(),
         )
 
     def test_workflow_split_references_are_consistent(self) -> None:
