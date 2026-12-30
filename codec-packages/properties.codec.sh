@@ -339,7 +339,8 @@ pv"
 CODEC_REPOSITORY_GROUP_K2_PERL_DEFERRED="
 parallel
 moreutils
-exiftool"
+exiftool
+perl"
 # K3 · network · ssh — 14 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K3_NETWORK_SSH="
 openssh
@@ -413,15 +414,26 @@ gitui
 lazygit"
 # K10 · languages and the JVM — 9 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K10_LANGUAGES_JVM="
-perl
 lua51
 guile
 golang
-shellcheck
-openjdk-21
-openjdk-17
 kotlin
 plantuml"
+
+# K10 · the two JVMs — split out on 2026-12-30 so a failed leg names one
+# cause: openjdk builds are the aosp-libs class (long, and they carried
+# their own postinst in the recipe until it was stubbed).
+CODEC_REPOSITORY_GROUP_K10_JVM_HEAVY="
+openjdk-17
+openjdk-21"
+
+# K10 · shellcheck on its own. It is the only root that fails to LINK in
+# the sysroot — `ld.lld: error: unable to find library
+# -landroid-posix-semaphore` (run 52853390474) — and one root on a leg of
+# its own is a diagnosis, not a guess.
+CODEC_REPOSITORY_GROUP_K10_SHELLCHECK="
+shellcheck
+"
 # K11 · rust — 1 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K11_RUST="
 rust"

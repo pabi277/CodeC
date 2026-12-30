@@ -258,7 +258,7 @@ class PackageGroupSplitTest(unittest.TestCase):
         # 16 census chunks dispatched as 18 groups: K16 splits into additions and
         # heavy (recipe evidence), and K2 splits into archives and text/search
         # after five identical red legs that carried three toolchains at once.
-        self.assertEqual(len(chunks), 19, f"16 chunks as 19 dispatch groups, found {len(chunks)}")
+        self.assertEqual(len(chunks), 21, f"16 chunks as 21 dispatch groups, found {len(chunks)}")
 
     def test_incremental_publish_is_wired_and_opt_in(self) -> None:
         """Carry-forward exists so a chunk can be published on its own.

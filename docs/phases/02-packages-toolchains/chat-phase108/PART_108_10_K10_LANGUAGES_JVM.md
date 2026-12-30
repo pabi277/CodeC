@@ -18,6 +18,28 @@ Every root name was matched against the pinned upstream tree this session (`git 
 
 Add the roots + `CODEC_REPOSITORY_GROUP_K10` in `properties.codec.sh` → recipe-override/security review → one card per root in `codec-packages/catalog/codec-package-display.json` **and** the matching `codec-package-snapshot.json` row (Phase 106 makes the display file the only author of cards, and `test_package_display.py` refuses a published root without text) → `python3 -m unittest discover -s codec-packages/tests` green locally → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish (the coverage gate needs every group in the pool) → device smoke round.
 
+## Dispatch log and the three-way split (2026-12-30)
+
+| Run | Result |
+|---|---|
+| `52853390474` | 🔴 aarch64 — two causes on one leg |
+
+The leg went red for reasons that had nothing to do with each other, which is the argument for
+small legs:
+
+1. **`ld.lld: error: unable to find library -landroid-posix-semaphore`** while linking
+   `shellcheck` (the cabal/aosp-libs class). Its `TERMUX_PKG_DEPENDS="libffi, libgmp, libiconv"`
+   is comma-separated and its `TERMUX_PKG_BUILD_DEPENDS="aosp-libs"` is what should provide that
+   stub; the closure did not have it at link time. One root, one cause, its own group.
+2. **perl.** `perl` is a root of this chunk, and its 5.42.2 recipe build is the exact step that
+   killed six K2 legs. It is already published (carry-forward keeps that deb), so it moves to
+   `k2_perl_deferred` with `parallel`, `moreutils` and `exiftool` rather than holding a chunk
+   hostage again.
+
+The chunk is therefore three groups: `k10_languages_jvm` (`lua51` `guile` `golang` `kotlin`
+`plantuml`), `k10_jvm_heavy` (`openjdk-17` `openjdk-21` — the aosp-libs class, and their recipes
+ship a postinst that is now stubbed) and `k10_shellcheck`.
+
 ## Exit condition
 
 `pkg install` of the K10 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
