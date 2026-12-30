@@ -145,6 +145,26 @@ curl
 # Repository-only: CODEC_PACKAGE_MANAGER_BOOTSTRAP_PACKAGES and
 # CODEC_BOOTSTRAP_SEED_PACKAGES are unchanged, so the published bootstrap
 # archives stay byte-identical (CI verifies the digest).
+#
+# Round 5 (Phase 108.1, 2026-12-30): chunk K1 shell-core — the shell people
+# actually live in. Owner row: "the most used and working pkg will be great"
+# (2026-10-14), with the order law "the pkg build will be after everything
+# ends in other phases". Census verified recipe-by-recipe at the pinned ref
+# (docs/research/PHASE108_PACKAGE_CENSUS_20261230.md); the 14 roots are
+# `zsh fish bash-completion starship util-linux findutils procps inetutils
+# mandoc bc dialog dos2unix which time`.
+#
+# Review notes for this chunk (apply-recipe-overrides.sh carries the change):
+#   zsh — the official recipe lists termux-tools at runtime. termux-tools is
+#         the official Termux command set: it installs its own `pkg` wrapper,
+#         termux-change-repo, the motd and pulls termux-am/termux-am-socket/
+#         termux-core/termux-exec. CodeC writes its own `pkg` frontend into
+#         $PREFIX/bin and must never let a package own or repoint it, so the
+#         one dependency is dropped (the same, already-reviewed shape as
+#         bash's termux-tools removal).
+#   fish — depends on bc and mandoc, which are roots of this same chunk, so
+#         the leg builds its closure once. bash-completion ships files only
+#         and therefore has no card (catalog noCard, with the reason there).
 CODEC_REPOSITORY_PACKAGES="
 nano
 less
@@ -179,16 +199,32 @@ npm
 php
 ruby
 lua54
+zsh
+fish
+bash-completion
+starship
+util-linux
+findutils
+procps
+inetutils
+mandoc
+bc
+dialog
+dos2unix
+which
+time
 "
 
 # Build-job split (Phase 20.1, after the 360-minute job ceiling killed
 # dispatches 33506104710 and 33547475854): one 6h-capped GitHub job cannot
 # compile all roots any more, so the workflow matrix fans out into one leg
-# per GROUP (arch x group). These three groups are the single source of
+# per GROUP (arch x group). These group variables are the single source of
 # truth — build-package-repository.sh resolves the matrix group name through
-# them, and codec-packages/tests/test_ci_guardrails.py guards that their
-# union is exactly CODEC_REPOSITORY_PACKAGES with empty pairwise overlap;
-# the workflow's matrix lists the group NAMES only.
+# them, the workflow resolves the dispatchable group names from this file,
+# and codec-packages/tests/test_ci_guardrails.py guards that their union is
+# exactly CODEC_REPOSITORY_PACKAGES with empty pairwise overlap. Phase 108
+# adds one group per chunk (K1…K15); a chunk is dispatched alone and merged
+# with the published legs, so no leg ever approaches the ceiling.
 #
 #   base  — the round 1–3 catalog (fits easily: round 3 measured ~2h) and
 #           the only leg that also builds/validates/uploads the Phase 3
@@ -236,6 +272,26 @@ npm
 php
 ruby
 lua54
+"
+
+# Phase 108.1 — chunk K1 shell-core (14 roots). One chunk per leg: a dispatch
+# of groups=k1_shell_core builds exactly these and nothing else; publishing
+# merges them with the base/llvm/langs legs so the repository stays complete.
+CODEC_REPOSITORY_GROUP_K1_SHELL_CORE="
+zsh
+fish
+bash-completion
+starship
+util-linux
+findutils
+procps
+inetutils
+mandoc
+bc
+dialog
+dos2unix
+which
+time
 "
 
 # Development channel URL. CI/release automation may override this; the app

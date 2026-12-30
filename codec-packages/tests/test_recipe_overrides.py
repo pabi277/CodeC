@@ -164,6 +164,46 @@ class RecipeOverrideTest(unittest.TestCase):
                              'TERMUX_PKG_DEPENDS="libandroid-support, libiconv, readline (>= 8.3)"\n')
             self.assertNotIn("termux-tools", (bash / "build.sh").read_text())
 
+    def test_zsh_termux_tools_removed_for_repository_build(self) -> None:
+        """Phase 108.1 (chunk K1): zsh loses exactly termux-tools — the
+        official Termux command set owns `pkg`, which CodeC writes itself —
+        and keeps the rest of its runtime dependencies byte-identical."""
+        zsh_depends = (
+            'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, termux-tools, pcre2"\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            zsh = tree / "packages" / "zsh"
+            zsh.mkdir(parents=True)
+            (zsh / "build.sh").write_text(zsh_depends)
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            self.assertEqual(
+                (zsh / "build.sh").read_text(),
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
+            )
+
+    def test_zsh_override_leaves_a_recipe_without_termux_tools_alone(self) -> None:
+        """A future pin that already dropped termux-tools is not rewritten;
+        every other dependency keeps its exact order and text."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            zsh = tree / "packages" / "zsh"
+            zsh.mkdir(parents=True)
+            (zsh / "build.sh").write_text(
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n'
+            )
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            self.assertEqual(
+                (zsh / "build.sh").read_text(),
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
+            )
+
     def test_git_subpackages_excluded_and_tcltk_disabled(self) -> None:
         """gitk/git-gui (tcl/tk/X11) and git-svn (subversion-perl) are
         excluded for CodeC arches; git builds without tcl/tk support."""

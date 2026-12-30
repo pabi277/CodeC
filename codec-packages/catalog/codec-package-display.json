@@ -36,7 +36,20 @@
     {"package": "gzip", "name": "GNU Gzip", "summary": "Standard compression and decompression utility using Lempel-Ziv coding (LZ77).", "category": "utils", "binary": "gzip", "probe": "--version", "run": "--version", "removable": false},
     {"package": "zstd", "name": "Zstandard (zstd)", "summary": "Fast real-time compression algorithm providing high compression ratios.", "category": "utils", "binary": "zstd", "probe": "--version", "run": "--version"},
     {"package": "diffutils", "name": "GNU Diffutils", "summary": "Programs for finding the differences between files (diff, cmp, diff3, sdiff).", "category": "utils", "binary": "diff", "probe": "--version", "run": "--version", "removable": false},
-    {"package": "patch", "name": "GNU Patch", "summary": "Tool to apply diff/patch files to original files to update source trees.", "category": "utils", "binary": "patch", "probe": "--version", "run": "--version"}
+    {"package": "patch", "name": "GNU Patch", "summary": "Tool to apply diff/patch files to original files to update source trees.", "category": "utils", "binary": "patch", "probe": "--version", "run": "--version"},
+    {"package": "zsh", "name": "Zsh", "summary": "Interactive shell with themes, plugins and completion, close enough to bash for scripts.", "category": "cli", "binary": "zsh", "probe": "--version", "run": ""},
+    {"package": "fish", "name": "Fish", "summary": "Friendly interactive shell with autosuggestions and syntax colouring out of the box.", "category": "cli", "binary": "fish", "probe": "--version", "run": ""},
+    {"package": "starship", "name": "Starship", "summary": "Fast prompt for any shell: git branch, language version and status at a glance.", "category": "cli", "binary": "starship", "probe": "-V", "run": ""},
+    {"package": "util-linux", "name": "util-linux", "summary": "dmesg, hexdump, column and the rest of the system utilities shell scripts expect.", "category": "utils", "binary": "dmesg", "probe": "--version", "run": ""},
+    {"package": "findutils", "name": "GNU Findutils", "summary": "find and xargs: search a project tree by name, type, size or date.", "category": "utils", "binary": "find", "probe": "--version", "run": ""},
+    {"package": "procps", "name": "procps-ng", "summary": "ps, free, top and vmstat: see what the phone is running and what it costs.", "category": "utils", "binary": "ps", "probe": "--version", "run": ""},
+    {"package": "inetutils", "name": "GNU inetutils", "summary": "hostname, ftp and telnet: the small network programs scripts still call.", "category": "cli", "binary": "hostname", "probe": "--version", "run": ""},
+    {"package": "mandoc", "name": "mandoc", "summary": "Reads man pages in the terminal, so 'man ls' works once this is installed.", "category": "utils", "binary": "mandoc", "probe": "-V", "run": ""},
+    {"package": "bc", "name": "bc", "summary": "Arbitrary-precision calculator, and the maths language configure scripts use.", "category": "utils", "binary": "bc", "probe": "--version", "run": ""},
+    {"package": "dialog", "name": "dialog", "summary": "Draws menus, input boxes and gauges in the terminal for scripts that ask questions.", "category": "utils", "binary": "dialog", "probe": "--version", "run": ""},
+    {"package": "dos2unix", "name": "dos2unix", "summary": "Converts line endings between Windows and Unix without touching anything else.", "category": "utils", "binary": "dos2unix", "probe": "--version", "run": ""},
+    {"package": "which", "name": "GNU which", "summary": "Shows which program a command will run, so a shadowed tool is visible at once.", "category": "utils", "binary": "which", "probe": "--version", "run": ""},
+    {"package": "time", "name": "GNU time", "summary": "Measures how long a command really takes: user, system and peak memory.", "category": "utils", "binary": "time", "probe": "--version", "run": ""}
   ],
-  "noCard": []
+  "noCard": ["bash-completion"]
 }

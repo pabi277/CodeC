@@ -48,6 +48,11 @@ class PackageGroupSplitTest(unittest.TestCase):
             lists[match.group(1)] = match.group(2).split()
         return lists
 
+    # Phase 108 adds one group per package chunk (k1_shell_core, k2_…,
+    # k13_python_gui …). A chunk group is a dispatch unit, not a new catalog:
+    # the three catalog groups stay exactly as Phase 20.1 left them.
+    CHUNK_GROUP = re.compile(r"k\d+_[a-z0-9_]+")
+
     def test_groups_partition_the_full_package_list(self) -> None:
         lists = self._load_group_lists()
         full = set(lists["CODEC_REPOSITORY_PACKAGES"])
@@ -56,9 +61,10 @@ class PackageGroupSplitTest(unittest.TestCase):
             for key, words in lists.items()
             if key.startswith("CODEC_REPOSITORY_GROUP_")
         }
-        self.assertEqual(
-            {"base", "llvm", "langs"}, set(groups), "expected exact group names"
-        )
+        # The catalog groups never change; every other group must be a chunk.
+        self.assertTrue({"base", "llvm", "langs"} <= set(groups), "catalog groups missing")
+        for name in set(groups) - {"base", "llvm", "langs"}:
+            self.assertRegex(name, self.CHUNK_GROUP, f"unexpected group name: {name}")
         union = [pkg for words in groups.values() for pkg in words]
         self.assertEqual(sorted(union), sorted(full), "group union != full list")
         self.assertEqual(
@@ -66,6 +72,8 @@ class PackageGroupSplitTest(unittest.TestCase):
         )
         # The long pole gets its own leg — the whole point of the split.
         self.assertEqual(groups["llvm"], ["libllvm"])
+        for name, words in groups.items():
+            self.assertTrue(words, f"group {name} is empty")
 
     def test_workflow_split_references_are_consistent(self) -> None:
         wf = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
@@ -74,7 +82,13 @@ class PackageGroupSplitTest(unittest.TestCase):
         # group names from properties.codec.sh.
         self.assertIn("group: ${{ fromJSON(needs.plan.outputs.groups) }}", wf)
         self.assertIn('default: "base,llvm,langs"', wf)
-        self.assertIn("base|llvm|langs)", wf)
+        # Phase 108: the dispatchable names are read from properties.codec.sh
+        # instead of a hardcoded case list, so a chunk group appears the moment
+        # it is written there (and a typo still fails in seconds).
+        self.assertIn("compgen -v CODEC_REPOSITORY_GROUP_", wf)
+        self.assertIn("source codec-packages/properties.codec.sh", wf)
+        self.assertIn("unknown package group", wf)
+        self.assertNotIn("base|llvm|langs)", wf)
         # Per-leg artifact names are group-suffixed.
         self.assertIn("codec-repository-${{ matrix.arch }}-${{ matrix.group }}", wf)
         # The time-heavy bootstrap steps run only in the base leg.
@@ -103,6 +117,12 @@ class PackageGroupSplitTest(unittest.TestCase):
         self.assertIn("mutually exclusive", wf)
         self.assertIn("nano clang nodejs", wf)
         self.assertIn("missing marker package", wf)
+        # Chunk publish coverage (Phase 108): every root of every requested
+        # group must be in the merged pool before signing, and a salvaged leg
+        # that is missing from the reused run is named instead of ignored.
+        self.assertIn("chunk coverage", wf)
+        self.assertIn("compgen -G \"input/debs/${root}_*_${arch}.deb\"", wf)
+        self.assertIn("has no artifact", wf)
         # The old exact-name artifacts must be gone from this workflow.
         self.assertNotIn("name: codec-repository-aarch64\n", wf)
         self.assertNotIn("name: codec-repository-x86_64\n", wf)
@@ -121,8 +141,13 @@ class PackageGroupSplitTest(unittest.TestCase):
         import subprocess
 
         lists = self._load_group_lists()
+        groups = sorted(
+            key.removeprefix("CODEC_REPOSITORY_GROUP_").lower()
+            for key in lists
+            if key.startswith("CODEC_REPOSITORY_GROUP_")
+        )
         script = REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh"
-        for group in ("base", "llvm", "langs"):
+        for group in groups:
             proc = subprocess.run(
                 ["bash", str(script), "aarch64", group],
                 env={"CODEC_REPO_DRY_RUN": "1", "PATH": "/usr/bin:/bin"},

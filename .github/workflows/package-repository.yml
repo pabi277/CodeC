@@ -14,7 +14,7 @@ on:
         default: ""
         type: string
       groups:
-        description: Comma-separated package groups to build (base,llvm,langs) — build only failed legs after a partial-failure run
+        description: Comma-separated package groups to build (any CODEC_REPOSITORY_GROUP_* name in codec-packages/properties.codec.sh — base, llvm, langs for the catalog, k1_shell_core … k15 for the Phase 108 chunks)
         required: false
         default: "base,llvm,langs"
         type: string
@@ -65,21 +65,25 @@ jobs:
             echo "ERROR: reuse_run_id must be a GitHub Actions run ID (digits only), got: $REUSE_RUN" >&2
             exit 1
           fi
+          # The dispatchable group names are the CODEC_REPOSITORY_GROUP_*
+          # variables themselves (Phase 108 adds one per chunk), so this
+          # list can never drift from properties.codec.sh.
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          mapfile -t known < <(compgen -v CODEC_REPOSITORY_GROUP_ | sed 's/^CODEC_REPOSITORY_GROUP_//' | tr 'A-Z' 'a-z' | sort)
+          echo "known package groups: ${known[*]}"
           out=()
           IFS=',' read -ra selected <<<"$REQUESTED"
           for g in "${selected[@]}"; do
             g="$(printf '%s' "$g" | tr -d '[:space:]')"
-            case "$g" in
-              base|llvm|langs) ;;
-              "")
-                echo "ERROR: empty group name in: $REQUESTED" >&2
-                exit 1
-                ;;
-              *)
-                echo "ERROR: unknown package group '$g' (known: base, llvm, langs — CODEC_REPOSITORY_GROUP_* in codec-packages/properties.codec.sh)" >&2
-                exit 1
-                ;;
-            esac
+            if [[ -z "$g" ]]; then
+              echo "ERROR: empty group name in: $REQUESTED" >&2
+              exit 1
+            fi
+            if [[ ! " ${known[*]} " == *" $g "* ]]; then
+              echo "ERROR: unknown package group '$g' (known: ${known[*]} — CODEC_REPOSITORY_GROUP_* in codec-packages/properties.codec.sh)" >&2
+              exit 1
+            fi
             out+=("\"$g\"")
           done
           json="[$(IFS=,; echo "${out[*]}")]"
@@ -89,7 +93,6 @@ jobs:
           # rebuilt must never be shadowed by its stale artifact from the
           # reused run (round-4 llvm fix: same version, same deb name — the
           # pattern-merge order cannot distinguish them).
-          known=(base llvm langs)
           reuse_names=""
           for arch in aarch64 x86_64; do
             for k in "${known[@]}"; do
@@ -294,7 +297,14 @@ jobs:
             arch="${name#codec-repository-}"
             arch="${arch%%-*}"
             echo "salvaging $name -> input/$arch"
-            gh run download "${{ inputs.reuse_run_id }}" -n "$name" -D "reuse-stage/$name"
+            # Every leg this run does not rebuild has to come from the reused
+            # run: publishing regenerates the WHOLE repository from the merged
+            # pool, so a missing complement leg would silently drop a chunk's
+            # packages. Name the leg and stop instead.
+            if ! gh run download "${{ inputs.reuse_run_id }}" -n "$name" -D "reuse-stage/$name"; then
+              echo "ERROR: run ${{ inputs.reuse_run_id }} has no artifact '$name', which this dispatch does not rebuild. A publish needs every group; rebuild the missing chunks in this dispatch instead (groups=...)." >&2
+              exit 1
+            fi
             mkdir -p "input/$arch"
             cp -rn "reuse-stage/$name/." "input/$arch/"
           done
@@ -371,6 +381,31 @@ jobs:
               fi
             done
           done
+
+          # Phase 108: chunk coverage. Every root of every group in this
+          # dispatch must be in the merged pool, so a chunk can never publish
+          # an unchanged repository because its leg was quietly missing. The
+          # group list comes from properties.codec.sh — the same source the
+          # build leg resolves.
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          for arch in aarch64 x86_64; do
+            for group in $(printf '%s' "${{ inputs.groups }}" | tr ',' ' '); do
+              var="CODEC_REPOSITORY_GROUP_$(printf '%s' "$group" | tr '[:lower:]' '[:upper:]')"
+              roots="${!var:-}"
+              if [[ -z "$roots" ]]; then
+                echo "ERROR: no roots for group '$group' ($var)" >&2
+                exit 1
+              fi
+              for root in $roots; do
+                if ! compgen -G "input/debs/${root}_*_${arch}.deb" >/dev/null; then
+                  echo "ERROR: group '$group' root '${root}' has no ${arch} package in the merged pool — the chunk leg is missing or incomplete (groups=...)" >&2
+                  exit 1
+                fi
+              done
+            done
+          done
+          echo "chunk coverage: every requested group's roots are present for both architectures"
 
           rm -rf packages/dev packages/keys
           chmod +x codec-packages/scripts/*.py codec-packages/scripts/*.sh

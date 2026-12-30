@@ -38,6 +38,19 @@
     {"name": "tmux", "version": "3.7c", "architecture": "aarch64"},
     {"name": "tree", "version": "2.3.2", "architecture": "aarch64"},
     {"name": "wget", "version": "1.25.0-1", "architecture": "aarch64"},
-    {"name": "zstd", "version": "1.5.7-1", "architecture": "aarch64"}
+    {"name": "zstd", "version": "1.5.7-1", "architecture": "aarch64"},
+    {"name": "zsh", "version": "5.9.2", "architecture": "aarch64"},
+    {"name": "fish", "version": "4.8.1", "architecture": "aarch64"},
+    {"name": "starship", "version": "1.26.0", "architecture": "aarch64"},
+    {"name": "util-linux", "version": "2.42.1-4", "architecture": "aarch64"},
+    {"name": "findutils", "version": "4.10.0-1", "architecture": "aarch64"},
+    {"name": "procps", "version": "3.3.17-6", "architecture": "aarch64"},
+    {"name": "inetutils", "version": "2.7", "architecture": "aarch64"},
+    {"name": "mandoc", "version": "1.14.6-6", "architecture": "aarch64"},
+    {"name": "bc", "version": "1.08.2-1", "architecture": "aarch64"},
+    {"name": "dialog", "version": "1.3-20260721", "architecture": "aarch64"},
+    {"name": "dos2unix", "version": "7.5.6", "architecture": "aarch64"},
+    {"name": "which", "version": "2.25", "architecture": "aarch64"},
+    {"name": "time", "version": "1.9-1", "architecture": "aarch64"}
   ]
 }

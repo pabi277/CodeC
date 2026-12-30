@@ -1,29 +1,125 @@
 # CodeC Phase 108.1 — K1 shell-core (14 roots)
 
-> **Status:** 📋 PLANNED · **Cost:** `[package]` · **Effort:** M · **Gate:** 103–107 merged + owner command
-> **Roots:** `zsh` `fish` `bash-completion` `starship` `util-linux` `findutils` `procps`
+> **Status:** 🚧 IMPLEMENTED IN THE REPOSITORY (2026-12-30) — roots, group, cards, snapshot and
+> override committed; the chunk's CI dispatch is the open row. **Cost:** `[package]` ·
+> **Effort:** M · **Gate:** 103–107 merged (✅ 2026-12-30, PR #131) + owner command
+> (✅ *"Read all the documents and start phase 108"*)
+> **Roots (14):** `zsh` `fish` `bash-completion` `starship` `util-linux` `findutils` `procps`
 > `inetutils` `mandoc` `bc` `dialog` `dos2unix` `which` `time`
+> **Census:** [`PHASE108_PACKAGE_CENSUS_20261230.md`](../../../research/PHASE108_PACKAGE_CENSUS_20261230.md) §3 K1
 
 ## First move: evidence, not code
 
-Roadmap `PHASE103_108_ROADMAP.md` §Phase 108, K1 row (names verified at pinned ref
-`1bbe6690`, 2026-08-20). Phase 104.1 closed the login-shell story; K1 gives the shell
-something to live in. Recipe-override/security review runs before any dispatch.
+Every root was matched against the pinned upstream tree this session
+(`git ls-tree` over `packages/`, `x11-packages/`, `root-packages/` at
+`1bbe66903526df2e8af51e704316bc68ede72603`) and each recipe's `TERMUX_PKG_NAME` was read: all
+14 exist in `packages/`, none renames its deb, so the publish coverage gate can key on the
+recipe name. Read from those recipes:
 
-## The motion
+- `fish` — `TERMUX_PKG_DEPENDS="bc, libandroid-support, libc++, mandoc, ncurses,
+  ncurses-utils, pcre2"`. Two of those (`bc`, `mandoc`) are roots of this same chunk, so the
+  leg builds that closure once. **`ncurses-utils` does not exist at the pin** — it is a
+  *subpackage* of `ncurses`, and the build resolves it through the closure like every other
+  internal edge.
+- `zsh` — `TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, termux-tools, pcre2"`.
+  **`termux-tools` is the review item of the chunk** (below).
+- `starship` — a cargo build (`TERMUX_PKG_BUILD_DEPENDS="zlib"`), like `ripgrep`/`fd` which
+  the `base` leg already builds; the toolchain is in the image.
+- `which` — GNU which 2.25 (`mirrors.kernel.org/gnu/which`), so `--version` is a real flag
+  (the Debian shell script of the same name is not what gets built).
+- `bash-completion` — ships completion files only, **no binary of its own**, which is why it
+  is the one root of this chunk in the catalog's `noCard` list.
 
-Add the roots + `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE` in `properties.codec.sh` → override
-review → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish → device smoke round.
+## The review this chunk owes — `zsh` and `termux-tools`
+
+`termux-tools` is the official Termux command set. Its recipe
+(`packages/termux-tools/build.sh`) depends on `termux-am (>= 0.8.0)`, `termux-am-socket`,
+`termux-core`, `termux-exec`, and it **installs its own `pkg` wrapper**, `termux-change-repo`
+and the motd. CodeC writes its own `pkg` frontend into `$PREFIX/bin/pkg` (the app owns that
+file, `ShellEnvironment.pkgScript`) and every apt source it hands the device points at the
+CodeC channel. A package that owns `pkg` would either overwrite the frontend or repoint it at
+the official Termux repository — both are forbidden by the standing laws.
+
+So exactly one runtime edge is dropped, with the same fail-loud, idempotent shape the bash
+removal has had since Phase 3:
+
+```bash
+# apply-recipe-overrides.sh (Phase 108.1)
+ZSH_RECIPE="$TREE/packages/zsh/build.sh"
+# … grep the TERMUX_PKG_DEPENDS line, sed ', termux-tools' out,
+#   fail if termux-tools survives, print the resulting line
+```
+
+Verified against the real pinned tree this session, not a fixture:
+
+```text
+recipe-overrides: zsh runtime dependencies (termux-tools removed):
+  TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"
+```
+
+Nothing else in the chunk needs an override: no other root names a `termux-*` package.
+
+## What was implemented (2026-12-30)
+
+- **`codec-packages/properties.codec.sh`** — the 14 roots appended to
+  `CODEC_REPOSITORY_PACKAGES` (with the round-5 comment: why each edge was reviewed) and
+  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE` added. The group comment now states the Phase 108
+  truth: one group per chunk, dispatched alone, merged for publishing.
+- **`codec-packages/scripts/apply-recipe-overrides.sh`** — the `zsh` override above.
+- **`codec-packages/catalog/codec-package-display.json`** — 13 cards (one per root that has a
+  binary) with one-line summaries, categories from the fixed five, a binary and a probe flag
+  from the fixed list; `bash-completion` in `noCard` with its reason. Card faces: `zsh`,
+  `fish`, `starship`, `dmesg` (util-linux), `find`, `ps`, `hostname` (inetutils), `mandoc`,
+  `bc`, `dialog`, `dos2unix`, `which`, `time`.
+- **`codec-packages/catalog/codec-package-snapshot.json`** — the 13 matching rows with the
+  versions read from the pinned recipes (`zsh 5.9.2`, `fish 4.8.1`, `starship 1.26.0`,
+  `util-linux 2.42.1-4`, `findutils 4.10.0-1`, `procps 3.3.17-6`, `inetutils 2.7`,
+  `mandoc 1.14.6-6`, `bc 1.08.2-1`, `dialog 1.3-20260721`, `dos2unix 7.5.6`, `which 2.25`,
+  `time 1.9-1`). The snapshot is the offline first-run list; the live manifest replaces it.
+- **`.github/workflows/package-repository.yml`** — two changes this chunk needed and every
+  later chunk inherits:
+  1. the dispatchable group names are now **read from `properties.codec.sh`**
+     (`compgen -v CODEC_REPOSITORY_GROUP_`) instead of a hardcoded `base|llvm|langs`, so a
+     chunk group appears the moment it is written and a typo still fails in seconds;
+  2. **chunk coverage gate** in `publish-dev`: every root of every group named in the
+     dispatch must have a `.deb` for both architectures in the merged pool *before* signing.
+     A chunk can no longer publish an unchanged repository because its leg was missing.
+     A salvaged leg that the reused run does not have is now named and stops the publish.
+- **Tests** — `test_ci_guardrails.py` now derives the group set from the file, still proves
+  the union equals the full list with no overlap, requires every non-catalog group to be a
+  `k<N>_<slug>`, and asserts the new workflow wiring (dynamic resolution + coverage gate);
+  `test_recipe_overrides.py` gained the `zsh` removal and the "a pin that already dropped it
+  is left alone" case; `test_package_display.py` proves every published root has a card or a
+  reason and that the snapshot covers exactly the bundled cards.
+
+**Host suite: 105 cases, `OK (skipped=4)`** — run this session:
+`python3 -m unittest discover -s codec-packages/tests -p 'test_*.py'`.
+
+## The motion (remaining rows for this chunk)
+
+One CI dispatch (2 arch legs, target ≪ 6 h/arch; estimated 40–60 min/arch) →
+publish with every group in the pool (the coverage gate is what proves it) → **device smoke
+round**: `pkg install zsh fish bash-completion starship util-linux findutils procps inetutils
+mandoc bc dialog dos2unix which time`, then `zsh -c exit`, `fish -c exit`, `man ls` renders,
+`starship -V`, and every card's ✓ appears.
 
 ## Exit condition
 
-`pkg install` of the K1 roots succeeds on device; smoke: `zsh -c exit`, `man ls` renders.
+`pkg install` of the 14 roots succeeds on the owner's phone; the smoke round passes; every
+new card shows a ✓ backed by its probe. The measured leg duration replaces the estimate here.
 
 ## Tests (plan)
 
-Per-root smoke script (binary exists + `--version`-class probe) run on device; CI leg green
-for both architectures. Re-measure the leg duration into this part's record.
+- Per-root smoke on device: `$PREFIX/bin/<binary> <probe flag>` for the 13 card faces, and
+  `ls $PREFIX/share/bash-completion/completions` for `bash-completion`.
+- Host: the three suites named above (green, 105 cases).
+- CI: both arch legs green; the dispatch's run id goes in this doc.
 
 ## Deferred / rejected with reasons
 
-- **No app-side work in this part.** Cards appear via Phase 106 automatically.
+- **No app-side work in this part.** Cards appear via Phase 106 automatically once the
+  manifest carries their text.
+- **`ncurses-utils`** is not a root (it does not exist at the pin; it is an `ncurses`
+  subpackage that arrives with the closure).
+- **Card probe flags** are read from upstream documentation; the device smoke round is what
+  proves them. A ✓ that never appears is a card defect fixed for-cause, not an argument.

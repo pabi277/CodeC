@@ -1797,3 +1797,52 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
   `__import__` unseen, geometry constants to tune); Part 107.2's display-number wording was
   corrected to the code (`$TMPDIR`, not `/tmp`); Part 107.1 now says the Bell is ignored and the
   clipboard text is only kept; DEVICE_ROUND states all twelve rows run after K13.
+
+## 2026-12-30 — Phase 108 begins: the census that was never written, and chunk K1
+
+- **Owner command:** *"Read all the documents and start phase 108"* — the entry-gate command
+  the phase README had been waiting for since 2026-12-23 (103–107 were merged by then; 107 via
+  PR #131, `main` @ `bcbccf7`). Record:
+  [`chat-phase108/`](../phases/02-packages-toolchains/chat-phase108/README.md).
+- **The first thing the documents said was missing.** Reading them honestly turned up the
+  reason K4–K15 were placeholders: the 2026-10-14 research dossier and roadmap had both been
+  **committed truncated** — the roadmap table ends mid-K3 at a literal
+  `…[truncated 3881 chars]` marker (so K3's last four roots existed nowhere) and the dossier
+  stops mid-§2, which means the promised §6 census was never in the repository at all.
+  Nothing could be dispatched on top of that, so the phase's first move was to write the
+  census: a blobless clone of `termux/termux-packages` at the pinned
+  `1bbe66903526df2e8af51e704316bc68ede72603`, `git ls-tree` over `packages/`,
+  `x11-packages/` and `root-packages/` (**3 145 recipe directories**), every one of the 126
+  planned names matched exactly, every `TERMUX_PKG_NAME` read so the new publish gate can key
+  on the recipe name. Result: 15 chunks, **126 new roots → 159 with the 33 published** —
+  [`PHASE108_PACKAGE_CENSUS_20261230.md`](../research/PHASE108_PACKAGE_CENSUS_20261230.md).
+- **What the mechanical check found that memory would not.** `tigervnc`, `xorg-server`,
+  `xorg-xauth` and `xkeyboard-config` are **x11-packages**, not `packages/` — which is
+  exactly why the 2026-10-14 search could not find `tigervnc` and why K13's brief had to say
+  "must also publish a TigerVNC/Xvnc root". They are K13's roots, and that chunk is now fully
+  specified. `liblzma` ships `xz-utils` as a subpackage (so `xz` arrives as a card of its
+  recipe, like `file`←`libmagic`). `openssh` genuinely patches password auth onto
+  `termux-auth`, so that package is a reviewed, source-built dependency of K3 — whereas
+  `zsh`'s edge to `termux-tools` is **not** acceptable, because `termux-tools` owns `pkg`.
+- **Chunk K1 implemented (repository-only, no app code):** the 14 shell-core roots and
+  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE`; 13 cards + the `noCard` reason for
+  `bash-completion` (files only) and 13 snapshot rows whose versions were read from the pinned
+  recipes; the `zsh`/`termux-tools` override (fail-loud, idempotent, verified against the
+  **real** pinned tree, not a fixture). Two CI seams had to be fixed to make chunks possible
+  at all: the dispatchable group names are now **derived from `properties.codec.sh`** instead
+  of a hardcoded `base|llvm|langs`, and `publish-dev` gained a **chunk coverage gate** — every
+  root of every group named in a dispatch must have a `.deb` for both architectures before
+  anything is signed, and a salvaged leg the reused run does not have is named instead of
+  ignored. Without that gate a chunk could "publish" an unchanged repository and look green.
+- **Measured, not guessed.** The leg numbers the estimates rest on were read from the Actions
+  API this session: run `33669069048` — `llvm` 2 h 17 m (aarch64) / 2 h 13 m (x86_64),
+  `langs` 2 h 37 m / 3 h 00 m. `rust` is isolated because its leg rebuilds libllvm first
+  (≈3–3.5 h), and the census records the fallback (move it into the `llvm` group) before any
+  dispatch can surprise us.
+- **Host suite: 105 cases, `OK (skipped=4)`** for `codec-packages/tests` — the guardrail test
+  now derives the group set from the file and still proves union = full list with no overlap;
+  the override suite gained the two `zsh` cases; the display suite still refuses to let a root
+  publish without text (or a stated reason).
+- **Owed, honestly:** K1's dispatch (the run id lands in the part doc and the README) and its
+  device smoke round; K2–K15 in the same motion, each on the owner's word. Nothing is called
+  published or working before a phone says so, and no PR is opened — `rule.md` §3.

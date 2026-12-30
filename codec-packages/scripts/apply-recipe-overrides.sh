@@ -181,6 +181,34 @@ else
   echo "recipe-overrides: bash recipe not found; skipping termux-tools removal" >&2
 fi
 
+# Phase 108.1 (chunk K1): the official zsh recipe lists termux-tools at
+# runtime — the official Termux command set, which installs its own `pkg`
+# wrapper, termux-change-repo, the motd, and drags termux-am /
+# termux-am-socket / termux-core / termux-exec. CodeC writes its own `pkg`
+# frontend into $PREFIX/bin (ShellEnvironment.pkgScript) and every source it
+# hands apt points at the CodeC channel, so a package owning `pkg` would
+# either overwrite the frontend or repoint it. Drop exactly that one runtime
+# dependency and keep every other one; fail loudly if the pinned recipe stops
+# matching the shape this rewrite was reviewed against. Idempotent, like the
+# bash removal above.
+ZSH_RECIPE="$TREE/packages/zsh/build.sh"
+if [[ -f "$ZSH_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: zsh recipe has no TERMUX_PKG_DEPENDS line to audit (pinned-revision drift)" >&2
+    exit 1
+  fi
+  if grep '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE" | grep -q 'termux-tools'; then
+    sed -i '/^TERMUX_PKG_DEPENDS=/s/, termux-tools//' "$ZSH_RECIPE"
+  fi
+  if grep -q 'termux-tools' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: failed to remove termux-tools from zsh dependencies" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: zsh runtime dependencies (termux-tools removed): $(grep '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE")"
+else
+  echo "recipe-overrides: zsh recipe not found; skipping termux-tools removal" >&2
+fi
+
 # The official git recipe builds three GUI/subversion subpackages whose
 # dependencies do not belong in the CodeC userland: gitk and git-gui pull
 # in tcl/tk and the whole X11 stack, git-svn pulls in subversion-perl.

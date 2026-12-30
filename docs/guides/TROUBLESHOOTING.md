@@ -2496,3 +2496,53 @@ repository for this.
 display server's own exit, or a port that never opened; the Output strip under the picture
 shows the server's last lines. Stop and Back both end the run and reap the server; if a
 `Xvnc` ever survives, `pkill Xvnc` from the terminal and report it with the Output strip.
+
+## 74. A package installs from the terminal but there is no card in Packages (Phase 106 + 108)
+
+**Symptom.** `pkg install zsh` works in the terminal, `zsh` runs — but the Packages tab shows no
+`Zsh` card, even after the refresh button.
+
+**What it means.** Cards are written by the **repository manifest**, and a card exists only for a
+package that has display text in `codec-packages/catalog/codec-package-display.json` *and* is
+published. Phase 106 made that the law on purpose (a card cannot promise a package that is not
+there, and a package cannot appear without text), and `test_package_display.py` stops a root from
+being published silently without a card or a stated reason. So a card missing after a refresh
+means that package's chunk either has not published yet, or published without its card — the
+second is a defect, not a setting.
+
+**What to do.** Pull-to-refresh the Packages tab once (it re-reads the manifest). If the card
+still does not appear and `pkg install <name>` works, report it with the package name — the fix is
+in the catalog file, not in your phone. Two packages deliberately have no card: `bash-completion`
+(ships completion files, no program of its own).
+
+## 75. `zsh` (or a package that wants it) asks to install `termux-tools` — never allow it (Phase 108.1)
+
+**Symptom.** `pkg install zsh` on an old build, or a package manager upgrade, tries to pull
+`termux-tools`, `termux-am`, `termux-am-socket`, `termux-core` or `termux-exec`.
+
+**What it means.** Those are the **official Termux** command set. `termux-tools` installs its own
+`pkg` wrapper and points apt at the official Termux repositories, which ship `com.termux` packages
+for a different prefix — installing it inside CodeC would either replace CodeC's `pkg` frontend or
+repoint your package sources. CodeC's `zsh` recipe is built **without** that one dependency for
+exactly this reason (Phase 108.1, `apply-recipe-overrides.sh`), and the bash recipe lost it in
+Phase 3.
+
+**What to do.** `pkg uninstall -y termux-tools` if it ever arrived from an old build, then
+`pkg update && pkg install -y --reinstall zsh`. If `pkg` itself behaves strangely afterwards,
+`pkg repair` (Packages tab → Quick actions). Report the exact command that pulled it in.
+
+## 76. A package chunk "published" but its packages are missing (Phase 108)
+
+**Symptom.** A Phase 108 chunk's run is green, the Pages deploy happened, but `pkg install cmake`
+(or any chunk root) says the package does not exist.
+
+**What it means.** The published repository is generated from the **whole merged pool of legs**,
+not from one leg. A publish that is missing a group's artifacts would silently drop that chunk's
+packages, so `publish-dev` now refuses to sign unless **every root of every group named in the
+dispatch** has a `.deb` for both `aarch64` and `x86_64` (Phase 108 chunk coverage gate). A green
+build that published nothing at all means the gate stopped it — read the *Merge, sign, and
+validate repository* step, it names the group and the root.
+
+**What to do.** Nothing on the phone. The chunk is re-dispatched with the missing groups (or with
+`reuse_run_id` naming a run that has the complement legs). Do not "fix" it by installing from the
+official Termux repository.

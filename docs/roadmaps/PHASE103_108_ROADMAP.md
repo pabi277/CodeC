@@ -1,7 +1,10 @@
 # Roadmap — Phases 103–108: power terminal, editor connection, Python GUI, and the ~150-package program
 
-> **Progress:** 103 and 104 ✅ closed and merged to `main` (2026-12-23). 105–108 wait for the
-> owner's "Start Phase N"; 105 is next.
+> **Progress (2026-12-30):** 103–107 ✅ merged to `main` (107 via PR #131, `main` @ `bcbccf7`).
+> **108 🚧 started** on the owner's *"Read all the documents and start phase 108"*: the census
+> for all 15 chunks is written ([`PHASE108_PACKAGE_CENSUS_20261230.md`](../research/PHASE108_PACKAGE_CENSUS_20261230.md),
+> repairing the truncated §6 of the 2026-10-14 dossier and the truncated K3 row of this table)
+> and chunk **K1 is implemented in the repository**; its dispatch and device round are owed.
 > **Status when written:** 📋 PLANNED (2026-10-14, in chat; **no code, no package builds authorized
 > by this document**). A roadmap is a proposal, not authorization (`docs/roadmaps/README.md`);
 > each phase starts only on the owner's "Start Phase N".
@@ -133,9 +136,30 @@ subpackages noted. Chunk order is value-first; heavies are isolated so no leg ne
 the ceiling (estimates from Phase 20.1 actuals; per-chunk re-measure is part of each
 part's record).
 
+
 | Part | Chunk (CI group) | Roots | Why / smoke test |
 |---|---|---|---|
-| 108.1 | **K1 shell-core** (14) | `zsh` `fish` `bash-completion` `starship` `util-linux` `findutils` `procps` `inetutils` `mandoc` `bc` `dialog` `dos2unix` `which` `time` | The shell people actually live in; `zsh -c exit`, `man ls` renders |
+| 108.1 | **K1 shell-core** (14) — 🚧 implemented | `zsh` `fish` `bash-completion` `starship` `util-linux` `findutils` `procps` `inetutils` `mandoc` `bc` `dialog` `dos2unix` `which` `time` | The shell people actually live in; `zsh -c exit`, `man ls` renders |
 | 108.2 | **K2 files·text·search** (14) | `zip` `unzip` `7zip` `unrar` `liblzma` (→`xz-utils`) `jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv` `parallel` `moreutils` | `jq .` on real JSON, `7z` round-trip |
-| 108.3 | **K3 network·ssh** (14) | `openssh` `rsync` `aria2` `lftp` `socat` `websocat` `mosh` `dnsutils` `netcat-openbsd` `whois
-...[truncated 3881 chars]
+| 108.3 | **K3 network·ssh** (14) | `openssh` `rsync` `aria2` `lftp` `socat` `websocat` `mosh` `dnsutils` `netcat-openbsd` `whois` `nmap` `traceroute` `iperf3` `sshpass` | `ssh -V`, `dig`, `nmap --version`; **row completed 2026-12-30** (the last four names were lost in the truncation) |
+| 108.4 | **K4 editors·pagers·file manager** (8) | `vim` `neovim` `micro` `most` `ne` `joe` `mg` `mc` | `vim -es +q`, `nvim --version`, `mc -V` |
+| 108.5 | **K5 build tools** (8) | `cmake` `ninja` `pkg-config` `bison` `flex` `ccache` `gettext` `binutils` | `cmake --version`; `cc` still resolves to CodeC's TCC frontend |
+| 108.6 | **K6 source intelligence** (8) | `ctags` `cscope` `global` `doxygen` `swig` `re2c` `patchelf` `indent` | `ctags --version`, `cscope -V`, `doxygen --version` |
+| 108.7 | **K7 debug·watch** (7) | `gdb` `strace` `ltrace` `lsof` `psmisc` `inotify-tools` `entr` | `gdb --version`, `strace -V`, `lsof -v` |
+| 108.8 | **K8 archives·disks** (6) | `cpio` `cabextract` `unar` `e2fsprogs` `parted` `mtools` | `cpio --version`, `cabextract -v`, `mke2fs -V` |
+| 108.9 | **K9 git extras** (6) | `tig` `hub` `git-crypt` `subversion` `gitui` `lazygit` | `tig --version`, `svn --version`, `lazygit --version` |
+| 108.10 | **K10 languages·JVM** (9) | `perl` `lua51` `guile` `golang` `shellcheck` `openjdk-21` `openjdk-17` `kotlin` `plantuml` | `go version`, `java -version`, `kotlinc -version` |
+| 108.11 | **K11 rust** (1) | `rust` | The leg rebuilds libllvm (2 h 15 m measured) + rustc; `cargo new` + `cargo build` |
+| 108.12 | **K12 Go/Rust CLIs** (10) | `gh` `git-lfs` `shfmt` `glow` `lf` `age` `rclone` `restic` `dust` `tokei` | `gh --version`, `rclone version`, `restic version` |
+| 108.13 | **K13 Python GUI** (6 + tkinter reversal) | `tcl` `tk` `tigervnc` `xorg-server` `xorg-xauth` `xkeyboard-config` (+ the `python-tkinter` subpackage) | tkinter hello world, turtle demo, IDLE — Phase 107's deferred acceptance |
+| 108.14 | **K14 media** (6) | `ffmpeg` `sox` `mediainfo` `exiftool` `atomicparsley` `libwebp` | `ffmpeg -version` + a real transcode; the heaviest closure in the program |
+| 108.15 | **K15 documents·web** (9) | `qpdf` `poppler` `ghostscript` `lynx` `w3m` `tidy` `libxml2` `xmlstarlet` `html2text` | `pdftotext -v`, `qpdf --version`, `xmllint --version` |
+
+**The census (2026-12-30).** Every name above was matched this session against the pinned
+tree at `1bbe6690` — 3 145 recipe directories across `packages/`, `x11-packages/` and
+`root-packages/` — and every `TERMUX_PKG_NAME` was read, so the publish coverage gate can key
+on the recipe name. The full record (per-chunk review notes, licences, measured leg
+durations, and the names that do **not** exist at the pin with their reasons) is
+[`docs/research/PHASE108_PACKAGE_CENSUS_20261230.md`](../research/PHASE108_PACKAGE_CENSUS_20261230.md).
+Two contract facts it settled: `tigervnc` and the X servers are **x11-packages** (K13), and
+the `python-tkinter` reversal rebuilds `python`, so K13's publish must include the `base` leg.
