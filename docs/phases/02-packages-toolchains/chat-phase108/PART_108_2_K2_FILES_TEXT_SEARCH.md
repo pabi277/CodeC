@@ -67,7 +67,7 @@ no base/llvm/langs rebuild) → device smoke round.
 | **`52849893602`** | `k2_text_search` without the two perl roots | 🟢 **both arches** — aarch64 19m51s, x86_64 18m59s |
 
 **Twelve of K2's fourteen roots build on both architectures.** `parallel` and `moreutils` are
-registured as `k2_perl_deferred` and are the diagnosis for a future round: the fault is the
+registered as `k2_perl_deferred` and are the diagnosis for a future round: the fault is the
 from-source perl build their closure pulls in, not the two recipes.
 
 ## The perl rebuild is the fault (2026-12-30, six rounds)
