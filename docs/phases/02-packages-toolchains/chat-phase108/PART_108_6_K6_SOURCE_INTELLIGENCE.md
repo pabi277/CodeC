@@ -18,7 +18,22 @@ No override expected. `doxygen` builds documentation with the published `python`
 
 Add the roots + `CODEC_REPOSITORY_GROUP_K6` in `properties.codec.sh` → recipe-override/security review → one card per root in `codec-packages/catalog/codec-package-display.json` **and** the matching `codec-package-snapshot.json` row (Phase 106 makes the display file the only author of cards, and `test_package_display.py` refuses a published root without text) → `python3 -m unittest discover -s codec-packages/tests` green locally → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish (the coverage gate needs every group in the pool) → device smoke round.
 
-## Exit condition
+## Cards and probes (written 2026-12-30)
+
+All eight roots get a card. Three probes are not the obvious `--version`:
+
+| Root | Binary | Probe | Note |
+|---|---|---|---|
+| `ctags` | `ctags` | `--version` | universal-ctags |
+| `cscope` | `cscope` | `-V` | prints the version, then usage |
+| `global` | `global` | `--version` | GNU GLOBAL's query tool (the package also ships `gtags`) |
+| `doxygen` `re2c` `patchelf` `indent` | same | `--version` | |
+| `swig` | `swig` | `-version` | SWIG spells it with one dash |
+
+Snapshot rows carry the pin versions: 6.2.1 (ctags, epoch `2:` stripped), 15.9, 6.7, 1.18.0,
+4.5.0, 4.5.1, 0.19.1, 2.2.13.
+
+## Exit condition## Exit condition
 
 `pkg install` of the K6 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
 

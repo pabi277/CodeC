@@ -32,7 +32,24 @@ Roots + `CODEC_REPOSITORY_GROUP_K3_NETWORK_SSH` → 14 cards + 14 snapshot rows 
 one dispatch (estimated 45–75 min/arch) → publish with every group in the pool → device smoke
 round.
 
-## Exit condition
+## Cards and probes (written 2026-12-30)
+
+Thirteen of the fourteen roots get a card; the probe is the tool's own version flag, taken from
+the five the card schema allows:
+
+| Root | Binary | Probe | Note |
+|---|---|---|---|
+| `openssh` | `ssh` | `-V` | the deb is `openssh`, the client is `ssh` |
+| `rsync` `lftp` `nmap` `whois` `iperf3` `traceroute` `websocat` | same | `--version` | |
+| `aria2` | `aria2c` | `--version` | binary differs from the package name |
+| `socat` `sshpass` | same | `-V` | they print version only with `-V` |
+| `dnsutils` | `dig` | `-v` | `dig -v` prints the BIND version |
+| `mosh` | `mosh` | `--version` | checked in `scripts/mosh.pl`: `--version   version and copyright information` |
+
+**`netcat-openbsd` gets a `noCard` reason**: OpenBSD's `nc` has no version switch at all (`-h`
+prints usage), and the schema allows only the five version flags.
+
+## Exit condition## Exit condition
 
 `pkg install` of the 14 roots succeeds on device; smoke below passes; every card's ✓ appears.
 **A `ssh` login to a real host is not part of the exit** — it needs a server the owner owns;

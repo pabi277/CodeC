@@ -18,7 +18,28 @@ Every root name was matched against the pinned upstream tree this session (`git 
 
 Add the roots + `CODEC_REPOSITORY_GROUP_K8` in `properties.codec.sh` → recipe-override/security review → one card per root in `codec-packages/catalog/codec-package-display.json` **and** the matching `codec-package-snapshot.json` row (Phase 106 makes the display file the only author of cards, and `test_package_display.py` refuses a published root without text) → `python3 -m unittest discover -s codec-packages/tests` green locally → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish (the coverage gate needs every group in the pool) → device smoke round.
 
-## Exit condition
+## Cards and probes (written 2026-12-30)
+
+Four cards, two `noCard` reasons, and the reasons are the interesting half:
+
+| Root | Binary | Probe | Note |
+|---|---|---|---|
+| `cpio` | `cpio` | `--version` | |
+| `unar` | `unar` | `--version` | checked in XADMaster's `CSCommandLineParser.m`: `addVersionOptionNamed:@"version"`, alias `-v` |
+| `e2fsprogs` | `mke2fs` | `-V` | a bundle: the card names `mke2fs`, which prints the e2fsprogs version |
+| `parted` | `parted` | `--version` | |
+
+No card, with the reason recorded rather than a probe guessed:
+
+- **`cabextract`** — `-v` there means "list files as they are extracted", not version; no
+  version switch is documented, and the schema allows only the five version flags.
+- **`mtools`** — a bundle of `mcopy`/`mdir`/`mtype` with no single versioned binary we could
+  verify from source this session.
+
+Both are candidates to upgrade on the device round: if `cabextract -v` or `mtools -V` prints a
+version banner on the phone, the card can be added then, with the transcript as the evidence.
+
+## Exit condition## Exit condition
 
 `pkg install` of the K8 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
 
