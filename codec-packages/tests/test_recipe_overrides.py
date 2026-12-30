@@ -13,6 +13,59 @@ OVERRIDES = ROOT / "scripts" / "apply-recipe-overrides.sh"
 
 
 class RecipeOverrideTest(unittest.TestCase):
+    def _subversion_fixture(self, tree: Path, body: str | None = None) -> Path:
+        recipe_dir = tree / "packages" / "subversion"
+        recipe_dir.mkdir(parents=True)
+        recipe = recipe_dir / "build.sh"
+        recipe.write_text(
+            body
+            if body is not None
+            else (
+                'TERMUX_PKG_VERSION="1.14.5"\n'
+                "termux_step_post_make_install() {\n"
+                "\tmake -j 4 install-swig-pl-lib\n"
+                "\tmake -j 4 install-swig-pl\n"
+                '\tmv "x86_64-linux-gnu/perl/$host_perl_version/"* \\\n'
+                '\t\t"perl5/site_perl/$perl_version/${TERMUX_ARCH}-android"\n'
+                "}\n"
+            )
+        )
+        for package in ("attr", "libacl"):
+            path = tree / "packages" / package
+            path.mkdir(parents=True)
+            (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+        return recipe
+
+    def test_subversion_perl_bindings_relocate_idempotently(self) -> None:
+        """`mv` onto a non-empty directory failed both K9 legs.
+
+        The relocation itself is fine — getting host-perl-built modules into the
+        target perl's tree — but it must survive a prefix that already holds
+        them. The override redefines the step last (bash takes the later
+        definition) and merges with cp -a instead of moving.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe = self._subversion_fixture(tree)
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            text = recipe.read_text()
+            self.assertIn("CodeC: idempotent perl-binding relocation", text)
+            self.assertIn('cp -a "x86_64-linux-gnu/perl/$host_perl_version/."', text)
+            self.assertIn("install-swig-pl", text)
+            # The override must be a valid script: it is appended to a shell file.
+            self.assertEqual(subprocess.run(["bash", "-n", str(recipe)], capture_output=True).returncode, 0)
+            # Applying twice must not redefine the function twice.
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            self.assertEqual(recipe.read_text().count("CodeC: idempotent perl-binding relocation"), 1)
+
+    def test_subversion_override_fails_loud_on_recipe_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._subversion_fixture(tree, body='TERMUX_PKG_VERSION="9"\n')
+            result = subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("subversion recipe no longer relocates perl bindings", result.stderr)
+
     def test_apr_util_comes_from_the_apache_archive(self) -> None:
         """Apache drops superseded releases from downloads.apache.org.
 

@@ -50,6 +50,69 @@ else
   echo "recipe-overrides: util-macros recipe not found; skipping" >&2
 fi
 
+# subversion relocates its SWIG perl bindings with a plain `mv` into
+# $PREFIX/lib/perl5/site_perl/<recipe perl version>/<arch>-android. `mv` refuses
+# to overwrite a NON-EMPTY directory, so the step is only correct on a pristine
+# prefix: both K9 legs died there on 2026-12-30 (runs 52800534173 and
+# 52804952209) with
+#   mv: cannot overwrite 'perl5/site_perl/5.42.2/<arch>-android/auto': Directory not empty
+#   mv: cannot overwrite 'perl5/site_perl/5.42.2/<arch>-android/SVN': Directory not empty
+# after the bindings had installed cleanly. The relocation's intent — get the
+# host-perl-built modules into the target perl's tree — is preserved exactly:
+# cp -a carries modes and symlinks like mv, and rm -rf removes what mv would
+# have moved. Nothing about versions, patches or hashes changes; the deb's file
+# list is the same. Fail loud if the pinned recipe stops looking like this.
+SUBVERSION_RECIPE="$TREE/packages/subversion/build.sh"
+if [[ -f "$SUBVERSION_RECIPE" ]]; then
+  if ! grep -q 'install-swig-pl' "$SUBVERSION_RECIPE" || ! grep -q 'termux_step_post_make_install' "$SUBVERSION_RECIPE"; then
+    echo "recipe-overrides: subversion recipe no longer relocates perl bindings (pinned-revision drift) — re-review the relocation override" >&2
+    exit 1
+  fi
+  if ! grep -q 'CodeC: idempotent perl-binding relocation' "$SUBVERSION_RECIPE"; then
+    cat >>"$SUBVERSION_RECIPE" <<'SUBVERSION_RELOCATION'
+
+# CodeC: idempotent perl-binding relocation (redefined last, so bash uses this
+# one). Upstream moves the host-perl build tree with `mv`, which fails when the
+# destination already holds files; merging is the same result and survives a
+# prefix that is not pristine.
+termux_step_post_make_install() {
+	local perl_version=$(
+		. $TERMUX_SCRIPTDIR/packages/perl/build.sh
+		echo $TERMUX_PKG_VERSION
+	)
+	make -j $TERMUX_PKG_MAKE_PROCESSES install-swig-pl-lib
+
+	pushd subversion/bindings/swig/perl/native
+	PERL_MM_USE_DEFAULT=1 INSTALLDIRS=site CC="$CC" LD="$CC" \
+		OPTIMIZE="$CFLAGS" CFLAGS="$CFLAGS" CCFLAGS="$CFLAGS" \
+		LDFLAGS="$LDFLAGS -lperl" LDDLFLAGS="-shared $CFLAGS $LDFLAGS -lperl" \
+		INSTALLSITEMAN3DIR="$TERMUX_PREFIX/share/man/man3" \
+		perl Makefile.PL PREFIX="$TERMUX_PREFIX"
+	popd
+
+	make -j $TERMUX_PKG_MAKE_PROCESSES PREFIX="$TERMUX_PREFIX" \
+		PERL_MM_USE_DEFAULT=1 INSTALLDIRS=site CC="$CC" LD="$CC" \
+		OPTIMIZE="$CFLAGS" CFLAGS="$CFLAGS" CCFLAGS="$CFLAGS" \
+		LDFLAGS="$LDFLAGS -lperl" LDDLFLAGS="-shared $CFLAGS $LDFLAGS -lperl" \
+		INSTALLSITEMAN3DIR="$TERMUX_PREFIX/share/man/man3" \
+		install-swig-pl
+
+	local host_perl_version=$(perl -e 'printf "%vd\n", $^V;')
+	cd "$TERMUX_PREFIX/lib"
+	rm -f "x86_64-linux-gnu/perl/$host_perl_version/perllocal.pod"
+	mkdir -p "perl5/site_perl/$perl_version/${TERMUX_ARCH}-android"
+	cp -a "x86_64-linux-gnu/perl/$host_perl_version/." \
+		"perl5/site_perl/$perl_version/${TERMUX_ARCH}-android/"
+	rm -rf "x86_64-linux-gnu/perl/$host_perl_version"
+	rmdir "x86_64-linux-gnu/perl" "x86_64-linux-gnu" 2>/dev/null || true
+}
+SUBVERSION_RELOCATION
+  fi
+  echo "recipe-overrides: subversion perl bindings relocate idempotently"
+else
+  echo "recipe-overrides: subversion recipe not found; skipping" >&2
+fi
+
 # Apache keeps only the current releases on downloads.apache.org: the pinned
 # recipe builds apr-util 1.6.5, but the live mirror now serves 1.6.6 and answers
 # 404 for 1.6.5 (upstream master moved to 1.6.6 as well). archive.apache.org

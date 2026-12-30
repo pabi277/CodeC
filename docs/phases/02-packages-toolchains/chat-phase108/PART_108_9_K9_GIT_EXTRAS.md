@@ -49,7 +49,24 @@ releases — it now serves 1.6.6 and 404s 1.6.5 (termux master moved to 1.6.6 to
 So this is a transport failure, not a build failure: nothing in the recipe is
 wrong, the tarball simply is not on that host any more.
 
-Fix, in `apply-recipe-overrides.sh`: rewrite that single SRCURL to
+**Second red (same run family, both arches):** with the download fixed the legs reached
+`subversion`'s own install step and died there:
+
+```
+mv: cannot overwrite 'perl5/site_perl/5.42.2/<arch>-android/auto': Directory not empty
+mv: cannot overwrite 'perl5/site_perl/5.42.2/<arch>-android/SVN': Directory not empty
+```
+
+The recipe relocates its SWIG perl bindings with `mv` into
+`$PREFIX/lib/perl5/site_perl/<perl recipe version>/<arch>-android`, and `mv` refuses to
+overwrite a non-empty directory — so the step is only correct on a pristine prefix. The
+override redefines `termux_step_post_make_install` last (bash takes the later definition, the
+mandoc precedent) and merges with `cp -a` + `rm -rf`, which carries modes and symlinks exactly
+like `mv` and removes what `mv` would have moved. Versions, patches and hashes are untouched,
+and the deb's file list is the same. A test pins the fail-loud check so recipe drift cannot
+skip it silently.
+
+Fix for the apr-util download, in `apply-recipe-overrides.sh`: rewrite that single SRCURL to
 `archive.apache.org/dist/apr/`, which keeps every release — **the version and
 the SHA-256 stay exactly as pinned**, so the tarball is still verified against
 the hash in the recipe. Two host tests cover it: the rewrite lands, and other
