@@ -87,6 +87,18 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
+        """A wide window must be cut from the end: the failure is the last thing said.
+
+        The first 120-line annotation was 120 lines of perl's installed man pages
+        and stopped before the failure, because the body was truncated with
+        cut -c1-20000 (run 52840389396).
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        wide = workflow.split("emit_wide() {")[1].split("}")[0]
+        self.assertIn("tail -c 20000", wide)
+        self.assertNotIn("cut -c1-20000", wide)
+
     def test_the_build_samples_disk_space(self) -> None:
         """A leg that dies silently looks like a full disk; sample it as it builds.
 

@@ -293,7 +293,11 @@ jobs:
           emit_wide() {
             local label="$1"; shift
             local body
-            body="$("$@" 2>/dev/null | cut -c1-20000)"
+            # tail -c, not cut -c: cutting from the start of a 120-line window
+            # kept the beginning and dropped the end, which is the only part
+            # that matters — the first wide annotation was 120 lines of perl's
+            # installed man pages with the actual failure cut off (52840389396).
+            body="$("$@" 2>/dev/null | tail -c 20000)"
             if [[ -n "$body" ]]; then
               printf '%s\n' "$body" | pack | while IFS= read -r payload; do
                 echo "::error::${label} ${payload}"
