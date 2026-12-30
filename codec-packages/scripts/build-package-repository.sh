@@ -63,6 +63,28 @@ if [[ ! -d "$SRC/.git" ]]; then
   git -C "$SRC" checkout --detach "$TERMUX_PACKAGES_REF"
 fi
 
+# Phase 108.1 fix (run 52711072348): the published builder image
+# (ghcr.io/termux/package-builder) is a ROLLING tag, and it has stopped
+# shipping the NDK this pin was verified against — both arch legs died with
+# "NDK (/home/builder/lib/android-ndk-r29) not pointing at a directory!"
+# before compiling a single package.
+#
+# So build the builder image from the PINNED tree's own Dockerfile instead:
+# scripts/Dockerfile installs the SDK and NDK r29 with the SHA-256 pinned in
+# scripts/setup-android-sdk.sh at this exact revision, which makes the
+# toolchain part of the pin exactly like the recipes are. The rolling image
+# would otherwise turn every chunk's build into a different compiler.
+# CODEC_BUILD_BUILDER_IMAGE=0 restores the published image (quick local runs).
+if [[ "${CODEC_USE_DOCKER:-1}" == "1" && "${CODEC_BUILD_BUILDER_IMAGE:-1}" == "1" ]]; then
+  builder_image="${CODEC_BUILDER_IMAGE:-codec-package-builder:${TERMUX_PACKAGES_REF:0:12}}"
+  if ! docker image inspect "$builder_image" >/dev/null 2>&1; then
+    echo "build-package-repository: building $builder_image from the pinned Dockerfile"
+    docker build --tag "$builder_image" "$SRC/scripts"
+  fi
+  export TERMUX_BUILDER_IMAGE_NAME="$builder_image"
+  echo "build-package-repository: builder image: $TERMUX_BUILDER_IMAGE_NAME"
+fi
+
 "$ROOT/scripts/apply-prefix.sh" "$SRC"
 "$ROOT/scripts/apply-recipe-overrides.sh" "$SRC"
 

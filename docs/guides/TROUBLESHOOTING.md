@@ -2546,3 +2546,21 @@ validate repository* step, it names the group and the root.
 **What to do.** Nothing on the phone. The chunk is re-dispatched with the missing groups (or with
 `reuse_run_id` naming a run that has the complement legs). Do not "fix" it by installing from the
 official Termux repository.
+
+## 77. A package build dies in seconds with "NDK (…/android-ndk-r29) not pointing at a directory!" (Phase 108.1)
+
+**Symptom.** A Phase 108 chunk dispatch fails on both architectures after ~4 minutes, in
+*Build package closure and repository*, with that line in the leg's annotations (the workflow
+now annotates its own failure because the raw job log needs a signed-in browser).
+
+**What it means.** Not a recipe and not the chunk: the **builder image** moved.
+`ghcr.io/termux/package-builder` is a *rolling* tag, and it stopped shipping the Android NDK
+revision the pinned `termux-packages` commit insists on. CodeC pins the *recipes* and,
+since this fix, also builds the **builder image from the pinned tree's own `scripts/Dockerfile`**
+(NDK r29, SHA-256 pinned in `scripts/setup-android-sdk.sh`), so the toolchain belongs to the
+pin. `CODEC_BUILD_BUILDER_IMAGE=0` restores the published image for a quick local run, and
+`CODEC_BUILDER_IMAGE=<tag>` reuses an image someone already built.
+
+**What to do.** Nothing on the phone. Re-dispatch the chunk; the first leg builds the image
+once (≈10–15 min: SDK + NDK download), then the recipes. A first-dispatch cost of that size is
+expected and is recorded in the chunk's part doc.

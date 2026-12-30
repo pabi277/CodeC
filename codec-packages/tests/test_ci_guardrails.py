@@ -200,6 +200,29 @@ class PackageGroupSplitTest(unittest.TestCase):
         self.assertIn("unknown package group", proc.stderr)
 
 
+class PinnedBuilderImageTest(unittest.TestCase):
+    """The builder image is part of the pin (Phase 108.1 fix, run 52711072348).
+
+    `ghcr.io/termux/package-builder` is a rolling tag; it stopped shipping the
+    NDK the pinned scripts insist on ("NDK (/home/builder/lib/android-ndk-r29)
+    not pointing at a directory!") and both legs of the first K1 dispatch died
+    before compiling anything. The build script must build the image from the
+    pinned tree's Dockerfile, and must keep the escape hatch documented.
+    """
+
+    def test_build_script_builds_the_pinned_builder_image(self) -> None:
+        script = (
+            REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh"
+        ).read_text()
+        self.assertIn("CODEC_BUILD_BUILDER_IMAGE", script)
+        self.assertIn("docker build --tag \"$builder_image\" \"$SRC/scripts\"", script)
+        self.assertIn('export TERMUX_BUILDER_IMAGE_NAME="$builder_image"', script)
+        # The image tag derives from the pinned ref, so a pin bump rebuilds it.
+        self.assertIn("codec-package-builder:${TERMUX_PACKAGES_REF:0:12}", script)
+        # And it happens only for docker builds, before any package is built.
+        self.assertLess(script.index("docker build --tag"), script.index("build_one \"$package\""))
+
+
 class NoForbiddenBuildFlagTest(unittest.TestCase):
     def test_no_forbidden_build_flag_literals_in_scripts(self) -> None:
         offenders = []
