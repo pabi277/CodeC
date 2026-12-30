@@ -53,7 +53,7 @@ the most time-consuming work; 108 itself touches no app UI.
 
 | Part | Chunk | Roots | Status |
 |---|---|---|---|
-| [108.1](PART_108_1_K1_SHELL_CORE.md) | K1 shell-core | 14 | 🚧 implemented; dispatch + device round owed |
+| [108.1](PART_108_1_K1_SHELL_CORE.md) | K1 shell-core | 14 | ✅ build green (`52743231194`, 38m22s / 54m36s); publish dispatch + device round owed |
 | [108.2](PART_108_2_K2_FILES_TEXT_SEARCH.md) | K2 files·text·search | 14 | 📋 census written |
 | [108.3](PART_108_3_K3_NETWORK_SSH.md) | K3 network·ssh | 14 | 📋 census written (truncated roadmap row repaired) |
 | [108.4](PART_108_4_K4_EDITORS.md) | K4 editors·pagers·file manager | 8 | 📋 census written |
