@@ -73,6 +73,22 @@ the hash in the recipe. Two host tests cover it: the rewrite lands, and other
 Apache URLs are left alone. K9 re-dispatched after the fix; this doc gets the new
 run id and both legs' durations when they are green.
 
+## Dispatch log
+
+| Run | Commit | Result |
+|---|---|---|
+| `52800534173` | `4b6ca01` | 🔴 apr-util 1.6.5 → 404 on the live Apache mirror |
+| `52804952209` | `54a790f` | 🔴 subversion: `mv` onto a non-empty perl tree |
+| `52812346371` | `6a7bd87` | 🔴 subversion: `cp` into a read-only perl tree |
+| **`52819680152`** | `6b7bd87`+ | 🟢 **both legs green** — x86_64 **36m54s** (19:06:35→19:43:29), aarch64 **51m25s** (→19:58:02) |
+
+Four rounds, three for-cause fixes, all inside `apply-recipe-overrides.sh`: the Apache archive
+rewrite, the merge-instead-of-move relocation, and reopening the destination tree before the
+copy. Nothing was dropped from the chunk to make it pass — all six roots build, `subversion`
+included, on both architectures.
+
+Next: this chunk is ready to publish with `source_run_id=52819680152` once it is on `main`.
+
 ## Exit condition
 
 `pkg install` of the K9 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
