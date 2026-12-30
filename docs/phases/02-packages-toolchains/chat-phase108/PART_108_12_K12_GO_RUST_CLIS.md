@@ -18,6 +18,23 @@ Every root name was matched against the pinned upstream tree this session (`git 
 
 Add the roots + `CODEC_REPOSITORY_GROUP_K12` in `properties.codec.sh` → recipe-override/security review → one card per root in `codec-packages/catalog/codec-package-display.json` **and** the matching `codec-package-snapshot.json` row (Phase 106 makes the display file the only author of cards, and `test_package_display.py` refuses a published root without text) → `python3 -m unittest discover -s codec-packages/tests` green locally → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish (the coverage gate needs every group in the pool) → device smoke round.
 
+## Dispatch log
+
+| Run | Result |
+|---|---|
+| `52853390474` | 🔴 every root built (`termux - build of 'tokei' done`), then **our own gate** refused gh's deb: `maintainer scripts are not allowed: postinst` |
+| **`52858003882`** | 🟢 **both arches** — aarch64 18m53s, x86_64 20m43s |
+
+The first red is the most instructive one this phase has produced: ten roots compiled and the
+failure was in `generate-repository`, not in a recipe. `gh`'s recipe defines its own
+`termux_step_create_debscripts`, which beats the shared stub because the recipe is sourced last,
+and `repository_lib.validate_control_scripts` permits maintainer scripts only for the five
+reviewed update-alternatives packages. The stub now lives at the end of each offending recipe,
+with its consequence written beside it (gh and pandoc lose install-time completions; ffmpeg loses
+an advisory self-test; openjdk-17/21 skip legacy alternatives cleanup; openssh loses `var/empty`,
+`~/.ssh` and host-key generation, so `sshd` needs `ssh-keygen -A` once while the client — the
+card's `ssh -V` probe — is untouched).
+
 ## Exit condition
 
 `pkg install` of the K12 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.

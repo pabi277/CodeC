@@ -328,6 +328,16 @@ roots in the program that force a **full perl 5.42.2 build from source**, which 
 dies in. Those two now live in `k2_perl_deferred`, registered and counted but not dispatched, and
 the other seven go out. The root count is unchanged at 136; the program is 19 dispatch groups.
 
+### 3.2 Maintainer scripts: one stub per recipe, never a blanket sweep (2026-12-30)
+
+Six roots in the unbuilt set define their own `termux_step_create_debscripts`: `gh`, `pandoc`,
+`ffmpeg`, `openjdk-17`, `openjdk-21`, `openssh` (plus `mandoc`/`nodejs`, stubbed when they hit
+the same gate in earlier phases). Each would ship a `postinst` that the repository policy forbids
+outside the five reviewed update-alternatives packages, so each is stubbed at the end of its own
+recipe and each stub records what is lost. A blanket sweep of every recipe was rejected on
+purpose: it would have silently disabled openssh's `var/empty`/host-key creation instead of
+putting that consequence on the record.
+
 ## 4. Rejected, with reasons (so the next phase does not re-litigate)
 
 Absent from the pinned ref — checked, not assumed (a name being "obvious" is how the 2026-10-14
