@@ -23,15 +23,23 @@ CodeC builds pandas itself; numpy already works from the official Android wheel
   `pandas-3.1.2-cp314-cp314-android_24_arm64_v8a.whl`, SHA-256
   `ccb772d259b715d9fce17cf169137496ed688cc72f8caeeaa044b42c3545c6a2`.
 - PR #128 was merged into `main` at
-  `e7a05b537a3ed64d36f02a613047ca88b20d3c27`. The public index has **not** been
-  changed and the phone import is still unaccepted. The remaining phase 108
-  work is listed below; this is not an app release or tag.
+  `e7a05b537a3ed64d36f02a613047ca88b20d3c27`; PR #129 recorded the checklist
+  at `eb5912a5d178c3f41c46fe2e1b6734bde93b1973`.
+- **Published (2026-12-30):** with the owner's explicit authorization,
+  `website-pages.yml` was dispatched on `main` (run `52690904886`, both jobs
+  green). The public PEP 503 index
+  `https://pabi277.github.io/CodeC/pip/simple/pandas/index.html` now advertises
+  `pandas-3.1.2-cp314-cp314-android_24_arm64_v8a.whl` with SHA-256
+  `ccb772d259b715d9fce17cf169137496ed688cc72f8caeeaa044b42c3545c6a2`,
+  replacing the old `2c8aa539…` wheel. No app release, tag, or email was
+  created. The phone import is still unaccepted. The remaining phase 108 work
+  is listed below.
 
 ## Remaining phase 108 work
 
-- [ ] Obtain the owner's explicit authorization for the normal main-only Pages
-  deployment. Do not create an app release or tag under this approval.
-- [ ] Deploy and verify that the public PEP 503 index advertises the corrected
+- [x] Obtain the owner's explicit authorization for the normal main-only Pages
+  deployment. No app release or tag was created under this approval.
+- [x] Deploy and verify that the public PEP 503 index advertises the corrected
   wheel with SHA-256 `ccb772d259b715d9fce17cf169137496ed688cc72f8caeeaa044b42c3545c6a2`,
   rather than the old `2c8aa539…` wheel.
 - [ ] On the owner's phone, install the corrected wheel with binary-only pip
