@@ -219,8 +219,25 @@ jobs:
           # Keep the build's own output: a raw job log needs a signed-in
           # browser, while annotations are readable by scripts/ci_annotations.py
           # (the same reason the host-test job names its failing tests).
+          # Sample free disk while the leg builds. K2 died three times with the
+          # log simply stopping — curl's progress header, no error — which is
+          # what a writer that stops existing looks like (run 52815993366). A
+          # sampler turns 'when did space vanish' into a timestamp instead of a
+          # theory, and its tail rides along in the failure annotation.
+          (
+            while :; do
+              printf '%s free=%s used=%s\n' "$(date -u +%H:%M:%S)" \
+                "$(df -P / | awk 'NR==2 {print $4}')" \
+                "$(df -P / | awk 'NR==2 {print $5}')"
+              sleep 30
+            done
+          ) > build-disk.log 2>&1 &
+          sampler=$!
           codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP" 2>&1 \
             | tee build-package-repository.log
+          status=${PIPESTATUS[0]}
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
 
       - name: Name the build failure
         if: failure()
@@ -257,7 +274,14 @@ jobs:
             fi
           }
           # 1. Which package the leg was on when it died.
-          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-300)"
+          # The banner slot also carries disk state: an abrupt death with no
+          # error looks exactly like a full disk, and this annotation always
+          # survives the cap (it is emitted first).
+          disk="none"
+          if [[ -s build-disk.log ]]; then
+            disk="$(tail -n 1 build-disk.log)"
+          fi
+          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; disk ${disk}; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-280)"
           # 2. The RAW last lines, unfiltered: whatever the build said just before
           # it stopped, even if a filter would call it noise. A download that
           # dies mid-transfer logs its error between curl progress lines, and
@@ -269,11 +293,6 @@ jobs:
           emit "tail:" bash -c "grep -avE '$noise' '$log' | tail -n 12"
           # 5. A wider window, for failures whose message is a few lines up.
           emit "context:" bash -c "grep -avE '$noise' '$log' | tail -n 40 | head -n 20"
-          # 6. Disk, because an abrupt death with no error message looks exactly
-          # like this: curl prints its progress header, the kernel kills what is
-          # writing, and nothing else is logged (K2, run 52815993366, both
-          # arches, last six lines were the progress header and nothing more).
-          emit "disk:" bash -c "df -h / /home 2>/dev/null | tail -n +2; du -sh \"$HOME/.termux-build\" 2>/dev/null; du -sh /data/data/com.codeci.ide/files 2>/dev/null"
 
       - name: Keep the failing build log as an artifact
         if: failure()

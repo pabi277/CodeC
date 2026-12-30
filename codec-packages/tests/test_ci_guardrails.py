@@ -87,6 +87,21 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_the_build_samples_disk_space(self) -> None:
+        """A leg that dies silently looks like a full disk; sample it as it builds.
+
+        K2 failed three times with curl's progress header as its last output and
+        no error at all — the shape of a writer that stopped existing. The
+        sampler turns that into a timestamp, and the banner annotation always
+        carries the last sample because it is emitted first.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        build = workflow.split("- name: Build package closure and repository")[1].split("- name: Name the build failure")[0]
+        self.assertIn("build-disk.log", build)
+        self.assertIn("sleep 30", build)
+        self.assertIn("PIPESTATUS[0]", build, "the leg's own exit status must survive the tee pipeline")
+        self.assertIn("disk ${disk}", workflow)
+
     def test_a_silent_log_still_says_something(self) -> None:
         out = self._annotations("")
         self.assertIn("failed before writing any output", out)
@@ -416,7 +431,7 @@ class FailureChannelTest(unittest.TestCase):
         # says which package died, the raw tail says what it last printed (an
         # error can sit between curl progress lines, so it comes before any
         # filter), then the filtered fatal/tail/context views.
-        order = ["last banner:", 'emit "raw tail:"', 'emit "fatal:"', 'emit "tail:"', 'emit "context:"', 'emit "disk:"']
+        order = ["disk ${disk}", "last banner:", 'emit "raw tail:"', 'emit "fatal:"', 'emit "tail:"', 'emit "context:"']
         positions = [step.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions), f"emission order must be {order}")
 
