@@ -55,6 +55,12 @@ class PackageGroupSplitTest(unittest.TestCase):
 
     CATALOG_GROUPS = ("base", "llvm", "langs")
 
+    # Phase 108 chunks whose packages are on the development channel, in the
+    # order their builds went green. Publishing a chunk is a deliberate edit
+    # here plus moving its roots into CODEC_REPOSITORY_PACKAGES: that pair is
+    # what stops the website advertising a package the channel cannot install.
+    PUBLISHED_CHUNKS = ("k1_shell_core",)
+
     def test_catalog_groups_partition_the_published_list(self) -> None:
         """`CODEC_REPOSITORY_PACKAGES` is the **published** promise (the public
         website's package table is checked for exact equality against it), so the
@@ -67,8 +73,27 @@ class PackageGroupSplitTest(unittest.TestCase):
             if key.startswith("CODEC_REPOSITORY_GROUP_")
         }
         catalog = [pkg for name in self.CATALOG_GROUPS for pkg in groups[name]]
-        self.assertEqual(sorted(catalog), sorted(full), "catalog union != published list")
-        self.assertEqual(len(catalog), len(set(catalog)), "a package appears in two catalog groups")
+        # A chunk joins the published list only in the commit that publishes it
+        # (PUBLISHED_CHUNKS below), and from then on its roots are part of the
+        # same promise. All-or-nothing: a half-published chunk would advertise
+        # roots the development channel does not carry.
+        chunks = {name: words for name, words in groups.items() if name not in self.CATALOG_GROUPS}
+        published_chunks = {name for name, words in chunks.items() if words and set(words) <= full}
+        for name, words in chunks.items():
+            if name not in published_chunks:
+                self.assertEqual(
+                    sorted(set(words) & full),
+                    [],
+                    f"chunk {name} is half published — move all of its roots into CODEC_REPOSITORY_PACKAGES or none",
+                )
+        union = catalog + [pkg for name in sorted(published_chunks) for pkg in chunks[name]]
+        self.assertEqual(sorted(union), sorted(full), "catalog + published chunks != published list")
+        self.assertEqual(len(union), len(set(union)), "a package appears in two groups")
+        self.assertEqual(
+            tuple(sorted(published_chunks)),
+            self.PUBLISHED_CHUNKS,
+            "the set of published chunks changed — publish a chunk by editing PUBLISHED_CHUNKS and the list together",
+        )
         # The long pole gets its own leg — the whole point of the split.
         self.assertEqual(groups["llvm"], ["libllvm"])
 
@@ -87,7 +112,13 @@ class PackageGroupSplitTest(unittest.TestCase):
         chunks = {name: words for name, words in groups.items() if name not in self.CATALOG_GROUPS}
         chunk_roots = [pkg for words in chunks.values() for pkg in words]
         self.assertEqual(len(chunk_roots), len(set(chunk_roots)), "a package appears in two chunk groups")
-        self.assertEqual(set(chunk_roots) & published, set(), "a chunk root is already published")
+        for name, words in chunks.items():
+            if name in self.PUBLISHED_CHUNKS:
+                self.assertLessEqual(
+                    set(words), published, f"published chunk {name} lost a root from the published list"
+                )
+            else:
+                self.assertEqual(set(words) & published, set(), f"chunk {name} root is already published")
         for name, words in chunks.items():
             self.assertRegex(name, self.CHUNK_GROUP, f"unexpected group name: {name}")
             self.assertTrue(words, f"group {name} is empty")

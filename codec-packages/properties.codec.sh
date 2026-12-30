@@ -171,6 +171,10 @@ curl
 # published promise (the public website's package table is checked for exact
 # equality against it, web_docs/chat-web9/checks/check_site.py, so the site can
 # never claim a package the repository does not have).
+# The published promise, in website-table order: base, llvm and langs first,
+# then each Phase 108 chunk appended in the order its build went green
+# (K1 shell core — run 52743231194, 38m22s x86_64 / 54m36s aarch64).
+# Comments cannot live inside the string: every consumer splits it into roots.
 CODEC_REPOSITORY_PACKAGES="
 nano
 less
@@ -205,6 +209,20 @@ npm
 php
 ruby
 lua54
+zsh
+fish
+bash-completion
+starship
+util-linux
+findutils
+procps
+inetutils
+mandoc
+bc
+dialog
+dos2unix
+which
+time
 "
 
 # Build-job split (Phase 20.1, after the 360-minute job ceiling killed
