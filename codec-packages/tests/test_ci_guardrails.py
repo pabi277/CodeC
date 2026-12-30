@@ -416,7 +416,7 @@ class FailureChannelTest(unittest.TestCase):
         # says which package died, the raw tail says what it last printed (an
         # error can sit between curl progress lines, so it comes before any
         # filter), then the filtered fatal/tail/context views.
-        order = ["last banner:", 'emit "raw tail:"', 'emit "fatal:"', 'emit "tail:"', 'emit "context:"']
+        order = ["last banner:", 'emit "raw tail:"', 'emit "fatal:"', 'emit "tail:"', 'emit "context:"', 'emit "disk:"']
         positions = [step.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions), f"emission order must be {order}")
 

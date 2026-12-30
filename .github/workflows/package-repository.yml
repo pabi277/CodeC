@@ -241,7 +241,7 @@ jobs:
           # exactly the failure mode this step exists to avoid.
           lines="$(wc -l < "$log")"
           # Noise that has crowded out a real error before. -a: the log is not text.
-          noise='Skip shebang fix|% Total|Dload  Upload|Trying .*\.\.\.|^ *$|^ *Total +Spent|^ *[0-9]+ +[0-9]+ +[0-9]+ '
+          noise='Skip shebang fix|% Total|Dload  Upload|Trying .*\.\.\.|Looking for .*\.\.\.|NOT found|^ *$|^ *Total +Spent|^ *[0-9]+ +[0-9]+ +[0-9]+ '
           pack() {
             sed -e 's/%/%25/g' -e 's/\r$//' \
               | awk '{ printf "%s%%0A", $0 } END { if (NR == 0) printf "(empty)"; printf "\n" }'
@@ -269,6 +269,11 @@ jobs:
           emit "tail:" bash -c "grep -avE '$noise' '$log' | tail -n 12"
           # 5. A wider window, for failures whose message is a few lines up.
           emit "context:" bash -c "grep -avE '$noise' '$log' | tail -n 40 | head -n 20"
+          # 6. Disk, because an abrupt death with no error message looks exactly
+          # like this: curl prints its progress header, the kernel kills what is
+          # writing, and nothing else is logged (K2, run 52815993366, both
+          # arches, last six lines were the progress header and nothing more).
+          emit "disk:" bash -c "df -h / /home 2>/dev/null | tail -n +2; du -sh \"$HOME/.termux-build\" 2>/dev/null; du -sh /data/data/com.codeci.ide/files 2>/dev/null"
 
       - name: Keep the failing build log as an artifact
         if: failure()
