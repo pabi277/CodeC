@@ -59,6 +59,22 @@
     {"name": "imagemagick", "version": "7.1.2.29", "architecture": "aarch64"},
     {"name": "fastfetch", "version": "2.67.1", "architecture": "aarch64"},
     {"name": "pandoc", "version": "3.10.1", "architecture": "aarch64"},
-    {"name": "zig", "version": "0.16.0", "architecture": "aarch64"}
+    {"name": "zig", "version": "0.16.0", "architecture": "aarch64"},
+    {"name": "zip", "version": "3.0", "architecture": "aarch64"},
+    {"name": "unzip", "version": "6.0", "architecture": "aarch64"},
+    {"name": "jq", "version": "1.8.2", "architecture": "aarch64"},
+    {"name": "yq", "version": "4.53.6", "architecture": "aarch64"},
+    {"name": "fzf", "version": "0.74.3", "architecture": "aarch64"},
+    {"name": "zoxide", "version": "0.10.0", "architecture": "aarch64"},
+    {"name": "eza", "version": "0.23.5", "architecture": "aarch64"},
+    {"name": "ncdu", "version": "1.22", "architecture": "aarch64"},
+    {"name": "pv", "version": "1.11.0", "architecture": "aarch64"},
+    {"name": "parallel", "version": "20260622", "architecture": "aarch64"},
+    {"name": "tig", "version": "2.6.1", "architecture": "aarch64"},
+    {"name": "hub", "version": "2.14.2", "architecture": "aarch64"},
+    {"name": "git-crypt", "version": "0.8.0", "architecture": "aarch64"},
+    {"name": "subversion", "version": "1.14.5", "architecture": "aarch64"},
+    {"name": "gitui", "version": "0.28.1", "architecture": "aarch64"},
+    {"name": "lazygit", "version": "0.64.1", "architecture": "aarch64"}
   ]
 }

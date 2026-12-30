@@ -57,7 +57,23 @@
     {"package": "imagemagick", "name": "ImageMagick", "summary": "Convert, resize and crop images from the terminal: magick in.png -resize 50% out.png.", "category": "utils", "binary": "magick", "probe": "-version", "run": ""},
     {"package": "fastfetch", "name": "Fastfetch", "summary": "Prints the phone's system information in one clean screen.", "category": "utils", "binary": "fastfetch", "probe": "--version", "run": ""},
     {"package": "pandoc", "name": "Pandoc", "summary": "Converts documents between Markdown, HTML, DOCX and other formats, in both directions.", "category": "utils", "binary": "pandoc", "probe": "--version", "run": ""},
-    {"package": "zig", "name": "Zig", "summary": "Modern compiler toolchain that also builds C, with its own package manager.", "category": "compilers", "binary": "zig", "probe": "version", "run": ""}
+    {"package": "zig", "name": "Zig", "summary": "Modern compiler toolchain that also builds C, with its own package manager.", "category": "compilers", "binary": "zig", "probe": "version", "run": ""},
+    {"package": "zip", "name": "ZIP", "summary": "Info-ZIP compressor: create and update .zip archives from the shell.", "category": "utils", "binary": "zip", "probe": "-v", "run": ""},
+    {"package": "unzip", "name": "Unzip", "summary": "Info-ZIP extractor: list and unpack .zip archives, including passwords.", "category": "utils", "binary": "unzip", "probe": "-v", "run": ""},
+    {"package": "jq", "name": "jq", "summary": "JSON processor: filter, reshape and pretty-print JSON on the command line.", "category": "utils", "binary": "jq", "probe": "--version", "run": ""},
+    {"package": "yq", "name": "yq", "summary": "YAML/JSON/XML processor: query and edit structured documents in place.", "category": "utils", "binary": "yq", "probe": "--version", "run": ""},
+    {"package": "fzf", "name": "fzf", "summary": "Fuzzy finder: interactive filtering for files, history and any piped list.", "category": "utils", "binary": "fzf", "probe": "--version", "run": ""},
+    {"package": "zoxide", "name": "zoxide", "summary": "Smarter cd: jumps to the directories you actually use, sorted by habit.", "category": "utils", "binary": "zoxide", "probe": "--version", "run": ""},
+    {"package": "eza", "name": "eza", "summary": "Modern ls replacement: icons, git status and a tree view in one listing.", "category": "utils", "binary": "eza", "probe": "--version", "run": ""},
+    {"package": "ncdu", "name": "ncdu", "summary": "Disk usage browser: find what is eating space, then delete it interactively.", "category": "utils", "binary": "ncdu", "probe": "--version", "run": ""},
+    {"package": "pv", "name": "pv", "summary": "Pipe viewer: progress, rate and ETA for data moving through a pipeline.", "category": "utils", "binary": "pv", "probe": "--version", "run": ""},
+    {"package": "parallel", "name": "GNU parallel", "summary": "Run jobs in parallel: one command over many files, cores or remote hosts.", "category": "utils", "binary": "parallel", "probe": "--version", "run": ""},
+    {"package": "tig", "name": "tig", "summary": "Text-mode interface for git: browse history, diffs and blame in the terminal.", "category": "cli", "binary": "tig", "probe": "--version", "run": ""},
+    {"package": "hub", "name": "hub", "summary": "Git wrapper: clone, fork and open pull requests without leaving the shell.", "category": "cli", "binary": "hub", "probe": "--version", "run": ""},
+    {"package": "git-crypt", "name": "git-crypt", "summary": "Transparent GPG encryption for files inside a git repository.", "category": "cli", "binary": "git-crypt", "probe": "--version", "run": ""},
+    {"package": "subversion", "name": "Subversion", "summary": "Centralised version control client (svn) for checkouts and commits.", "category": "cli", "binary": "svn", "probe": "--version", "run": ""},
+    {"package": "gitui", "name": "gitui", "summary": "Fast terminal git client: stage, commit, branch and diff without a browser.", "category": "cli", "binary": "gitui", "probe": "--version", "run": ""},
+    {"package": "lazygit", "name": "Lazygit", "summary": "Terminal git UI: stages, commits, rebases and merges from a keyboard.", "category": "cli", "binary": "lazygit", "probe": "--version", "run": ""}
   ],
-  "noCard": ["bash-completion", "libcurl", "libsqlite"]
+  "noCard": ["bash-completion", "libcurl", "libsqlite", "liblzma", "7zip", "unrar", "moreutils"]
 }
