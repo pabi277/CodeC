@@ -286,6 +286,147 @@ which
 time
 "
 
+
+# K2 · files · text · search — 14 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH="
+zip
+unzip
+7zip
+unrar
+liblzma
+jq
+yq
+fzf
+zoxide
+eza
+ncdu
+pv
+parallel
+moreutils"
+# K3 · network · ssh — 14 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K3_NETWORK_SSH="
+openssh
+rsync
+aria2
+lftp
+socat
+websocat
+mosh
+dnsutils
+netcat-openbsd
+whois
+nmap
+traceroute
+iperf3
+sshpass"
+# K4 · editors and pagers — 8 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K4_EDITORS="
+vim
+neovim
+micro
+most
+ne
+joe
+mg
+mc"
+# K5 · build tools — 8 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K5_BUILD_TOOLS="
+cmake
+ninja
+pkg-config
+bison
+flex
+ccache
+gettext
+binutils"
+# K6 · source intelligence and generators — 8 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K6_SOURCE_INTELLIGENCE="
+ctags
+cscope
+global
+doxygen
+swig
+re2c
+patchelf
+indent"
+# K7 · debug and watch — 7 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K7_DEBUG_WATCH="
+gdb
+strace
+ltrace
+lsof
+psmisc
+inotify-tools
+entr"
+# K8 · archives and disks — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K8_ARCHIVES_DISKS="
+cpio
+cabextract
+unar
+e2fsprogs
+parted
+mtools"
+# K9 · git extras — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K9_GIT_EXTRAS="
+tig
+hub
+git-crypt
+subversion
+gitui
+lazygit"
+# K10 · languages and the JVM — 9 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K10_LANGUAGES_JVM="
+perl
+lua51
+guile
+golang
+shellcheck
+openjdk-21
+openjdk-17
+kotlin
+plantuml"
+# K11 · rust — 1 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K11_RUST="
+rust"
+# K12 · Go and Rust command-line tools — 10 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K12_GO_RUST_CLIS="
+gh
+git-lfs
+shfmt
+glow
+lf
+age
+rclone
+restic
+dust
+tokei"
+# K13 · Python GUI (X11) — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K13_PYTHON_GUI="
+tcl
+tk
+tigervnc
+xorg-server
+xorg-xauth
+xkeyboard-config"
+# K14 · media — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K14_MEDIA="
+ffmpeg
+sox
+mediainfo
+exiftool
+atomicparsley
+libwebp"
+# K15 · documents and the web — 9 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K15_DOCS_WEB="
+qpdf
+poppler
+ghostscript
+lynx
+w3m
+tidy
+libxml2
+xmlstarlet
+html2text"
 # K16 · additions (Phase 108, 2026-12-30, owner-requested): eight tools the
 # census left out, three of them "root promotions" of packages the repository
 # ALREADY ships as dependencies (git pulls libcurl, wget/git/python pull

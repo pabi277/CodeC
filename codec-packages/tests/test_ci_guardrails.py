@@ -113,6 +113,25 @@ class PackageGroupSplitTest(unittest.TestCase):
             "imagemagick fastfetch pandoc zig".split(),
         )
 
+    def test_the_whole_census_is_registered(self) -> None:
+        """Phase 108's plan is 136 roots across 16 chunk groups (the census).
+
+        Every chunk now has a dispatchable group, so the program can be run as
+        one pool instead of one chunk at a time — which means the count is the
+        thing to pin: a root lost while registering a chunk would silently
+        shrink the program, and a root added twice would break the publish
+        coverage gate at the worst possible moment.
+        """
+        chunks = {name: words for name, words in self._load_group_lists().items()
+                  if name.startswith("CODEC_REPOSITORY_GROUP_")
+                  and self.CHUNK_GROUP.fullmatch(name.removeprefix("CODEC_REPOSITORY_GROUP_").lower())}
+        roots = [root for words in chunks.values() for root in words]
+        self.assertEqual(len(roots), 136, f"census is 136 roots, groups hold {len(roots)}")
+        self.assertEqual(len(set(roots)), 136, "a root is registered in two chunks")
+        # 16 census chunks, but K16 is two dispatch groups (k16_additions +
+        # k16_heavy, split on the recipe evidence), so 17 groups hold the 136.
+        self.assertEqual(len(chunks), 17, f"16 chunks as 17 dispatch groups, found {len(chunks)}")
+
     def test_workflow_split_references_are_consistent(self) -> None:
         wf = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
         # Matrix is fed by the plan job (the groups dispatch input filters
