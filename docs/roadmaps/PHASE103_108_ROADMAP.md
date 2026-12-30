@@ -93,8 +93,8 @@ inside 108. Within 108, chunks are separate dispatches so no CI leg approaches t
 
 ## Phase 107 — Python GUI, Route A (app-only; spike deferred to 108·K13)
 
-**Status:** 🚧 IMPLEMENTED 2026-12-30 on `arena/4afeb662-codec` (owner: *"Read all the documents
-and start phase 107"*); device rows owed; not merged. Record:
+**Status:** ✅ MERGED 2026-12-30 via PR #131 (owner: *"Read all the documents and start phase
+107"*, then *"Merge it"*); device rows owed after 108·K13. Record:
 [`chat-phase107/README.md`](../phases/07-platform-capabilities/chat-phase107/README.md).
 The brief's "noVNC/WebView first" was corrected to a dependency-free pure-Kotlin RFB client at
 implementation start (Part 107.1 §As built). **Owner's order (2026-12-30): complete 108 first,

@@ -1,7 +1,6 @@
 # Phase 107 — Python GUI, Route A (app-only)
 
-**Status:** 🚧 IMPLEMENTED on `arena/4afeb662-codec` (2026-12-30), CI green, **not merged**
-(merge gate, `rule.md` §3) · **no device row has been run — nothing on a phone is claimed.**
+**Status:** ✅ MERGED to `main` via [PR #131](https://github.com/pabi277/CodeC/pull/131) (merge `bcbccf7`, 2026-12-30, owner: *"Merge it"*; PR CI run `52707588572`) · **no device row has been run — nothing on a phone is claimed.**
 **Owner decision (2026-12-30):** *"I will complete the phase 108 then test, this way the phases
 stay correctly"* — the whole device round ([`DEVICE_ROUND.md`](DEVICE_ROUND.md), D1–D12) runs
 **after 108·K13** has published `python-tkinter` and an Xvnc package; GUI acceptance (tkinter
@@ -50,7 +49,7 @@ App-side exit here: the viewer renders an RFB stream from a developer-supplied s
 orchestration starts/stops cleanly. **GUI device acceptance (tkinter hello-world, turtle demo,
 IDLE) is a deferred row executed in 108·K13**, the first moment the packages exist — per the
 owner's order law. The `## Implementation` record below is the app-side half; the device half
-is added after 108·K13, with the owner's transcript.
+is added after 108·K13, with the owner's transcript. **Merged 2026-12-30 (PR #131).**
 
 ## Implementation (2026-12-30)
 
@@ -115,7 +114,7 @@ screen was never grown to the 320 px floor) and five test slips.
 - Raw-encoding performance over loopback on a device — unmeasured; D1 is the measurement.
 
 **Left, in order:**
-1. **Merge 107** — the owner's command (`rule.md` §3). Phase 108's entry gate requires it.
+1. ~~Merge 107~~ — **done 2026-12-30, PR #131** (`bcbccf7`), which opens Phase 108's entry gate.
 2. **108·K13** — publish `python-tkinter` **and an Xvnc root** (the K13 brief's root census is
    still pending; the app launches `Xvnc` by name). No app code is expected.
 3. **Two facts to confirm when K13's package layout is real** (a one-line fix each if wrong):

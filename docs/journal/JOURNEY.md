@@ -1797,3 +1797,6 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
   `__import__` unseen, geometry constants to tune); Part 107.2's display-number wording was
   corrected to the code (`$TMPDIR`, not `/tmp`); Part 107.1 now says the Bell is ignored and the
   clipboard text is only kept; DEVICE_ROUND states all twelve rows run after K13.
+- **Merged:** *"Merge it"* (2026-12-30) → PR #131 opened from `arena/4afeb662-codec`, PR checks
+  green (run `52707588572`), merged with a merge commit — `main` tip `bcbccf7`. Phase 108's
+  entry gate (103–107 merged) is now open; the device round still waits for K13 by his order.
