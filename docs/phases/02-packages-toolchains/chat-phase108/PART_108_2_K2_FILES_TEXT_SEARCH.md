@@ -66,10 +66,15 @@ the same line — GNU parallel's download — with nothing after curl's progress
 measured, not guessed: **free=84 GB, used 42%** at death. The leg had Perl-from-source, Go and
 Rust in one closure, so the chunk is now two, on the K16 precedent:
 
-| Group | Roots |
-|---|---|
-| `k2_files_compression` | `zip` `unzip` `7zip` `unrar` `liblzma` |
-| `k2_text_search` | `jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv` `parallel` `moreutils` |
+| Group | Roots | First dispatch |
+|---|---|---|
+| `k2_files_compression` | `zip` `unzip` `7zip` `unrar` `liblzma` | 🟢 `52834838476` — aarch64 **12m11s**, x86_64 **15m24s** |
+| `k2_text_search` | `jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv` `parallel` `moreutils` | 🔴 same run, both arches, still at parallel's download |
+
+The split paid for itself on the first try: five roots moved from "never built" to built and
+green, and the fault is now provably confined to the nine-root half rather than smeared over
+fourteen. `k2_text_search` still dies at the same line with 84 GB free — so the next question is
+narrow: what is `parallel`'s download doing, and the answer has to come from the log itself.
 
 Same 14 roots, same cards, same 136 in the program — only the leg boundary moved, so a
 toolchain-heavy package can no longer hide eleven innocent ones. Whichever half stays red is

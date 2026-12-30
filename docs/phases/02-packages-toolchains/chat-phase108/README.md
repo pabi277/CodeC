@@ -23,7 +23,7 @@ machinery, the catalog for every planned root and the fixes the first dispatches
 | K1 legs | 🟢 `52743231194` — x86_64 38m22s, aarch64 54m36s |
 | K16 light legs | 🟢 `52775270569` — aarch64 29m11s, x86_64 33m52s |
 | K16 heavy legs | 🔴 still running when the session closed (2 h+, `imagemagick`'s closure) |
-| K2 legs | 🔴 three rounds; see below |
+| K2 legs | split in two: 🟢 `k2_files_compression` (both arches, 12m/15m) · 🔴 `k2_text_search` at parallel's download |
 | K9 legs | 🟢 `52819680152` — x86_64 36m54s, aarch64 51m25s (four rounds, three fixes) |
 | Publish | ⛔ blocked by GitHub: the `github-pages` environment allows `main` only |
 | Host suite | 131 tests, 0 failures, 4 skipped |
