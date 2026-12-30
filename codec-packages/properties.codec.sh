@@ -305,13 +305,20 @@ time
 "
 
 
-# K2 · files · text · search — 14 roots (Phase 108 census).
-CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH="
+# K2 · archives and compression — 5 roots. The census' K2 (14) was split after
+# five identical red legs in one run family (52815993366, 52828776423): the leg
+# carried Perl-from-source, Go and Rust in a single closure and died while
+# downloading GNU parallel, with 84 GB still free, so the chunk was too wide to
+# read, not out of disk. Archives first: they need no toolchain.
+CODEC_REPOSITORY_GROUP_K2_FILES_COMPRESSION="
 zip
 unzip
 7zip
 unrar
-liblzma
+liblzma"
+
+# K2 · text and search — 9 roots (the second half of the split).
+CODEC_REPOSITORY_GROUP_K2_TEXT_SEARCH="
 jq
 yq
 fzf

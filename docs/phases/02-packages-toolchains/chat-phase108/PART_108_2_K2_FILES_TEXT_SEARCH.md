@@ -59,6 +59,22 @@ Roots + `CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH` → 11 cards + 3 `noCard` 
 snapshot rows → host suite → one dispatch (estimated 45–70 min/arch) → publish (carry-forward:
 no base/llvm/langs rebuild) → device smoke round.
 
+## Split: K2 became two groups (2026-12-30)
+
+Five red dispatches (`52809572225`, `52815993366`, `52822050026`, `52828776423`) all stopped at
+the same line — GNU parallel's download — with nothing after curl's progress header. Disk was
+measured, not guessed: **free=84 GB, used 42%** at death. The leg had Perl-from-source, Go and
+Rust in one closure, so the chunk is now two, on the K16 precedent:
+
+| Group | Roots |
+|---|---|
+| `k2_files_compression` | `zip` `unzip` `7zip` `unrar` `liblzma` |
+| `k2_text_search` | `jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv` `parallel` `moreutils` |
+
+Same 14 roots, same cards, same 136 in the program — only the leg boundary moved, so a
+toolchain-heavy package can no longer hide eleven innocent ones. Whichever half stays red is
+diagnosed on its own.
+
 ## Exit condition
 
 `pkg install` of the 14 roots succeeds on device; smoke below passes; every card's ✓ appears.

@@ -243,9 +243,10 @@ class PackageGroupSplitTest(unittest.TestCase):
         roots = [root for words in chunks.values() for root in words]
         self.assertEqual(len(roots), 136, f"census is 136 roots, groups hold {len(roots)}")
         self.assertEqual(len(set(roots)), 136, "a root is registered in two chunks")
-        # 16 census chunks, but K16 is two dispatch groups (k16_additions +
-        # k16_heavy, split on the recipe evidence), so 17 groups hold the 136.
-        self.assertEqual(len(chunks), 17, f"16 chunks as 17 dispatch groups, found {len(chunks)}")
+        # 16 census chunks dispatched as 18 groups: K16 splits into additions and
+        # heavy (recipe evidence), and K2 splits into archives and text/search
+        # after five identical red legs that carried three toolchains at once.
+        self.assertEqual(len(chunks), 18, f"16 chunks as 18 dispatch groups, found {len(chunks)}")
 
     def test_incremental_publish_is_wired_and_opt_in(self) -> None:
         """Carry-forward exists so a chunk can be published on its own.

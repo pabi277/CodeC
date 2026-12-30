@@ -307,6 +307,25 @@ Smoke: `convert -version` + a real resize, `fastfetch --version`, `nnn -V`, `scr
 `k16_additions`; `k16_heavy` is decided by `imagemagick`'s 36-dependency closure and is
 recorded with the measured number after its own dispatch.
 
+### 3.1 K2 split in two (2026-12-30, after five red legs)
+
+K2 was 14 roots and never went green: five dispatches (`52800534173`, `52804952209` was K9 —
+for K2: `52809572225`, `52815993366`, `52822050026`, `52828776423` plus the first attempt for
+K16's run family) died at the same place, while downloading GNU parallel, with the log's last
+lines being curl's progress header and then nothing at all. The disk sampler ruled out space:
+**free=84 GB, used 42%** at the moment of death.
+
+The leg carried Perl built from source (for `parallel` and `moreutils`), the Go toolchain
+(`yq`, `fzf`) and Rust (`zoxide`, `eza`) in one closure — wider than any chunk that has gone
+green. So it is split, on the K16 precedent:
+
+* `k2_files_compression` — `zip` `unzip` `7zip` `unrar` `liblzma` (no toolchain at all);
+* `k2_text_search` — `jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv` `parallel` `moreutils`.
+
+If the second half stays red, the diagnosis narrows to `parallel`/`moreutils` and they can be
+deferred on their own record instead of holding nine good roots hostage. The root count is
+unchanged at 136; the program is now 18 dispatch groups.
+
 ## 4. Rejected, with reasons (so the next phase does not re-litigate)
 
 Absent from the pinned ref — checked, not assumed (a name being "obvious" is how the 2026-10-14
