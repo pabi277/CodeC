@@ -86,7 +86,7 @@ router-driven Back), `Screen.Gui` route in `MainActivity`, the offer in `EditorV
 CI (the framebuffer geometry's floor/shrink factors were combined with `min`, so a tiny
 screen was never grown to the 320 px floor) and five test slips.
 
-**CI:** Build APK — see the part docs' `## As built` for the run id.
+**CI:** `Build APK` ✅ GREEN — run [`52698948728`](https://github.com/pabi277/CodeC/actions/runs/52698948728) (assemble debug + release, `:app:testDebugUnitTest`, `:app:lintDebug`), tip `e74d7a5`. The first push (`42f3e4e`, run `52697400519`) failed to compile — the Android-only files are the ones the host harness cannot see — and the second (`3617837`, run `52698265526`) caught four more type errors; both fix rounds are recorded in JOURNEY §2026-12-30.
 
 **Not claimed:** the exit condition. The viewer rows need the owner's phone
 ([`DEVICE_ROUND.md`](DEVICE_ROUND.md)); the GUI rows wait for 108·K13.

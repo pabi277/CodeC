@@ -1782,6 +1782,7 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
 - **Tests:** 78 new host cases across 9 files (+1 in `BackHandlerWiringTest`), pre-validated
   **117/0** on the kotlinc 2.2.10 / JRE harness, which caught one production fault (the
   geometry's grow/shrink factors combined with `min`) and five test slips before CI.
+- **CI (the first real compile of the Android-only files):** `42f3e4e` → run `52697400519` ❌ `CodecTokens.S` (the object is `CodecTokens.Space`), `FilterQuality.Linear` (not in this Compose), `PointerTracker` taking Compose's `PointerId`, and `guiOffer` read above its declaration; `3617837` → run `52698265526` ❌ `decision.plan.run` is nullable, `File.listNames()` does not exist, and a suspend `delay` inside the pure port wait's `sleep` lambda (the wait now runs on IO with a park that notices Stop within one poll — no `runBlocking` on Main); `e74d7a5` → run [`52698948728`](https://github.com/pabi277/CodeC/actions/runs/52698948728) ✅ (assemble debug + release, `testDebugUnitTest`, `lintDebug`). Lesson for the next Android-heavy phase: a host harness proves the pure layer; the wiring files need the same token/API grep pass *before* the first push, not after.
 - **Split honestly:** app-side exit met in code; viewer rows D1–D6 and the K13 rows D7–D12 are
   in [`DEVICE_ROUND.md`](../phases/07-platform-capabilities/chat-phase107/DEVICE_ROUND.md),
   empty. **No PR, no merge — `rule.md` §3.**
