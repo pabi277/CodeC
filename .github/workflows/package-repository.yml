@@ -286,7 +286,24 @@ jobs:
           # it stopped, even if a filter would call it noise. A download that
           # dies mid-transfer logs its error between curl progress lines, and
           # filtering first hid exactly that on the K2 legs (run 52809572225).
-          emit "raw tail:" bash -c "tail -n 6 '$log'"
+          # 120 lines, not 6: six showed only curl's progress header for five
+          # straight K2 runs, and an annotation can carry far more than six
+          # (64 KB); the artifact download is blocked in this sandbox, so the
+          # annotation is the only readable copy of the end of the log.
+          emit_wide() {
+            local label="$1"; shift
+            local body
+            body="$("$@" 2>/dev/null | cut -c1-20000)"
+            if [[ -n "$body" ]]; then
+              printf '%s\n' "$body" | pack | while IFS= read -r payload; do
+                echo "::error::${label} ${payload}"
+              done
+            fi
+          }
+          emit_wide "raw tail:" bash -c "tail -n 120 '$log'"
+          # 2b. Every URL this leg tried to fetch, in order — which one it was
+          # waiting on is the whole question when the log ends at a progress bar.
+          emit "downloads:" bash -c "grep -a 'Downloading ' '$log' | tail -n 4"
           # 3. The fatal lines themselves, deduplicated.
           emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\[[0-9]+\])?: \*\*\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \(|timed out|refused|permission denied|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
           # 4. The filtered tail — what the build was doing when it stopped.
