@@ -11,6 +11,56 @@ device smoke round owed. **Chunks K2–K15 are 📋 PLANNED with their census wr
 K16's ten on 2026-12-30).
 Series roadmap: [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md).
 
+## Where Phase 108 stands (2026-12-30, end of session)
+
+**Nothing is published yet.** 33 roots remain the published promise; the branch holds the
+machinery, the catalog for every planned root and the fixes the first dispatches demanded.
+
+| Item | State |
+|---|---|
+| Chunk groups | **all 16 registered** in `properties.codec.sh` (136 roots, disjoint, pinned by test) |
+| Display text | **152 cards + 19 documented `noCard` reasons** = every one of the 136 roots covered |
+| K1 legs | 🟢 `52743231194` — x86_64 38m22s, aarch64 54m36s |
+| K16 light legs | 🟢 `52775270569` — aarch64 29m11s, x86_64 33m52s |
+| K16 heavy legs | 🔴 still running when the session closed (2 h+, `imagemagick`'s closure) |
+| K2 legs | 🔴 three rounds; see below |
+| K9 legs | 🔴 four rounds; see below |
+| Publish | ⛔ blocked by GitHub: the `github-pages` environment allows `main` only |
+| Host suite | 131 tests, 0 failures, 4 skipped |
+
+### The finding that shapes the rest of the phase
+
+Publishing from an `arena/*` branch is **impossible** — the publish job deploys through the
+`github-pages` environment, whose branch policy admits `main` only, so a branch dispatch is
+rejected in one second before a step runs (run `52798247655`). Build and debug on the branch;
+**publish per merge**. Two dispatch flags make that publish cheap:
+
+* `source_run_id=<branch run>` — publish the artifacts that already built, no rebuild;
+* `carry_forward=true` — seed the pool from the development channel so base/llvm/langs are not
+  rebuilt (verified: 413 debs, 556 MB, fetched and hash-checked in one job, run `52798898826`).
+
+### What went red, and why (all fixed for-cause)
+
+1. **apr-util 1.6.5 → 404.** Apache's live mirror keeps only current releases (1.6.6 now), and
+   `subversion` pulls apr-util. Override: that one SRCURL moves to `archive.apache.org/dist/apr/`
+   — same tarball, same SHA-256 (`52800534173`).
+2. **subversion's `mv` onto a non-empty directory.** The recipe relocates its SWIG perl bindings
+   with `mv`, which fails on a non-pristine prefix (`52804952209`). Override: the step is
+   redefined last and merges with `cp -a` instead.
+3. **subversion copying into a read-only perl tree.** The merge got further and hit
+   `Permission denied` (`52812346371`). Override: reopen just that tree (`chmod -R u+w`) and
+   create it with `install -d -m 0755`. The next round decides whether that is enough; if not,
+   `subversion` is deferred to its own part rather than holding the other five K9 roots.
+4. **GNU parallel download from mirrors.kernel.org** killed both K2 legs at the banner, saying
+   nothing (`52809572225`). Override: `ftp.gnu.org` (canonical host, same hash).
+5. **The annotation channel itself was broken twice.** Forty consecutive `Skip shebang fix`
+   lines used every slot; then a filter hid a curl error between progress lines. The failure
+   step now emits, in this order: the package banner, the **raw** last six lines, the fatal
+   lines, a filtered tail, and a wider window — pinned by four tests.
+
+Pattern worth carrying into the remaining chunks: **the red is a host or a recipe step, not the
+plan** — every root in K2/K3/K6/K8 stayed on the list.
+
 **Owner rows:** *"create phases plan with all new pkgs but the pkg build will be after everything
 ends in other phases … write all ~150 pkgs name that are most used and useful"* and *"the most
 used and working pkg will be great"* (2026-10-14); *"Read all the documents and start phase
