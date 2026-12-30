@@ -13,6 +13,64 @@ OVERRIDES = ROOT / "scripts" / "apply-recipe-overrides.sh"
 
 
 class RecipeOverrideTest(unittest.TestCase):
+    def test_apr_util_comes_from_the_apache_archive(self) -> None:
+        """Apache drops superseded releases from downloads.apache.org.
+
+        The pinned recipe builds apr-util 1.6.5 while the live mirror serves
+        1.6.6, so both K9 legs failed on that 404 (run 52800534173). The archive
+        host keeps every release, and the hash in the recipe still verifies the
+        same tarball — the rewrite moves transport only.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe_dir = tree / "packages" / "apr-util"
+            recipe_dir.mkdir(parents=True)
+            recipe = recipe_dir / "build.sh"
+            recipe.write_text(
+                'TERMUX_PKG_VERSION="1.6.5"\n'
+                'TERMUX_PKG_SRCURL="https://downloads.apache.org/apr/apr-util-${TERMUX_PKG_VERSION}.tar.gz"\n'
+                'TERMUX_PKG_SHA256=f43a1c8c79eef497a022ec6c99dddbdf57e42001da6ccbfae259631ed5aa2805\n'
+            )
+            # The transport blocks that run before this one need their fixtures.
+            for package in ("attr", "libacl"):
+                path = tree / "packages" / package
+                path.mkdir(parents=True)
+                (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+
+            result = subprocess.run(
+                ["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False
+            )
+            self.assertNotIn("failed to move apr-util", result.stderr)
+            text = recipe.read_text()
+            self.assertIn("https://archive.apache.org/dist/apr/apr-util-${TERMUX_PKG_VERSION}.tar.gz", text)
+            self.assertNotIn("downloads.apache.org/apr/", text)
+            # The version and hash are still the pinned ones: transport only.
+            self.assertIn('TERMUX_PKG_VERSION="1.6.5"', text)
+            self.assertIn("f43a1c8c79eef497a022ec6c99dddbdf57e42001da6ccbfae259631ed5aa2805", text)
+
+    def test_apr_util_rewrite_leaves_other_apache_urls_alone(self) -> None:
+        """Only apr-util moves: other Apache downloads keep their host."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe_dir = tree / "packages" / "apr-util"
+            recipe_dir.mkdir(parents=True)
+            (recipe_dir / "build.sh").write_text(
+                'TERMUX_PKG_SRCURL="https://downloads.apache.org/apr/apr-util-1.6.5.tar.gz"\n'
+            )
+            other = tree / "packages" / "zlib"
+            other.mkdir(parents=True)
+            (other / "build.sh").write_text(
+                'TERMUX_PKG_SRCURL="https://downloads.apache.org/zlib/zlib-1.3.tar.gz"\n'
+            )
+            for package in ("attr", "libacl"):
+                path = tree / "packages" / package
+                path.mkdir(parents=True)
+                (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            self.assertIn("downloads.apache.org/zlib/", (other / "build.sh").read_text())
+            self.assertIn("archive.apache.org/dist/apr/", (recipe_dir / "build.sh").read_text())
+
     def test_util_macros_uses_xorg_download_mirror(self) -> None:
         """The CI timeout host is replaced without changing the source file."""
         with tempfile.TemporaryDirectory() as tmp:

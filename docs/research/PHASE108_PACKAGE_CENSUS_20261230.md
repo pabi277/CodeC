@@ -399,6 +399,25 @@ minus github/GNU/kernel.org/npm/crates): `zsh` (www.zsh.org — *already hit*, 5
 (ziglang.org), `ffmpeg` (www.ffmpeg.org), `poppler` (poppler.freedesktop.org), `sqlite`
 (www.sqlite.org).
 
+### 7.3 Superseded releases (found the hard way, run 52800534173)
+
+The live Apache mirror keeps only current releases: the pinned recipe builds
+**apr-util 1.6.5**, but `downloads.apache.org/apr/` now serves 1.6.6 and answers
+404 for 1.6.5 (upstream termux-packages moved to 1.6.6 as well). Both K9 legs
+died there — the last line in each leg's log is the download that never
+finished — because `subversion` → `serf` → `apr-util` drags it in.
+
+The fix keeps the pin: `apply-recipe-overrides.sh` rewrites that one SRCURL to
+`archive.apache.org/dist/apr/`, which keeps every release, so the same tarball
+arrives and `TERMUX_PKG_SHA256` still verifies it. Transport moves, version and
+hash do not.
+
+The class generalises: any root whose closure reaches a project that prunes old
+releases (Apache, LLVM-style versioned mirrors) will 404 the moment upstream
+publishes. The mitigation is already in the tree — a narrow archive-host rewrite
+per recipe, fail-loud when the rewrite does not take — and the map records that
+`apr-util` is the first instance.
+
 The machine-readable evidence for all of this — version, `SRCURL`, `DEPENDS`,
 `BUILD_DEPENDS`, licence and recipe directory per root — is
 [`PHASE108_PIN_RECIPE_SCAN_20261230.json`](PHASE108_PIN_RECIPE_SCAN_20261230.json), so a later

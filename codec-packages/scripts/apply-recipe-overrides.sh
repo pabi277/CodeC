@@ -50,6 +50,28 @@ else
   echo "recipe-overrides: util-macros recipe not found; skipping" >&2
 fi
 
+# Apache keeps only the current releases on downloads.apache.org: the pinned
+# recipe builds apr-util 1.6.5, but the live mirror now serves 1.6.6 and answers
+# 404 for 1.6.5 (upstream master moved to 1.6.6 as well). archive.apache.org
+# keeps every release, so the same tarball — and the same TERMUX_PKG_SHA256 —
+# comes from there. Same rule as the Savannah and X.Org rewrites above: the
+# transport moves, the version and the hash do not.
+# Both K9 legs died on that download on 2026-12-30 (run 52800534173, x86_64 and
+# aarch64 alike, last log line 'Downloading .../apr-util-1.6.5.tar.gz').
+APR_UTIL_RECIPE="$TREE/packages/apr-util/build.sh"
+if [[ -f "$APR_UTIL_RECIPE" ]]; then
+  sed -i \
+    's#https\?://downloads\.apache\.org/apr/#https://archive.apache.org/dist/apr/#' \
+    "$APR_UTIL_RECIPE"
+  if grep -qE 'https?://downloads\.apache\.org/apr/' "$APR_UTIL_RECIPE"; then
+    echo "recipe-overrides: failed to move apr-util to the Apache archive" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: apr-util source comes from the official Apache archive"
+else
+  echo "recipe-overrides: apr-util recipe not found; skipping" >&2
+fi
+
 # rxvt-unicode SRCURL override REMOVED 2026-08-25 (post-Part 4.5/4.6 review):
 # the recipe does not exist at the pinned termux-packages revision — it is
 # absent from both packages/ and x11-packages/ at 1bbe66903526df2e8af51e704316bc68ede72603

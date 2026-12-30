@@ -34,6 +34,28 @@ there is no `partOf` here:
 
 Six snapshot rows, pin versions 2.6.1, 2.14.2, 0.8.0, 1.14.5, 0.28.1, 0.64.1.
 
+## Red legs and the fix (2026-12-30, run 52800534173)
+
+Both K9 legs failed, identically, on a dependency of `subversion`:
+
+```
+termux - build of 'apr' done
+Building dependency apr-util if necessary...
+Downloading https://downloads.apache.org/apr/apr-util-1.6.5.tar.gz
+```
+
+`apr-util` is pinned at **1.6.5**, but Apache's live mirror keeps only current
+releases — it now serves 1.6.6 and 404s 1.6.5 (termux master moved to 1.6.6 too).
+So this is a transport failure, not a build failure: nothing in the recipe is
+wrong, the tarball simply is not on that host any more.
+
+Fix, in `apply-recipe-overrides.sh`: rewrite that single SRCURL to
+`archive.apache.org/dist/apr/`, which keeps every release — **the version and
+the SHA-256 stay exactly as pinned**, so the tarball is still verified against
+the hash in the recipe. Two host tests cover it: the rewrite lands, and other
+Apache URLs are left alone. K9 re-dispatched after the fix; this doc gets the new
+run id and both legs' durations when they are green.
+
 ## Exit condition
 
 `pkg install` of the K9 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
