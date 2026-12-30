@@ -353,7 +353,15 @@ jobs:
           python3 codec-packages/scripts/carry-forward-pool.py \
             --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
             --output carry-dry-run
-          echo "seeded $(find carry-dry-run -name '*.deb' | wc -l) debs, $(du -sh carry-dry-run | cut -f1)"
+          count="$(find carry-dry-run -name '*.deb' | wc -l)"
+          size="$(du -sh carry-dry-run | cut -f1)"
+          per_arch="$(for arch in aarch64 x86_64 all; do
+            printf '%s=%s ' "$arch" "$(find carry-dry-run -name "*_${arch}.deb" | wc -l)"
+          done)"
+          echo "seeded ${count} debs (${size}); by arch: ${per_arch}"
+          # Annotations are readable through the API when job logs are not, so
+          # the dry run reports its numbers where a transcript can be quoted.
+          echo "::notice::carry-forward dry run: ${count} debs, ${size} — ${per_arch}"
 
   publish-dev:
     name: Publish development repository
