@@ -49,7 +49,15 @@
     {"package": "dialog", "name": "dialog", "summary": "Draws menus, input boxes and gauges in the terminal for scripts that ask questions.", "category": "utils", "binary": "dialog", "probe": "--version", "run": ""},
     {"package": "dos2unix", "name": "dos2unix", "summary": "Converts line endings between Windows and Unix without touching anything else.", "category": "utils", "binary": "dos2unix", "probe": "--version", "run": ""},
     {"package": "which", "name": "GNU which", "summary": "Shows which program a command will run, so a shadowed tool is visible at once.", "category": "utils", "binary": "which", "probe": "--version", "run": ""},
-    {"package": "time", "name": "GNU time", "summary": "Measures how long a command really takes: user, system and peak memory.", "category": "utils", "binary": "time", "probe": "--version", "run": ""}
+    {"package": "time", "name": "GNU time", "summary": "Measures how long a command really takes: user, system and peak memory.", "category": "utils", "binary": "time", "probe": "--version", "run": ""},
+    {"package": "openssl", "name": "OpenSSL", "summary": "Cryptography toolkit: certificates, keys, digests and TLS checks from the command line.", "category": "utils", "binary": "openssl", "probe": "version", "run": ""},
+    {"package": "nnn", "name": "nnn", "summary": "Fast terminal file manager: browse, preview and open files without leaving the shell.", "category": "utils", "binary": "nnn", "probe": "-V", "run": ""},
+    {"package": "screen", "name": "GNU Screen", "summary": "Keeps a shell alive across disconnects and gives several sessions in one terminal.", "category": "cli", "binary": "screen", "probe": "-v", "run": ""},
+    {"package": "lua-language-server", "name": "Lua Language Server", "summary": "Lua completions and diagnostics for the editor, the same way CSS and JSON already work.", "category": "languages", "binary": "lua-language-server", "probe": "--version", "run": ""},
+    {"package": "imagemagick", "name": "ImageMagick", "summary": "Convert, resize and crop images from the terminal: magick in.png -resize 50% out.png.", "category": "utils", "binary": "magick", "probe": "-version", "run": ""},
+    {"package": "fastfetch", "name": "Fastfetch", "summary": "Prints the phone's system information in one clean screen.", "category": "utils", "binary": "fastfetch", "probe": "--version", "run": ""},
+    {"package": "pandoc", "name": "Pandoc", "summary": "Converts documents between Markdown, HTML, DOCX and other formats, in both directions.", "category": "utils", "binary": "pandoc", "probe": "--version", "run": ""},
+    {"package": "zig", "name": "Zig", "summary": "Modern compiler toolchain that also builds C, with its own package manager.", "category": "compilers", "binary": "zig", "probe": "version", "run": ""}
   ],
-  "noCard": ["bash-completion"]
+  "noCard": ["bash-completion", "libcurl", "libsqlite"]
 }

@@ -262,13 +262,19 @@ unmodified, and CodeC links none of it. Smoke: `pdftotext -v`, `qpdf --version`,
 The owner's addition pass, made **before** any of it was built, so nothing has to be
 retrofitted into a chunk that already ran. Three groups of work:
 
-- **Three root promotions.** `libcurl` (ships `curl`), `openssl` (ships the CLI) and
-  `libsqlite` (ships `sqlite3`) are *already in the published repository* as dependencies —
-  `git` pulls `libcurl`, `git`/`wget`/`python` pull `openssl`, `python` pulls `libsqlite` — so
-  `pkg install curl sqlite3 openssl` already worked. Promoting them to roots gives the three
-  most-used tools of all a **card, a probe and the coverage gate**, instead of being an
-  accident of somebody else's dependency list. Build cost is one rebuild each; the artifacts
-  already ship.
+- **Three root promotions — and the check that corrected the reasoning.** `libcurl` (ships
+  `curl`), `openssl` (the CLI) and `libsqlite` (ships `sqlite3`) are *already in the published
+  repository* as dependencies — `git` pulls `libcurl`, `git`/`wget`/`python` pull `openssl`,
+  `python` pulls `libsqlite` — so `pkg install curl sqlite3 openssl` already worked. Inspecting
+  the catalog before writing cards showed the cards are **finer-grained than the roots**:
+  `generate-repository.py` builds the manifest from every `.deb` in the pool and copies the
+  card whose `package` equals the deb's name, so `curl` and `sqlite` **already had cards and
+  snapshot rows** (`codec-package-display.json`, versions read 2026-12-23). `openssl` did not.
+  So the promotions buy the **coverage gate, the site-table row and the publish promise** for
+  the library roots, `openssl` additionally gets its card, and `libcurl`/`libsqlite` are
+  recorded in `noCard` with the reason that their CLI is carded under the subpackage name —
+  the same shape as `libmagic`→`file`. Build cost is one rebuild each; the artifacts already
+  ship.
 - **Five small tools.** `imagemagick` (convert/resize images on the phone — the biggest real
   gap left after `curl`), `fastfetch` (system info; `neofetch` is deprecated upstream and was
   not added), `nnn` (TUI file manager; `yazi` recorded as the heavier alternative and left
