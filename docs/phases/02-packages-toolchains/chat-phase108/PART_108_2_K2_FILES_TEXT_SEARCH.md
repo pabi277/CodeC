@@ -59,6 +59,23 @@ Roots + `CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH` → 11 cards + 3 `noCard` 
 snapshot rows → host suite → one dispatch (estimated 45–70 min/arch) → publish (carry-forward:
 no base/llvm/langs rebuild) → device smoke round.
 
+## The perl rebuild is the fault (2026-12-30, six rounds)
+
+Six dispatches, both architectures every time, the same line. What the widened annotation
+finally showed is that the last thing the leg does is *install perl's man pages* and start a
+download; the leg then stops with nothing written after curl's progress header. Disk is measured,
+not assumed: **84 GB free, 40% used** (`52840389396`).
+
+`build-package-repository.sh` says it plainly in its header — every dependency is rebuilt, never
+downloaded — so `parallel` and `moreutils` (both `TERMUX_PKG_DEPENDS="perl"`) force a full perl
+5.42.2 build from source, ~20 minutes and several thousand files, on every attempt. That rebuild
+is the only thing the failing nine-root half has that no green chunk has.
+
+So the two roots are **deferred to `k2_perl_deferred`** — registered, counted, not dispatched,
+with the evidence on this page. Nothing is dropped from the program and nothing is published
+until the group is green. The other seven roots (`jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv`) need
+no perl and go out now.
+
 ## Split: K2 became two groups (2026-12-30)
 
 Five red dispatches (`52809572225`, `52815993366`, `52822050026`, `52828776423`) all stopped at

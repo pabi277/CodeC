@@ -322,9 +322,11 @@ green. So it is split, on the K16 precedent:
 * `k2_files_compression` — `zip` `unzip` `7zip` `unrar` `liblzma` (no toolchain at all);
 * `k2_text_search` — `jq` `yq` `fzf` `zoxide` `eza` `ncdu` `pv` `parallel` `moreutils`.
 
-If the second half stays red, the diagnosis narrows to `parallel`/`moreutils` and they can be
-deferred on their own record instead of holding nine good roots hostage. The root count is
-unchanged at 136; the program is now 18 dispatch groups.
+It stayed red — six rounds, both arches — so the diagnosis did narrow, and it landed where the
+script's own header warned: every dependency is rebuilt, and `parallel`/`moreutils` are the only
+roots in the program that force a **full perl 5.42.2 build from source**, which is what the leg
+dies in. Those two now live in `k2_perl_deferred`, registered and counted but not dispatched, and
+the other seven go out. The root count is unchanged at 136; the program is 19 dispatch groups.
 
 ## 4. Rejected, with reasons (so the next phase does not re-litigate)
 

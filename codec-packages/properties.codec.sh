@@ -317,7 +317,10 @@ unzip
 unrar
 liblzma"
 
-# K2 · text and search — 9 roots (the second half of the split).
+# K2 · text and search — 7 roots (the second half of the split).
+# parallel and moreutils moved to k2_perl_deferred: they are the only
+# roots in the program that force a from-source perl rebuild, and that
+# rebuild is what kills the leg (six rounds, both arches).
 CODEC_REPOSITORY_GROUP_K2_TEXT_SEARCH="
 jq
 yq
@@ -325,7 +328,15 @@ fzf
 zoxide
 eza
 ncdu
-pv
+pv"
+
+# K2 · deferred: the two roots whose closure rebuilds perl from source.
+# Registered so nothing is lost and the census stays countable, but not
+# dispatched: the leg dies inside perl's install on both arches with the
+# log ending at a curl progress bar (52815993366, 52828776423,
+# 52834838476, 52840389396, 52844791345). Diagnose perl on its own
+# recording before this group is ever published.
+CODEC_REPOSITORY_GROUP_K2_PERL_DEFERRED="
 parallel
 moreutils"
 # K3 · network · ssh — 14 roots (Phase 108 census).
