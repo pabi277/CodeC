@@ -13,6 +13,31 @@ OVERRIDES = ROOT / "scripts" / "apply-recipe-overrides.sh"
 
 
 class RecipeOverrideTest(unittest.TestCase):
+    def test_parallel_comes_from_the_canonical_gnu_host(self) -> None:
+        """Both K2 legs died at the mirrors.kernel.org download, saying nothing.
+
+        The tarball and its hash are unchanged; only the host moves, to the one
+        that keeps every GNU release.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe_dir = tree / "packages" / "parallel"
+            recipe_dir.mkdir(parents=True)
+            recipe = recipe_dir / "build.sh"
+            recipe.write_text(
+                'TERMUX_PKG_VERSION="20260622"\n'
+                "TERMUX_PKG_SRCURL=https://mirrors.kernel.org/gnu/parallel/parallel-${TERMUX_PKG_VERSION}.tar.bz2\n"
+                "TERMUX_PKG_SHA256=bcdb706d92a9f0a496c05e143d90c26b57e1848f06842c7de419dc3efb56a865\n"
+            )
+            for package in ("attr", "libacl"):
+                path = tree / "packages" / package
+                path.mkdir(parents=True)
+                (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            text = recipe.read_text()
+            self.assertIn("https://ftp.gnu.org/gnu/parallel/parallel-${TERMUX_PKG_VERSION}.tar.bz2", text)
+            self.assertIn("bcdb706d92a9f0a496c05e143d90c26b57e1848f06842c7de419dc3efb56a865", text)
+
     def _subversion_fixture(self, tree: Path, body: str | None = None) -> Path:
         recipe_dir = tree / "packages" / "subversion"
         recipe_dir.mkdir(parents=True)

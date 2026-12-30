@@ -50,6 +50,26 @@ else
   echo "recipe-overrides: util-macros recipe not found; skipping" >&2
 fi
 
+# GNU parallel comes from mirrors.kernel.org in the pinned recipe. Both K2 legs
+# stopped dead at that download on 2026-12-30 (run 52809572225): the last line in
+# each log is the "Downloading ...parallel-20260622.tar.bz2" banner and nothing
+# follows it. The cause is not visible from the sandbox (kernel.org is not
+# reachable there), so this moves the recipe to the canonical GNU host, which
+# serves every release including the one we pin — the same tarball and the same
+# TERMUX_PKG_SHA256. If the next leg fails here too, its raw-tail annotation will
+# name the actual error instead of hiding behind a progress table.
+PARALLEL_RECIPE="$TREE/packages/parallel/build.sh"
+if [[ -f "$PARALLEL_RECIPE" ]]; then
+  sed -i 's#https\?://mirrors\.kernel\.org/gnu/parallel/#https://ftp.gnu.org/gnu/parallel/#' "$PARALLEL_RECIPE"
+  if grep -q 'mirrors\.kernel\.org/gnu/parallel/' "$PARALLEL_RECIPE"; then
+    echo "recipe-overrides: failed to move parallel to ftp.gnu.org" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: parallel source comes from ftp.gnu.org"
+else
+  echo "recipe-overrides: parallel recipe not found; skipping" >&2
+fi
+
 # subversion relocates its SWIG perl bindings with a plain `mv` into
 # $PREFIX/lib/perl5/site_perl/<recipe perl version>/<arch>-android. `mv` refuses
 # to overwrite a NON-EMPTY directory, so the step is only correct on a pristine
