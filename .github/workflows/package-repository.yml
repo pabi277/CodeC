@@ -189,7 +189,31 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x codec-packages/scripts/*.sh codec-packages/scripts/*.py
-          codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP"
+          set -o pipefail
+          # Keep the build's own output: a raw job log needs a signed-in
+          # browser, while annotations are readable by scripts/ci_annotations.py
+          # (the same reason the host-test job names its failing tests).
+          codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP" 2>&1 \
+            | tee build-package-repository.log
+
+      - name: Name the build failure
+        if: failure()
+        run: |
+          set -uo pipefail
+          if [[ ! -s build-package-repository.log ]]; then
+            echo "::error::the build failed before writing any output (setup step, not a recipe)"
+            exit 0
+          fi
+          # A few candid lines beat a wall of silence: the last error-looking
+          # lines of the failing leg, one annotation each.
+          grep -aE 'error:|Error |ERROR|failed|Failed|not found|No such file|termux_error_exit|abort' \
+            build-package-repository.log | tail -n 12 | while IFS= read -r line; do
+              echo "::error::${line:0:1800}"
+            done
+          echo "::error::leg ${ARCH}/${GROUP} failed — the last 3 lines were:"
+          tail -n 3 build-package-repository.log | while IFS= read -r line; do
+            echo "::error::${line:0:1800}"
+          done
 
       - name: Build Phase 3 package-manager bootstrap
         if: ${{ matrix.group == 'base' }}
