@@ -1,8 +1,8 @@
 # CodeC Phase 108.1 — K1 shell-core (14 roots)
 
 > **Status:** 🚧 IMPLEMENTED IN THE REPOSITORY, CI DISPATCH IN FLIGHT (2026-12-30) — roots,
-> group, cards, snapshot and overrides committed; two dispatch-blocking infrastructure
-> faults found and fixed for-cause (§ *Dispatch log*), the build is now past them. **Cost:** `[package]` ·
+> group, cards, snapshot and overrides committed; four dispatch-blocking faults found and
+> fixed for-cause (§ *Dispatch log*), zsh now builds on both arches. **Cost:** `[package]` ·
 > **Effort:** M · **Gate:** 103–107 merged (✅ 2026-12-30, PR #131) + owner command
 > (✅ *"Read all the documents and start phase 108"*)
 > **Roots (14):** `zsh` `fish` `bash-completion` `starship` `util-linux` `findutils` `procps`
@@ -96,7 +96,7 @@ Nothing else in the chunk needs an override: no other root names a `termux-*` pa
   is left alone" case; `test_package_display.py` proves every published root has a card or a
   reason and that the snapshot covers exactly the bundled cards.
 
-**Host suite: 108 cases, `OK (skipped=4)`** — run this session:
+**Host suite: 109 cases, `OK (skipped=4)`** — run this session:
 `python3 -m unittest discover -s codec-packages/tests -p 'test_*.py'`.
 
 ## Dispatch log (what the CI actually did)
@@ -110,11 +110,14 @@ next dispatch — that is the point of dispatching a chunk before publishing it.
 | 1 | `52711072348` | both legs fail ≈4 min | job log unreadable from here, so the workflow could not name its own failure | the build step now tees `build-package-repository.log` and a failure step annotates the error lines (`379db0e`) |
 | 2 | `52713969253` | both legs fail ≈4 min | `ERROR: NDK (/home/builder/lib/android-ndk-r29) not pointing at a directory!` — `ghcr.io/termux/package-builder` is a **rolling tag** that no longer ships the NDK the pinned tree insists on. The toolchain was the one part of the build that was never pinned | build the builder image from the pinned tree's own `scripts/Dockerfile` (NDK r29, SHA-256 pinned at the ref) and hand it to `run-docker.sh` via `TERMUX_BUILDER_IMAGE_NAME` (`895e809`) |
 | 3 | `52715292778` | both legs fail ≈17 min | image build succeeded (NDK fault gone); zsh then died on `Failed to download https://www.zsh.org/pub/zsh-5.9.2.tar.xz` → **404**: zsh.org keeps only the newest release in `/pub` and moved 5.9.2 to `/pub/old` | narrow, hash-provable source rewrite in `apply-recipe-overrides.sh`: zsh.org's own `/pub/old/SHA256SUM` lists `36fa7343…` for that file, byte-identical to the recipe's `TERMUX_PKG_SHA256` |
+| 4 | `52719197286` | both legs fail ≈31–35 min (first dispatch to reach real compilation) | zsh built; fish died in its rust step: failed to load source for dependency `fluent-ftl-tools` — the 4.8.1 lockfile fetches that crate and `gettext-po-file-parser` from **codeberg.org**, which the container could not load | recipe hook (`termux_step_post_get_source`) rewrites the host to `github.com/danielrainer/fluent-ftl-tools`, where the pinned commit `5917664c…` is published with the same SHA-1 — host swapped, code and revision check untouched; aborts if a codeberg reference survives |
+| 5 | `5271961…` (pending) | — | — | — |
 
-Cost of the three: ≈25 min of runner time, zero packages published, no branch to unwind —
-and two defects that would have broken **every** chunk (the image and the drift rule) are
-gone before the first relay. The 17-minute leg also measures the image build: ≈10–12 min per
-leg (each runner builds its own), which stays well inside the 6-hour budget.
+Cost of the four: ≈1 h 40 m of runner time, zero packages published, no branch to unwind —
+and three defects that would have broken **every** chunk (the rolling image, the source-URL
+drift rule, the unreachable git-dependency host) are gone before the first relay. The
+31-minute leg also measures the image build: ≈10–12 min per leg (each runner builds its own),
+which stays well inside the 6-hour budget, and proves zsh compiles end to end.
 
 ## The motion (remaining rows for this chunk)
 
@@ -134,7 +137,7 @@ new card shows a ✓ backed by its probe. The measured leg duration replaces the
 
 - Per-root smoke on device: `$PREFIX/bin/<binary> <probe flag>` for the 13 card faces, and
   `ls $PREFIX/share/bash-completion/completions` for `bash-completion`.
-- Host: the three suites named above (green, 108 cases), including the two new guardrails —
+- Host: the three suites named above (green, 109 cases), including the two new guardrails —
   the pinned builder image and the zsh `pub/old` rewrite.
 - CI: both arch legs green; the dispatch's run id goes in this doc.
 

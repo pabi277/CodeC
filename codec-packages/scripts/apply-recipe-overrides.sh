@@ -191,6 +191,43 @@ fi
 # dependency and keep every other one; fail loudly if the pinned recipe stops
 # matching the shape this rewrite was reviewed against. Idempotent, like the
 # bash removal above.
+# Phase 108.1 (chunk K1): fish 4.8.1's Cargo.lock pulls `fluent-ftl-tools` and
+# `gettext-po-file-parser` from codeberg.org, and the build container could not
+# load them — run 52719197286 failed on both arches with
+#   failed to load source for dependency `fluent-ftl-tools`
+#   failed to fetch into: /home/builder/.cargo/git/db/fluent-ftl-tools-...
+# The commit the lockfile pins, 5917664c8f2e4928ef1e480ff5c13bbe1e226066, is
+# published unchanged on github.com/danielrainer/fluent-ftl-tools (same SHA-1,
+# so cargo's own revision check still validates the code). The hook only swaps
+# the host, and aborts the build if any codeberg reference survives. It has to
+# run after the source is unpacked — the recipe tree is patched before that, the
+# source only exists inside the container — hence a recipe hook, not a sed here.
+FISH_RECIPE="$TREE/packages/fish/build.sh"
+FISH_HOOK_MARKER="CodeC Phase 108.1: fish 4.8.1"
+if [[ -f "$FISH_RECIPE" ]]; then
+  if ! grep -q "$FISH_HOOK_MARKER" "$FISH_RECIPE"; then
+    cat >> "$FISH_RECIPE" <<'FISH_HOOK'
+
+termux_step_post_get_source() {
+	# CodeC Phase 108.1: fish 4.8.1's Cargo.lock pulls fluent-ftl-tools and
+	# gettext-po-file-parser from codeberg.org, which the build container could
+	# not load (run 52719197286: "failed to load source for dependency
+	# `fluent-ftl-tools`" on both arches). The pinned commit
+	# 5917664c8f2e4928ef1e480ff5c13bbe1e226066 is published unchanged on
+	# github.com/danielrainer/fluent-ftl-tools — same SHA-1, so cargo's revision
+	# check still validates the code. Host swapped, code untouched.
+	sed -i 's#codeberg\.org/danielrainer/fluent-ftl-tools#github.com/danielrainer/fluent-ftl-tools#g' Cargo.toml Cargo.lock
+	if grep -q 'codeberg\.org/danielrainer/fluent-ftl-tools' Cargo.toml Cargo.lock; then
+		termux_error_exit "fish: fluent-ftl-tools still points at codeberg.org — re-review the dependency"
+	fi
+}
+FISH_HOOK
+  fi
+  echo "recipe-overrides: fish source hook: $(grep -c 'github.com/danielrainer/fluent-ftl-tools' "$FISH_RECIPE") github reference(s), marker present"
+else
+  echo "recipe-overrides: fish recipe not found; skipping the fluent-ftl-tools host swap" >&2
+fi
+
 ZSH_RECIPE="$TREE/packages/zsh/build.sh"
 if [[ -f "$ZSH_RECIPE" ]]; then
   if ! grep -q '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE"; then

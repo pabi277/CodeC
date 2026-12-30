@@ -2584,3 +2584,31 @@ exits non-zero rather than building something unreviewed).
 
 **Not a fix:** bumping the package version to the newest upstream release mid-phase — that is a
 recipe change with its own review, not a chunk blocker.
+
+## 79. A rust-based package dies with `failed to load source for dependency …` / `failed to fetch into: …/.cargo/git/db/…` (Phase 108.1)
+
+**Symptom.** A leg compiles several packages and then a cargo build stops with
+
+```
+failed to load source for dependency `fluent-ftl-tools`
+error: failed to get `fluent-ftl-tools` as a dependency of package `fish-fluent v0.0.0`
+  failed to fetch into: /home/builder/.cargo/git/db/fluent-ftl-tools-6fc5099987984364
+```
+
+(run `52719197286`, fish 4.8.1, both arches).
+
+**What it means.** A **git dependency** in the recipe's `Cargo.lock` points at a host the build
+container cannot fetch from — here codeberg.org. Cargo resolves the whole workspace, so a
+dev-dependency nobody builds still has to be fetched, and the failure lands in the rust step of
+an otherwise unrelated package.
+
+**The rule for fixing it.** Find the same **commit** somewhere the runner can reach, and change
+only the host. Cargo verifies the revision SHA-1, so a fork/mirror that carries the identical
+commit (here `github.com/danielrainer/fluent-ftl-tools`, commit `5917664c…`) is provably the
+same code. Do it in `apply-recipe-overrides.sh` as a `termux_step_post_get_source` hook — the
+source only exists inside the container, so the recipe tree cannot be edited from outside — and
+make the hook *abort* if any reference to the old host survives (silent partial rewrite is worse
+than a red build).
+
+**Never** strip the dependency out of the manifest to make it build: that changes what compiles
+and hides the problem for the next chunk.

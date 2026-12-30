@@ -185,6 +185,63 @@ class RecipeOverrideTest(unittest.TestCase):
                 'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
             )
 
+    def test_fish_fluent_dependency_moves_off_codeberg(self) -> None:
+        """fish 4.8.1's Cargo.lock fetches fluent-ftl-tools from codeberg.org,
+        which the build container could not reach (run 52719197286). The recipe
+        hook must rewrite the host in both manifests and abort if anything is
+        left behind — the revision string, and therefore cargo's own check, is
+        untouched."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            fish = tree / "packages" / "fish"
+            fish.mkdir(parents=True)
+            (fish / "build.sh").write_text(
+                'TERMUX_PKG_VERSION=4.8.1\n'
+                'TERMUX_PKG_BUILD_IN_SRC=true\n'
+            )
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            recipe = (fish / "build.sh").read_text()
+            self.assertEqual(recipe.count("termux_step_post_get_source() {"), 1)
+            self.assertIn("github.com/danielrainer/fluent-ftl-tools", recipe)
+            self.assertIn("5917664c8f2e4928ef1e480ff5c13bbe1e226066", recipe)
+
+            # Run the hook body against the manifests it will meet in the source.
+            src = Path(tmp) / "src"
+            src.mkdir()
+            (src / "Cargo.toml").write_text(
+                '[workspace.dependencies]\n'
+                'fluent-ftl-tools = { git = "https://codeberg.org/danielrainer/'
+                'fluent-ftl-tools", rev = "5917664c8f2e4928ef1e480ff5c13bbe1e226066" }\n'
+            )
+            (src / "Cargo.lock").write_text(
+                '[[package]]\nname = "fluent-ftl-tools"\nversion = "0.1.0"\n'
+                'source = "git+https://codeberg.org/danielrainer/fluent-ftl-tools'
+                '?rev=5917664c8f2e4928ef1e480ff5c13bbe1e226066#5917664c8f2e4928ef1e480ff5c13bbe1e226066"\n'
+            )
+            hook = subprocess.run(
+                ["sed", "-n", "/^termux_step_post_get_source()/,/^}/p", str(fish / "build.sh")],
+                check=True, text=True, capture_output=True,
+            ).stdout
+            script = hook + "\ntermux_step_post_get_source\n"
+            runner = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 "termux_error_exit() { echo \"ABORT: $*\" >&2; exit 9; }\n" + script],
+                cwd=src, text=True, capture_output=True,
+            )
+            self.assertEqual(runner.returncode, 0, runner.stderr)
+
+            manifest = (src / "Cargo.toml").read_text()
+            lock = (src / "Cargo.lock").read_text()
+            self.assertIn("https://github.com/danielrainer/fluent-ftl-tools", manifest)
+            self.assertIn("git+https://github.com/danielrainer/fluent-ftl-tools", lock)
+            self.assertNotIn("codeberg", manifest + lock)
+            # The pinned revision survives the host swap in both files.
+            self.assertEqual(manifest.count("5917664c8f2e4928ef1e480ff5c13bbe1e226066"), 1)
+            self.assertEqual(lock.count("5917664c8f2e4928ef1e480ff5c13bbe1e226066"), 2)
+
     def test_zsh_source_moved_to_the_pub_old_archive(self) -> None:
         """zsh.org keeps only the newest release in /pub; the pinned 5.9.2 now
         404s there (run 52715292778). The rewrite must move the path to

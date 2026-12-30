@@ -210,10 +210,30 @@ jobs:
             build-package-repository.log | tail -n 12 | while IFS= read -r line; do
               echo "::error::${line:0:1800}"
             done
-          echo "::error::leg ${ARCH}/${GROUP} failed — the last 3 lines were:"
-          tail -n 3 build-package-repository.log | while IFS= read -r line; do
-            echo "::error::${line:0:1800}"
+          # An error line alone rarely names the cause ("failed to load source for
+          # dependency X" hides the URL and the reason in the lines below it), so
+          # the first ERROR/error: line is reprinted with six lines of context.
+          first="$(grep -anE 'termux_error_exit|^ERROR|error:' build-package-repository.log | head -1 | cut -d: -f1)"
+          if [[ -n "${first:-}" ]]; then
+            start=$(( first > 3 ? first - 3 : 1 ))
+            echo "::error::leg ${ARCH}/${GROUP}: first error with context (line ${start}+):"
+            sed -n "${start},$(( first + 6 ))p" build-package-repository.log | while IFS= read -r line; do
+              echo "::error::ctx ${line:0:1800}"
+            done
+          fi
+          echo "::error::leg ${ARCH}/${GROUP} failed — the last 20 lines were:"
+          tail -n 20 build-package-repository.log | while IFS= read -r line; do
+            echo "::error::tail ${line:0:1800}"
           done
+
+      - name: Keep the failing build log as an artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.arch }}-${{ matrix.group }}
+          path: build-package-repository.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build Phase 3 package-manager bootstrap
         if: ${{ matrix.group == 'base' }}
