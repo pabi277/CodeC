@@ -39,7 +39,8 @@ the re-run is also the proof that the closure is complete:
 | K9 `k9_git_extras` | 37m / 51m |
 | K12 `k12_go_rust_clis` | 21m / 19m |
 | K16 `k16_additions` | 34m / 29m |
-| K2 `k2_files_compression` + `k2_text_search` | 12m / 15m and 19m / 20m |
+| K2 `k2_files_compression` | ✅ re-run with `-F`: **25m / 29m** (`52895901984`), vs 12m / 15m with `-f` |
+| K2 `k2_text_search` | 19m / 20m (rebuild owed) |
 | K5 `k5_build_tools` | 49m / 72m |
 | K6 `k6_source_intelligence` | 57m / 48m |
 | K7 `k7_debug_watch` | 105m / 106m |
