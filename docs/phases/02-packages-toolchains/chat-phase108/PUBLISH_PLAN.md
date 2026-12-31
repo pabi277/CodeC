@@ -35,7 +35,7 @@ the re-run is also the proof that the closure is complete:
 
 | Chunk | Rebuild cost (measured) |
 |---|---|
-| K1 `k1_shell_core` | 38m / 55m |
+| K1 `k1_shell_core` | ✅ re-run with `-F`: green (`52927496460`) |
 | K9 `k9_git_extras` | 37m / 51m |
 | K12 `k12_go_rust_clis` | 21m / 19m |
 | K16 `k16_additions` | 34m / 29m |
