@@ -119,16 +119,24 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn('BUILT_MARKER="$WORK/', script)
 
     def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
-        """A wide window must be cut from the end: the failure is the last thing said.
+        """The wide tail must survive GitHub's 4096-character annotation limit.
 
-        The first 120-line annotation was 120 lines of perl's installed man pages
-        and stopped before the failure, because the body was truncated with
-        cut -c1-20000 (run 52840389396).
+        Two earlier variants were wrong in opposite directions. The first kept the
+        first 120 lines of a window (120 lines of perl man pages, failure cut off,
+        run 52840389396); the second kept 20 KB from the end into ONE annotation,
+        which GitHub truncates at 4096 characters — every wide tail read tonight
+        ended mid-line, losing the last lines that matter (run 52896401745 ended
+        on a half-written python install line).
         """
         workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
-        wide = workflow.split("emit_wide() {")[1].split("}")[0]
-        self.assertIn("tail -c 20000", wide)
+        wide = workflow.split("emit_wide() {")[1].split("emit_wide \"raw tail:")[0]
         self.assertNotIn("cut -c1-20000", wide)
+        # Two pieces, each under the limit, newest first, both cut from the end.
+        self.assertIn("tail -c 3900", wide)
+        self.assertIn("tail -c 8000 | head -c 4000", wide)
+        self.assertIn("-1 (newest)", wide)
+        self.assertIn("-2 (earlier)", wide)
+        self.assertLess(wide.index("newer"), wide.index("older"), "the newest bytes must be emitted first")
 
     def test_the_build_samples_disk_space(self) -> None:
         """A leg that dies silently looks like a full disk; sample it as it builds.

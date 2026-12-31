@@ -226,9 +226,10 @@ jobs:
           # theory, and its tail rides along in the failure annotation.
           (
             while :; do
-              printf '%s free=%s used=%s\n' "$(date -u +%H:%M:%S)" \
+              printf '%s free=%s used=%s memfree=%s\n' "$(date -u +%H:%M:%S)" \
                 "$(df -P / | awk 'NR==2 {print $4}')" \
-                "$(df -P / | awk 'NR==2 {print $5}')"
+                "$(df -P / | awk 'NR==2 {print $5}')" \
+                "$(awk '/MemAvailable/ {print int($2/1024) "M"}' /proc/meminfo)"
               sleep 30
             done
           ) > build-disk.log 2>&1 &
@@ -306,24 +307,28 @@ jobs:
           # dies mid-transfer logs its error between curl progress lines, and
           # filtering first hid exactly that on the K2 legs (run 52809572225).
           # 120 lines, not 6: six showed only curl's progress header for five
-          # straight K2 runs, and an annotation can carry far more than six
-          # (64 KB); the artifact download is blocked in this sandbox, so the
-          # annotation is the only readable copy of the end of the log.
+          # straight K2 runs; the artifact download is blocked in this sandbox,
+          # so the annotation is the only readable copy of the end of the log.
+          # GitHub truncates one annotation message at 4096 characters, so a
+          # single 20 KB "raw tail" arrived cut off in the middle — every wide
+          # tail we read tonight lost its last lines, which are the only lines
+          # that matter (run 52896401745 showed a half-written python install
+          # line as its last words). The tail is therefore emitted as two
+          # annotations that each fit: the newest 3900 bytes, then the 3900
+          # before them.
           emit_wide() {
             local label="$1"; shift
-            local body
-            # tail -c, not cut -c: cutting from the start of a 120-line window
-            # kept the beginning and dropped the end, which is the only part
-            # that matters — the first wide annotation was 120 lines of perl's
-            # installed man pages with the actual failure cut off (52840389396).
-            body="$("$@" 2>/dev/null | tail -c 20000)"
-            if [[ -n "$body" ]]; then
-              printf '%s\n' "$body" | pack | while IFS= read -r payload; do
-                echo "::error::${label} ${payload}"
-              done
+            local newer older
+            newer="$("$@" 2>/dev/null | tail -c 3900)"
+            older="$("$@" 2>/dev/null | tail -c 8000 | head -c 4000)"
+            if [[ -n "$newer" ]]; then
+              printf '::error::%s -1 (newest) %s\n' "$label" "$(printf '%s' "$newer" | pack)"
+            fi
+            if [[ -n "$older" ]]; then
+              printf '::error::%s -2 (earlier) %s\n' "$label" "$(printf '%s' "$older" | pack)"
             fi
           }
-          emit_wide "raw tail:" bash -c "tail -n 120 '$log'"
+          emit_wide "raw tail:" bash -c "tail -n 400 '$log'"
           # 2b. Where every input came from: the URLs this leg fetched, and — the
           # part that explains a library that "is in DEPENDS but not in the
           # prefix" — whether each dependency was DOWNLOADED as a prebuilt deb
