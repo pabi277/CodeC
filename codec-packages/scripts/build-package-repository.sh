@@ -107,20 +107,48 @@ touch "$BUILT_MARKER"
 # (termux_step_get_dependencies.sh). Those debs carry the com.termux prefix, so
 # extracting them into a com.codeci.ide build puts every file at the wrong path:
 # the dependency is then invisible to pkg-config and to the linker while looking
-# "installed". That is the whole pulseaudio story — 'Dependency sndfile not
-# found' although libsndfile leads its DEPENDS (runs 52865589618, 52874054609,
-# 52775290006), because dbus-1 and glib happened to need a build while
-# libsndfile@1.2.2 was served by the upstream repo. -F forces the closure to be
-# built here, from the pinned recipes, into this prefix — which is also the only
-# way the published channel can contain a complete dependency graph.
+# "installed". That mechanism is real and it is why -F is the default, but it is
+# NOT the pulseaudio story: under -F the leg still reports 'Dependency "sndfile"
+# not found (tried pkg-config)' with libsndfile force-built into the same prefix
+# (run 52941806397 — libopus, libvorbis, libsoxr, abseil-cpp,
+# libwebrtc-audio-processing, speexdsp and pulseaudio itself all in that single
+# step), and making libsndfile the group's first root changed nothing (run
+# 52923489347). The pkgconfig listing below is what decides that question; -F is
+# still the default because it is the only way the published channel can contain
+# a complete dependency graph.
 #
 # -C is the companion: termux_step_cleanup_packages.sh deletes OTHER packages'
 # build trees when free space drops below its threshold. K15's aarch64 leg reached
 # 84% used / 25 GB free while building lynx — qpdf, poppler and ghostscript's
 # sources had filled the runner (run 52896401745) — and a full disk looks exactly
 # like a silent death in the log.
+#
+# Diagnostics, because "the library is installed but pkg-config cannot see it"
+# has now cost four legs (K10 JVM heavy twice, K16 heavy, and the K5 glib scare).
+# Ask the very container that built the root which .pc files the prefix holds:
+# the line is greppable and cheap, and it turns the next such failure into a fact
+# instead of a theory — pulseaudio keeps finding dbus-1 and glib-2.0 there while
+# missing sndfile, even with libsndfile force-built into the same prefix.
+list_pkgconfig() {
+  local label="$1"
+  (cd "$SRC" && \
+    CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
+      ./scripts/run-docker.sh bash -lc "ls '/data/data/${TERMUX_APP_PACKAGE}/files/usr/lib/pkgconfig' 2>/dev/null | tr '\\n' ' '" \
+    | sed "s/^/CODEC_PKGCONFIG ${label}: /" \
+    || echo "CODEC_PKGCONFIG ${label}: (listing failed)")
+}
+
+# The listing has to survive a failure too, and that is the whole point of it:
+# the annotation that arrives names the package that DIED, and the listing that
+# would explain it is only emitted after a root that finishes. A trap keeps the
+# diagnostic inside the container — which still exists after a failed exec — and
+# labels it with the root that was being built when the leg stopped.
+CODEC_CURRENT_ROOT=""
+trap 'rc=$?; if (( rc != 0 )) && [[ -n "${CODEC_CURRENT_ROOT:-}" && "${CODEC_USE_DOCKER:-1}" == "1" ]]; then list_pkgconfig "${CODEC_CURRENT_ROOT} (failed)" || true; fi' EXIT
+
 build_one() {
   local package="$1"
+  CODEC_CURRENT_ROOT="$package"
   # The banner is what makes a failed leg name the package it died on: the tail
   # of the build log is otherwise an anonymous wall of compiler output, and the
   # workflow's failure step greps exactly this line.
@@ -133,17 +161,7 @@ build_one() {
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
         ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C "$package")
-    # Diagnostics, because "the library is installed but pkg-config cannot see
-    # it" has now cost four legs (K10 JVM heavy, K16 heavy). After every root,
-    # ask the very container that built it which .pc files the prefix holds. The
-    # line is greppable and cheap, and it turns the next such failure into a fact
-    # instead of a theory: pulseaudio keeps finding dbus-1 and glib-2.0 there
-    # while missing sndfile.pc, even with libsndfile built as a root.
-    (cd "$SRC" && \
-      CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
-        ./scripts/run-docker.sh bash -lc "ls '/data/data/${TERMUX_APP_PACKAGE}/files/usr/lib/pkgconfig' 2>/dev/null | tr '\\n' ' '" \
-      | sed "s/^/CODEC_PKGCONFIG ${package}: /" \
-      || echo "CODEC_PKGCONFIG ${package}: (listing failed)")
+    list_pkgconfig "$package"
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
     (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C "$package")

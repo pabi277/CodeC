@@ -134,6 +134,24 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn('emit "end:"', workflow)
         self.assertIn("CODEC_PKGCONFIG", workflow)
 
+    def test_the_prefix_is_listed_when_a_root_fails_too(self) -> None:
+        """The listing after a finished root cannot explain a root that dies.
+
+        Run 52941806397 failed inside libsndfile's own step and the annotation
+        carried no CODEC_PKGCONFIG line at all, because that line is emitted
+        after a root completes — which is precisely the root that did not. So the
+        listing is a function, called after each root and again from an EXIT trap
+        while the container still exists, labelled with the root that was being
+        built.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn("list_pkgconfig() {", script)
+        self.assertIn('list_pkgconfig "$package"', script, "the happy path still lists after every root")
+        trap = script.split("trap 'rc=$?", 1)[1].split("\n", 1)[0]
+        self.assertIn("rc != 0", trap)
+        self.assertIn("(failed)", trap)
+        self.assertIn("CODEC_CURRENT_ROOT", script)
+
     def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
         """The wide tail must survive GitHub's 4096-character annotation limit.
 
