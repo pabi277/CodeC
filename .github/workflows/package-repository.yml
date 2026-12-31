@@ -322,12 +322,17 @@ jobs:
           # 2b. Every URL this leg tried to fetch, in order — which one it was
           # waiting on is the whole question when the log ends at a progress bar.
           emit "downloads:" bash -c "grep -a 'Downloading ' '$log' | tail -n 4"
-          # 3. The fatal lines themselves, deduplicated.
-          emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\[[0-9]+\])?: \*\*\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \(|timed out|refused|permission denied|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
-          # 4. The filtered tail — what the build was doing when it stopped.
-          emit "tail:" bash -c "grep -avE '$noise' '$log' | tail -n 12"
-          # 5. A wider window, for failures whose message is a few lines up.
-          emit "context:" bash -c "grep -avE '$noise' '$log' | tail -n 40 | head -n 20"
+          # 2c. Every package this leg started, in order. A leg that dies deep in
+          # a dependency chain has to show whether the library it could not find
+          # was ever built: K10's pulseaudio stops on 'sndfile not found' while
+          # libsndfile leads its DEPENDS, and only this list can say whether that
+          # recipe was attempted at all.
+          emit "built:" bash -c "grep -a '^===== building ' '$log' | tail -n 40 | sed 's/^===== building //; s/ for .* =====$//' | tr '\\n' ' '"
+          # 3. The fatal lines themselves, deduplicated. Five annotations total:
+          # GitHub starts dropping them past a dozen, and the earlier 'tail:' and
+          # 'context:' views only repeated what the 120-line raw tail already
+          # carries — they are gone, so nothing can be crowded out by them again.
+          emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\\[[0-9]+\\])?: \\*\\*\\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \\(|timed out|refused|permission denied|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
 
       - name: Keep the failing build log as an artifact
         if: failure()

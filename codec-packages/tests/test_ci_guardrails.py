@@ -72,7 +72,7 @@ class FailureAnnotationTest(unittest.TestCase):
         # Noise may appear in the raw tail — that is the point of a raw view —
         # but never in a filtered one.
         for line in out.splitlines():
-            if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
+            if line.startswith("::error::fatal:"):
                 self.assertNotIn("Skip shebang fix", line, "noise must not spend a filtered annotation")
         self.assertLessEqual(out.count("::error::"), 5, "GitHub drops annotations past a dozen; stay well under")
 
@@ -84,7 +84,7 @@ class FailureAnnotationTest(unittest.TestCase):
         out = self._annotations(log)
         self.assertIn("curl: (22) The requested URL returned error: 404", out)
         for line in out.splitlines():
-            if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
+            if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
     def test_a_download_timeout_earns_one_retry(self) -> None:
@@ -463,7 +463,7 @@ class FailureChannelTest(unittest.TestCase):
         # says which package died, the raw tail says what it last printed (an
         # error can sit between curl progress lines, so it comes before any
         # filter), then the filtered fatal/tail/context views.
-        order = ["disk ${disk}", "last banner:", 'emit_wide "raw tail:"', 'emit "downloads:"', 'emit "fatal:"', 'emit "tail:"', 'emit "context:"']
+        order = ["disk ${disk}", "last banner:", 'emit_wide "raw tail:"', 'emit "downloads:"', 'emit "built:"', 'emit "fatal:"']
         positions = [step.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions), f"emission order must be {order}")
 
