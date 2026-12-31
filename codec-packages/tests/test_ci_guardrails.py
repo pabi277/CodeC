@@ -87,6 +87,21 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith(("::error::fatal:", "::error::tail:", "::error::context:")):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_a_download_timeout_earns_one_retry(self) -> None:
+        """A source host timing out is not a recipe failure.
+
+        K3's aarch64 leg built every root and then died because
+        archive.hadrons.org timed out four times for libmd (run 52880434874); the
+        same silence killed five K2 legs. The retry is conditional on that exact
+        evidence and happens at most once, so a host that is truly gone still
+        fails the leg.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        build = workflow.split("- name: Build package closure and repository")[1].split("- name: Name the build failure")[0]
+        self.assertIn("Failed to download", build)
+        self.assertIn("retrying once", build)
+        self.assertEqual(build.count("build_leg || status=$?"), 2, "exactly one retry")
+
     def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
         """A wide window must be cut from the end: the failure is the last thing said.
 

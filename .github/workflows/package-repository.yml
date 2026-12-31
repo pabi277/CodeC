@@ -233,9 +233,23 @@ jobs:
             done
           ) > build-disk.log 2>&1 &
           sampler=$!
-          codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP" 2>&1 \
-            | tee build-package-repository.log
-          status=${PIPESTATUS[0]}
+          build_leg() {
+            codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP" 2>&1 \
+              | tee -a build-package-repository.log
+            return "${PIPESTATUS[0]}"
+          }
+          status=0
+          build_leg || status=$?
+          if (( status != 0 )) && grep -aq 'Failed to download' build-package-repository.log; then
+            # A source host timing out is not a recipe failure: K3's aarch64 leg
+            # built everything else and died because archive.hadrons.org timed out
+            # four times for libmd (curl 28, run 52880434874), and the same class
+            # of silence killed five K2 legs. One retry, only for that evidence,
+            # and only once — a host that is really gone still fails the leg.
+            echo "::warning::leg ${ARCH}/${GROUP}: a source host timed out; retrying once"
+            echo "===== retry after download failure ====="
+            build_leg || status=$?
+          fi
           kill "$sampler" 2>/dev/null || true
           exit "$status"
 
