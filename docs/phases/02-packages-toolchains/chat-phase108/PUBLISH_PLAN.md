@@ -52,9 +52,16 @@ which refuses to publish a repository smaller than the one already served.
 
 ## Published to the development channel
 
-| Chunk | Published by | Evidence |
-|---|---|---|
-| K1 `k1_shell_core` | `52962523680` (main, `source_run_id=52927496460`, `carry_forward=true`) | deploy succeeded; the count gate refuses a smaller channel, so success means the channel grew |
+| Chunk | Roots | Published by | Build run |
+|---|---|---|---|
+| K1 `k1_shell_core` | 14 | `52962523680` | `52927496460` |
+| K9 `k9_git_extras` | 6 | `52964048407` | `52927496460` |
+| K10 `k10_shellcheck` | 4 | `52965651765` | `52896401745` |
+| K2 `k2_files_compression` | 5 | `52967101170` | `52895901984` |
+
+**29 of the 140 roots are on the channel**, every one of them built inside this prefix under
+`-F`. The deploy is the proof: the count gate refuses to publish a repository smaller than the
+one already served, so a green publish is a grown channel.
 
 Three things stood between the merge and the first byte of the channel, and all three
 were ours, not the chunk's:
