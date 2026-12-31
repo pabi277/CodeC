@@ -422,6 +422,7 @@ golang"
 # cause: openjdk builds are the aosp-libs class (long, and they carried
 # their own postinst in the recipe until it was stubbed).
 CODEC_REPOSITORY_GROUP_K10_JVM_HEAVY="
+libsndfile
 openjdk-17
 openjdk-21
 kotlin

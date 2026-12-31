@@ -352,6 +352,12 @@ jobs:
           # libsndfile leads its DEPENDS, and only this list can say whether that
           # recipe was attempted at all.
           emit "built:" bash -c "grep -a '^===== building ' '$log' | tail -n 40 | sed 's/^===== building //; s/ for .* =====$//' | tr '\\n' ' '"
+          # 2d. The dependency closure, deduplicated: which packages the leg was
+          # told to build for its roots. pulseaudio's DEPENDS leads with
+          # libsndfile, yet no 'Force building dependency libsndfile' line ever
+          # appeared while flac, ogg and mp3lame (libsndfile's own dependencies)
+          # did — this list is what makes that visible without a 40-minute rerun.
+          emit "deps:" bash -c "grep -a 'Force building dependency ' '$log' | sed 's/.*Force building dependency //; s/\.\.\..*//' | sort -u | tr '\\n' ' '"
           # 3. The fatal lines themselves, deduplicated. Five annotations total:
           # GitHub starts dropping them past a dozen, and the earlier 'tail:' and
           # 'context:' views only repeated what the 120-line raw tail already
