@@ -20,10 +20,12 @@ Until that commit the build script passed `-f`, which forces the ROOT to rebuild
 `build-package.sh` **download dependency debs from the upstream termux repository**
 (`scripts/build/termux_step_get_dependencies.sh`). Those debs are built for the `com.termux`
 prefix, so extracting them into a `com.codeci.ide` build puts their files at a path nothing
-looks at — a dependency that is "installed" and invisible at the same time. That is the whole
-pulseaudio story: `Dependency "sndfile" not found` although `libsndfile` leads its
-`TERMUX_PKG_DEPENDS`, because `libsndfile@1.2.2` was served by the upstream repo while `dbus-1`
-and `glib` happened to need a real build.
+looks at — a dependency that is "installed" and invisible at the same time. That mechanism is
+real and is the reason `-F` is the default now, but it is **not** the pulseaudio story: with
+`-F` the leg still reports `Dependency "sndfile" not found` while `libsndfile` is both in the
+closure and in `built:` on the same prefix (`52923489347`), and making `libsndfile` an explicit
+root changed nothing. The package now lists `$PREFIX/lib/pkgconfig/*.pc` after every root so
+the next leg answers the question instead of inviting another theory (see the table below).
 
 `-F` now forces the closure to be built here, from the pinned recipes, into this prefix. It also
 means the pool contains a deb for **every** dependency, which is what a self-contained channel
@@ -84,10 +86,11 @@ K5 → K6 → K7**, then the chunks below as they turn green.
 
 | Chunk | Why it is not ready |
 |---|---|
-| K3 network/ssh | two source hosts timed out (`archive.hadrons.org`, `kerberos.org`); krb5 now comes from `web.mit.edu`, retries resume |
-| K4, K8, K11, K13, K14, K15 | dispatched 2026-12-31 03:11–03:12, no leg finished yet |
-| K10 languages | aarch64 green; x86_64 leg was still building |
-| K10 JVM heavy | pulseaudio cannot find `sndfile`; the `built:` annotation will say whether `libsndfile` was ever built |
-| K10 shellcheck | dependency now declared (posix-semaphore + utimes); re-dispatched |
+| K3 network/ssh | `libmd` — the pinned URL list was `hadrons.org` → `cdn.netbsd.org`, and both timed out inside one leg (`52916364532`: nine roots built, then `curl: (28)` at `netcat-openbsd`, retries exhausted). The list is now `deb.debian.org` first (`52934818906`); the Debian pool carries `libmd_1.1.0.orig.tar.xz` behind the same SHA-256, so a mirror that has never failed is tried first and the two slow ones are fallbacks. |
+| K4 editors | a `libmd` consumer too (`mg` → `libbsd`), so the Debian-first run `52934817365` is the test of that reorder for both chunks at once. |
+| K10 JVM heavy | all six roots built and the leg still died, so `-F` was not the fault: `pulseaudio`'s meson says `Run-time dependency sndfile found: NO (tried pkg-config)` while `libsndfile` is in the closure AND in `built:` (`52923489347`, both arches, same prefix). Making `libsndfile` an explicit root changed nothing — the hypothesis that the closure served it from the upstream repo is disproved. Callers now list `$PREFIX/lib/pkgconfig/*.pc` after every root, so the next leg says whether `sndfile.pc` exists at all instead of leaving it to be guessed. |
+| K15 docs/web | **all nine roots built** and our own gate refused the pool: `generate-repository: ERROR: gdk-pixbuf_2.44.8_aarch64.deb: maintainer scripts are not allowed: postinst, prerm` (`52908251752`). The policy is absolute, so `gdk-pixbuf` is now stubbed with its consequence recorded, and a sweep catches every other recipe in `packages/` and `x11-packages/` that generates maintainer scripts — this class has now cost ten built roots (gh), a K5 leg (glib) and all of K15. Re-dispatched as `52941671786`. |
+| K11 rust | x86_64: `ld.lld: error: undefined reference: LLVMInitializeM68kTarget` (`52896383680`). `rustc` asks its LLVM which backends it has and emits an init call per backend; the `llvm-config` it consults is the **host** build's, which upstream leaves at LLVM's default target set, while our `libllvm` trim builds only `AArch64;X86` on the target side (D10). The fix is to trim the host build's target list the same way — one line — but it invalidates the `llvm` group and `rust` in one go. Deferred deliberately: one root is not worth two of the longest legs in the tree while the channel still has greens to collect. |
 | K16 heavy | never finished a leg — the `imagemagick` closure is 36 deep |
 | K2 perl deferred | `perl`'s own build is the fault; `parallel`, `moreutils`, `exiftool` wait with it |
+| K10 shellcheck | dependency now declared (posix-semaphore + utimes); dispatched `52896401745` |
