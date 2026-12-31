@@ -40,6 +40,22 @@ The chunk is therefore three groups: `k10_languages_jvm` (`lua51` `guile` `golan
 `plantuml`), `k10_jvm_heavy` (`openjdk-17` `openjdk-21` — the aosp-libs class, and their recipes
 ship a postinst that is now stubbed) and `k10_shellcheck`.
 
+### The JVM family is blocked by pulseaudio, not by Java
+
+`openjdk-17`, `openjdk-21`, `kotlin` and `plantuml` all pull a JDK, the JDK pulls
+`alsa-plugins`, and that chain reaches `pulseaudio`, whose meson configure stops with
+
+```
+../src/meson.build:613:14: ERROR: Dependency "sndfile" not found (tried pkg-config)
+```
+
+even though `libsndfile` is the first thing in pulseaudio's `TERMUX_PKG_DEPENDS` and this
+pipeline builds every dependency into a fresh prefix. Two runs, two architectures
+(`52865589618` k10_languages, `52874054609` k10_jvm_heavy), same line, 42% disk free. That is
+a dependency-order question with no remote diagnosis left to guess, so those four roots stay in
+`k10_jvm_heavy` — registered, counted, not published — and are the first thing to reproduce
+locally.
+
 ## Exit condition
 
 `pkg install` of the K10 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
