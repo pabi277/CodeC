@@ -314,8 +314,10 @@ class PackageGroupSplitTest(unittest.TestCase):
         TERMUX_PKG_DEPENDS (runs 52865589618, 52874054609, 52775290006).
         """
         script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
-        self.assertIn('build-package.sh -a "$ARCH" -F "$package"', script)
+        self.assertIn('build-package.sh -a "$ARCH" -F -C "$package"', script)
         self.assertNotIn('build-package.sh -a "$ARCH" -f "$package"', script)
+        self.assertNotIn('build-package.sh -a "$ARCH" -F "$package"', script,
+                         "-F without -C fills the runner on a wide closure")
         self.assertIn("com.termux prefix", script, "the reason has to travel with the flag")
 
     def test_incremental_publish_is_wired_and_opt_in(self) -> None:

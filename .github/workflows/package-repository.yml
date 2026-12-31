@@ -184,11 +184,21 @@ jobs:
 
       - name: Free runner disk space
         run: |
+          # K15 reached 84% used while building lynx (run 52896401745) and K16's
+          # legs ran five hours into the same wall. The runner ships ~14 GB of
+          # toolchains no leg of this workflow uses; removing them buys exactly
+          # that margin back. Nothing here is needed by the build job: the
+          # compilation happens inside the builder image.
           sudo rm -rf \
             /usr/local/lib/android \
             /usr/share/dotnet \
             /opt/ghc \
-            /usr/local/share/boost || true
+            /opt/az \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /opt/hostedtoolcache \
+            /usr/local/.ghcup \
+            /opt/microsoft || true
           docker system prune --all --force || true
           df -h
 

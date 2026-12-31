@@ -113,6 +113,12 @@ touch "$BUILT_MARKER"
 # libsndfile@1.2.2 was served by the upstream repo. -F forces the closure to be
 # built here, from the pinned recipes, into this prefix — which is also the only
 # way the published channel can contain a complete dependency graph.
+#
+# -C is the companion: termux_step_cleanup_packages.sh deletes OTHER packages'
+# build trees when free space drops below its threshold. K15's aarch64 leg reached
+# 84% used / 25 GB free while building lynx — qpdf, poppler and ghostscript's
+# sources had filled the runner (run 52896401745) — and a full disk looks exactly
+# like a silent death in the log.
 build_one() {
   local package="$1"
   # The banner is what makes a failed leg name the package it died on: the tail
@@ -126,10 +132,10 @@ build_one() {
     fi
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
-        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F "$package")
+        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C "$package")
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
-    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F "$package")
+    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C "$package")
   fi
 }
 
