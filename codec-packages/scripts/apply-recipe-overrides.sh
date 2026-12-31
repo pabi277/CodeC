@@ -70,6 +70,29 @@ else
   echo "recipe-overrides: parallel recipe not found; skipping" >&2
 fi
 
+# krb5 (openssh's dependency) downloads from kerberos.org, a small alias of the
+# MIT distribution site. K3's x86_64 leg died there on 2026-12-31 (run
+# 52890321976): curl (28) connection timeout after 30 s, twice, then "Failed to
+# download ... krb5-1.22.2.tar.gz" — the leg's own retry made no difference,
+# because the host was unreachable for the whole attempt. web.mit.edu serves the
+# same tree (kerberos.org/dist is the alias of web.mit.edu/kerberos/dist), so the
+# transport moves and the version, the path and the SHA-256 stay.
+KRB5_RECIPE="$TREE/packages/krb5/build.sh"
+if [[ -f "$KRB5_RECIPE" ]]; then
+  if ! grep -q 'kerberos\.org/dist/krb5/' "$KRB5_RECIPE"; then
+    echo "recipe-overrides: krb5 recipe no longer downloads from kerberos.org; skipping" >&2
+  else
+    sed -i 's#https\?://kerberos\.org/dist/#https://web.mit.edu/kerberos/dist/#' "$KRB5_RECIPE"
+    if grep -q 'kerberos\.org/dist/' "$KRB5_RECIPE"; then
+      echo "recipe-overrides: failed to move krb5 to web.mit.edu" >&2
+      exit 1
+    fi
+    echo "recipe-overrides: krb5 source comes from web.mit.edu"
+  fi
+else
+  echo "recipe-overrides: krb5 recipe not found; skipping" >&2
+fi
+
 # subversion relocates its SWIG perl bindings with a plain `mv` into
 # $PREFIX/lib/perl5/site_perl/<recipe perl version>/<arch>-android. `mv` refuses
 # to overwrite a NON-EMPTY directory, so the step is only correct on a pristine

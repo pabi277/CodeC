@@ -91,16 +91,32 @@ class FailureAnnotationTest(unittest.TestCase):
         """A source host timing out is not a recipe failure.
 
         K3's aarch64 leg built every root and then died because
-        archive.hadrons.org timed out four times for libmd (run 52880434874); the
-        same silence killed five K2 legs. The retry is conditional on that exact
-        evidence and happens at most once, so a host that is truly gone still
-        fails the leg.
+        archive.hadrons.org timed out for libmd, and the next x86_64 attempt died
+        on kerberos.org for krb5 (runs 52880434874, 52890321976); the same silence
+        killed five K2 legs. Retries are conditional on that exact evidence and
+        capped, so a host that is truly gone still fails the leg.
         """
         workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
         build = workflow.split("- name: Build package closure and repository")[1].split("- name: Name the build failure")[0]
         self.assertIn("Failed to download", build)
-        self.assertIn("retrying once", build)
-        self.assertEqual(build.count("build_leg || status=$?"), 2, "exactly one retry")
+        self.assertIn("retry ${attempt}/2", build)
+        self.assertIn("sleep 120", build)
+        self.assertEqual(build.count("build_leg || status=$?"), 2, "the first pass plus one retry call site")
+
+    def test_a_retried_leg_resumes_instead_of_rebuilding(self) -> None:
+        """A retry must cost minutes, not another hour.
+
+        The workflow re-runs the leg in the same workspace after a download
+        failure; the build script therefore records every root it finished and
+        skips those on the next pass. Without the marker, ten built roots are
+        rebuilt to reach the eleventh (that is what the first retry did).
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn("built-$ARCH${GROUP:+-$GROUP}.txt", script)
+        self.assertIn('grep -qxF "$package" "$BUILT_MARKER"', script)
+        self.assertIn('printf \'%s\\n\' "$package" >> "$BUILT_MARKER"', script)
+        # The marker lives in WORK, which is per job — never across dispatches.
+        self.assertIn('BUILT_MARKER="$WORK/', script)
 
     def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
         """A wide window must be cut from the end: the failure is the last thing said.

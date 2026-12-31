@@ -92,6 +92,16 @@ fi
 # still place the complete source-built dependency closure in output/.
 rm -rf "$SRC/output" "$SRC/debs"
 
+# A leg that dies on a flaky source host is retried by the workflow (see
+# package-repository.yml). The retry runs this script again in the same
+# workspace, so it must not rebuild what the first attempt already produced:
+# every root that finished is recorded here and skipped on the next pass.
+# Within one job this is exactly the resume semantics we want; a fresh job has a
+# fresh WORK, so nothing is ever skipped across dispatches.
+BUILT_MARKER="$WORK/built-$ARCH${GROUP:+-$GROUP}.txt"
+mkdir -p "$WORK"
+touch "$BUILT_MARKER"
+
 build_one() {
   local package="$1"
   # The banner is what makes a failed leg name the package it died on: the tail
@@ -113,7 +123,12 @@ build_one() {
 }
 
 for package in $PACKAGES; do
+  if grep -qxF "$package" "$BUILT_MARKER"; then
+    echo "===== skipping $package for $ARCH (built earlier in this job) ====="
+    continue
+  fi
   build_one "$package"
+  printf '%s\n' "$package" >> "$BUILT_MARKER"
 done
 
 DEB_DIR="$SRC/output"

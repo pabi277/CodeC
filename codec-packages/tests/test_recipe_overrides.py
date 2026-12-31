@@ -1178,6 +1178,21 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
             self.assertIn(package, text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
             self.assertIn(f"$TREE/packages/$codec_stub_recipe/build.sh", text)
 
+    def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
+        """kerberos.org is an alias; web.mit.edu is the tree behind it.
+
+        K3's x86_64 leg died there on 2026-12-31: curl (28) twice, then "Failed
+        to download ... krb5-1.22.2.tar.gz" (run 52890321976), and the leg retry
+        did not help because the host stayed unreachable for the whole attempt.
+        Same rule as Savannah and X.Org: the transport moves, the version, the
+        path and the SHA-256 do not.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("# krb5 (openssh's dependency)", 1)[1].split("KRB5_RECIPE=", 1)[1]
+        self.assertIn("kerberos\\.org/dist/krb5/", section, "the guard must name the pinned host")
+        self.assertIn("https://web.mit.edu/kerberos/dist/", section)
+        self.assertIn("failed to move krb5", section, "drift must fail loudly")
+
     def test_the_stub_is_appended_last_and_verified(self) -> None:
         text = self.SCRIPT.read_text()
         body = text.split("stub_recipe_debscripts() {", 1)[1].split("\n}", 1)[0]

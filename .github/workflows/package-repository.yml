@@ -240,16 +240,21 @@ jobs:
           }
           status=0
           build_leg || status=$?
-          if (( status != 0 )) && grep -aq 'Failed to download' build-package-repository.log; then
-            # A source host timing out is not a recipe failure: K3's aarch64 leg
-            # built everything else and died because archive.hadrons.org timed out
-            # four times for libmd (curl 28, run 52880434874), and the same class
-            # of silence killed five K2 legs. One retry, only for that evidence,
-            # and only once — a host that is really gone still fails the leg.
-            echo "::warning::leg ${ARCH}/${GROUP}: a source host timed out; retrying once"
-            echo "===== retry after download failure ====="
+          # A source host timing out is not a recipe failure: K3's aarch64 leg
+          # built everything else and died because archive.hadrons.org timed out
+          # for libmd, then the x86_64 leg died on kerberos.org for krb5 (curl 28,
+          # runs 52880434874 and 52890321976), and the same class of silence
+          # killed five K2 legs. Two retries, spaced, only for that evidence —
+          # and the retried pass resumes: the build script skips every root the
+          # previous pass finished, so a retry costs minutes, not an hour.
+          attempt=0
+          while (( status != 0 )) && (( attempt < 2 )) && grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; do
+            attempt=$(( attempt + 1 ))
+            echo "::warning::leg ${ARCH}/${GROUP}: a source host timed out; retry ${attempt}/2 in 120s"
+            echo "===== retry ${attempt} after download failure ====="
+            sleep 120
             build_leg || status=$?
-          fi
+          done
           kill "$sampler" 2>/dev/null || true
           exit "$status"
 
