@@ -721,9 +721,43 @@ SH
   echo "recipe-overrides: $label debscripts stubbed (no maintainer scripts)"
 }
 
-for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib; do
+for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib gdk-pixbuf gdk-pixbuf-x11; do
   stub_recipe_debscripts "$TREE/packages/$codec_stub_recipe/build.sh" "$codec_stub_recipe"
 done
+
+# Sweep for the ones nobody predicted. The policy is absolute — a published deb may
+# not carry maintainer scripts outside the five reviewed alternatives packages — so a
+# recipe that generates one can never be published as-is, and discovering them one
+# failed leg at a time is expensive: gh cost ten built roots (run 52853390474), glib
+# cost a K5 leg, and gdk-pixbuf cost all nine K15 roots on aarch64 (run 52908251752,
+# 'maintainer scripts are not allowed: postinst, prerm' after every root had built).
+# Each swept recipe is named in the log, and its install-time scripts simply do not
+# run — the same consequence the explicit stubs above carry individually.
+codec_swept=()
+for codec_recipe in "$TREE"/packages/*/build.sh "$TREE"/x11-packages/*/build.sh; do
+  [[ -f "$codec_recipe" ]] || continue
+  grep -q '^termux_step_create_debscripts()' "$codec_recipe" || continue
+  codec_label="$(basename "$(dirname "$codec_recipe")")"
+  case " gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib gdk-pixbuf gdk-pixbuf-x11 " in
+    *" $codec_label "*) continue ;;
+  esac
+  if ! grep -q 'CodeC: maintainer scripts forbidden (sweep)' "$codec_recipe"; then
+    cat >> "$codec_recipe" <<SWEEP
+
+# CodeC: maintainer scripts forbidden (sweep) — repository policy allows none
+# outside the five reviewed alternatives packages, so the install-time script this
+# recipe would generate does not run. Recorded by the sweep rather than by an
+# individual entry because it was found by policy, not by a failed leg.
+termux_step_create_debscripts() { :; }
+SWEEP
+    codec_swept+=("$codec_label")
+  fi
+done
+if (( ${#codec_swept[@]} )); then
+  echo "recipe-overrides: swept maintainer scripts from: ${codec_swept[*]}"
+else
+  echo "recipe-overrides: no additional recipes needed the maintainer-script sweep"
+fi
 
 # shellcheck is a cabal build whose linker asks for -landroid-posix-semaphore, the
 # stub library the termux bootstrap normally carries. Editing its recipe to add

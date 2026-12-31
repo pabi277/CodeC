@@ -346,7 +346,8 @@ class RecipeOverrideTest(unittest.TestCase):
             self.assertIn("CodeC: mandoc maintainer scripts forbidden", text)
             # The stub must be the last definition in the file to win.
             self.assertTrue(text.rstrip().endswith("termux_step_create_debscripts() { :; }"))
-            self.assertEqual(text.count("termux_step_create_debscripts()"), 2)
+            # Two definitions: the guarded stub helper and the sweep's own heredoc.
+        self.assertEqual(text.count("termux_step_create_debscripts() { :; }"), 2)
 
     def test_fish_fluent_dependency_moves_off_codeberg(self) -> None:
         """fish 4.8.1's Cargo.lock fetches fluent-ftl-tools from codeberg.org,
@@ -1258,6 +1259,25 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertIn("packages/lua51/lua51.alternatives", section)
         self.assertIn("rm -f", section)
         self.assertIn("lua5.1", section)
+
+    def test_recipes_that_generate_maintainer_scripts_are_swept(self) -> None:
+        """Policy is absolute, so the sweep is too.
+
+        The repository forbids maintainer scripts outside the five reviewed
+        alternatives packages. Finding the offending recipes one failed leg at a
+        time is expensive: gh cost ten built roots (run 52853390474), glib cost a
+        K5 leg, and gdk-pixbuf cost all nine K15 roots on aarch64 (run 52908251752,
+        'maintainer scripts are not allowed: postinst, prerm' after the last root
+        had built). The explicit stubs keep their individual consequences; the
+        sweep names whatever else defines the function.
+        """
+        text = self.SCRIPT.read_text()
+        sweep = text.split("codec_swept=()", 1)[1].split("codec_swept[*]", 1)[0]
+        self.assertIn("termux_step_create_debscripts", sweep)
+        self.assertIn("x11-packages", sweep, "a recipe outside packages/ can define it too")
+        self.assertIn("termux_step_create_debscripts() { :; }", sweep)
+        self.assertIn("codec_swept", text, "the sweep must say what it changed")
+        self.assertIn("gdk-pixbuf", text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
 
     def test_the_stub_does_not_hide_why(self) -> None:
         text = self.SCRIPT.read_text()
