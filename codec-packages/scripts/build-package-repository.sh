@@ -102,6 +102,17 @@ BUILT_MARKER="$WORK/built-$ARCH${GROUP:+-$GROUP}.txt"
 mkdir -p "$WORK"
 touch "$BUILT_MARKER"
 
+# -F, not -f: -f only forces the root to rebuild and lets build-package.sh
+# DOWNLOAD its dependencies as prebuilt debs from the upstream termux repository
+# (termux_step_get_dependencies.sh). Those debs carry the com.termux prefix, so
+# extracting them into a com.codeci.ide build puts every file at the wrong path:
+# the dependency is then invisible to pkg-config and to the linker while looking
+# "installed". That is the whole pulseaudio story — 'Dependency sndfile not
+# found' although libsndfile leads its DEPENDS (runs 52865589618, 52874054609,
+# 52775290006), because dbus-1 and glib happened to need a build while
+# libsndfile@1.2.2 was served by the upstream repo. -F forces the closure to be
+# built here, from the pinned recipes, into this prefix — which is also the only
+# way the published channel can contain a complete dependency graph.
 build_one() {
   local package="$1"
   # The banner is what makes a failed leg name the package it died on: the tail
@@ -115,10 +126,10 @@ build_one() {
     fi
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
-        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -f "$package")
+        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F "$package")
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
-    (cd "$SRC" && ./build-package.sh -a "$ARCH" -f "$package")
+    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F "$package")
   fi
 }
 

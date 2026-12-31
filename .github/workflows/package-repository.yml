@@ -324,9 +324,13 @@ jobs:
             fi
           }
           emit_wide "raw tail:" bash -c "tail -n 120 '$log'"
-          # 2b. Every URL this leg tried to fetch, in order — which one it was
-          # waiting on is the whole question when the log ends at a progress bar.
-          emit "downloads:" bash -c "grep -a 'Downloading ' '$log' | tail -n 4"
+          # 2b. Where every input came from: the URLs this leg fetched, and — the
+          # part that explains a library that "is in DEPENDS but not in the
+          # prefix" — whether each dependency was DOWNLOADED as a prebuilt deb
+          # from the upstream repository or built here from the pinned recipe.
+          # termux downloads dependency debs when it can (termux_step_get_
+          # dependencies.sh), and those debs are built for a different prefix.
+          emit "sources:" bash -c "grep -aE 'Downloading |Download of .* failed, building instead|Skipping already built dependency|Force building dependency' '$log' | tail -n 24"
           # 2c. Every package this leg started, in order. A leg that dies deep in
           # a dependency chain has to show whether the library it could not find
           # was ever built: K10's pulseaudio stops on 'sndfile not found' while

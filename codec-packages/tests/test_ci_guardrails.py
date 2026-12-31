@@ -296,6 +296,20 @@ class PackageGroupSplitTest(unittest.TestCase):
         # after five identical red legs that carried three toolchains at once.
         self.assertEqual(len(chunks), 21, f"16 chunks as 21 dispatch groups, found {len(chunks)}")
 
+    def test_dependencies_are_built_here_not_downloaded(self) -> None:
+        """-F, never -f: a downloaded dependency lands at the wrong prefix.
+
+        build-package.sh downloads dependency debs from the upstream repository
+        when it can, and those debs are built for com.termux. Extracted into a
+        com.codeci.ide build they sit at a path nothing looks at, which is how
+        pulseaudio ended up unable to find sndfile although libsndfile leads its
+        TERMUX_PKG_DEPENDS (runs 52865589618, 52874054609, 52775290006).
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('build-package.sh -a "$ARCH" -F "$package"', script)
+        self.assertNotIn('build-package.sh -a "$ARCH" -f "$package"', script)
+        self.assertIn("com.termux prefix", script, "the reason has to travel with the flag")
+
     def test_incremental_publish_is_wired_and_opt_in(self) -> None:
         """Carry-forward exists so a chunk can be published on its own.
 
@@ -480,7 +494,7 @@ class FailureChannelTest(unittest.TestCase):
         # says which package died, the raw tail says what it last printed (an
         # error can sit between curl progress lines, so it comes before any
         # filter), then the filtered fatal/tail/context views.
-        order = ["disk ${disk}", "last banner:", 'emit_wide "raw tail:"', 'emit "downloads:"', 'emit "built:"', 'emit "fatal:"']
+        order = ["disk ${disk}", "last banner:", 'emit_wide "raw tail:"', 'emit "sources:"', 'emit "built:"', 'emit "fatal:"']
         positions = [step.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions), f"emission order must be {order}")
 

@@ -14,6 +14,39 @@ Two inputs make each publish cheap:
 The count gate fails the publish rather than shrink the channel, so a mistake costs a red run,
 never a lost package.
 
+## Before publishing a chunk built before 2026-12-31 03:50: rebuild it with `-F`
+
+Until that commit the build script passed `-f`, which forces the ROOT to rebuild but lets
+`build-package.sh` **download dependency debs from the upstream termux repository**
+(`scripts/build/termux_step_get_dependencies.sh`). Those debs are built for the `com.termux`
+prefix, so extracting them into a `com.codeci.ide` build puts their files at a path nothing
+looks at — a dependency that is "installed" and invisible at the same time. That is the whole
+pulseaudio story: `Dependency "sndfile" not found` although `libsndfile` leads its
+`TERMUX_PKG_DEPENDS`, because `libsndfile@1.2.2` was served by the upstream repo while `dbus-1`
+and `glib` happened to need a real build.
+
+`-F` now forces the closure to be built here, from the pinned recipes, into this prefix. It also
+means the pool contains a deb for **every** dependency, which is what a self-contained channel
+needs: a chunk published from a `-f` build can carry a package whose dependencies exist only in
+the upstream repository.
+
+So every chunk that went green before that change gets one re-run before it is published — and
+the re-run is also the proof that the closure is complete:
+
+| Chunk | Rebuild cost (measured) |
+|---|---|
+| K1 `k1_shell_core` | 38m / 55m |
+| K9 `k9_git_extras` | 37m / 51m |
+| K12 `k12_go_rust_clis` | 21m / 19m |
+| K16 `k16_additions` | 34m / 29m |
+| K2 `k2_files_compression` + `k2_text_search` | 12m / 15m and 19m / 20m |
+| K5 `k5_build_tools` | 49m / 72m |
+| K6 `k6_source_intelligence` | 57m / 48m |
+| K7 `k7_debug_watch` | 105m / 106m |
+
+They can be dispatched in parallel waves; the clause that keeps this honest is the count gate,
+which refuses to publish a repository smaller than the one already served.
+
 ## Chunks that are green and have a run to point at
 
 | Chunk | Group | `source_run_id` | Leg durations |
