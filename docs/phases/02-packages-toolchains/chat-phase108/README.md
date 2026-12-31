@@ -19,7 +19,7 @@ and the chunks that build have started to go green.
 | K9 git extras | `k9_git_extras` | 🟢 both arches, **37m / 51m** (`52819680152`) |
 | K10 languages | `k10_languages_jvm` | 🟢 both arches (`52886541793`) — `lua51` `guile` `golang` |
 | " | `k10_jvm_heavy` | 🟡 re-dispatched with the `built:` annotation |
-| " | `k10_shellcheck` | 🟡 dependency declared (`libandroid-posix-semaphore`, `libandroid-utimes`), re-dispatched |
+| " | `k10_shellcheck` | 🟢 both arches (`52896401745`) — the fix was the dependency declaration |
 | K11 rust | `k11_rust` | 🟡 dispatched 03:11 |
 | K12 Go/Rust CLIs | `k12_go_rust_clis` | 🟢 both arches, **21m / 19m** (`52858003882`) |
 | K13 python/gui | `k13_python_gui` | 🟡 dispatched 03:12 |
