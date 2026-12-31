@@ -205,6 +205,23 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn('CONTINUE_ARGS+=("-c")', script,
                       "and an empty array must not trip set -u — see the guard in the test below")
 
+    def test_an_architecture_independent_root_satisfies_the_coverage_gate(self) -> None:
+        """The first real publish was refused by our own gate, not by the chunk.
+
+        Run 52960248001 (groups=k1_shell_core, source_run_id=52927496460,
+        carry_forward=true) stopped at "root 'bash-completion' has no aarch64
+        package in the merged pool" — but bash-completion is an
+        architecture-independent package, so its deb is `_all` and
+        generate-repository.py lists it in a binary-all index that both arches
+        read. The gate now accepts the arch deb OR the _all deb, for the chunk
+        roots and for the base/llvm/langs markers alike.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        chunk = workflow.split("Phase 108: chunk coverage", 1)[1].split("chunk coverage: every requested group", 1)[0]
+        self.assertIn('"input/debs/${root}_*_all.deb"', chunk)
+        markers = workflow.split("Coverage gate: every group leg", 1)[1].split("Phase 108: chunk coverage", 1)[0]
+        self.assertIn("(${arch}|all)", markers, "the same rule for nano/clang/nodejs")
+
     def test_a_refused_publish_says_which_gate_refused_it(self) -> None:
         """The publish chain is silent in the sandbox.
 

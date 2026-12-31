@@ -641,9 +641,15 @@ jobs:
           # not after release. Markers: nano = base, clang = llvm,
           # nodejs = langs (mirrors CODEC_REPOSITORY_GROUP_*; the guardrails
           # test asserts these names stay wired).
+          # A deb is one per package, and an architecture-independent package ships
+          # once as `_all` — generate-repository.py lists those in a binary-all
+          # index that both arches read. So "present for this arch" means the arch
+          # deb OR the _all deb; asking for both is what refused the first publish
+          # of K1 (run 52960248001: "root 'bash-completion' has no aarch64 package",
+          # although bash-completion is exactly that kind of package).
           for arch in aarch64 x86_64; do
             for marker in nano clang nodejs; do
-              if ! ls input/debs/ | grep -qE "^${marker}_[^ ]*_${arch}\\.deb$"; then
+              if ! ls input/debs/ | grep -qE "^${marker}_[^ ]*_(${arch}|all)\\.deb$"; then
                 echo "ERROR: missing marker package '${marker}' (${arch}) — incomplete leg coverage; rebuild that leg (groups=...) or set reuse_run_id" >&2
                 exit 1
               fi
@@ -666,7 +672,12 @@ jobs:
                 exit 1
               fi
               for root in $roots; do
-                if ! compgen -G "input/debs/${root}_*_${arch}.deb" >/dev/null; then
+                # The arch deb or the _all deb: an architecture-independent root
+                # (bash-completion, man-pages, xkeyboard-config …) is built once and
+                # published as `_all`, and requiring a per-arch copy of it would
+                # refuse a chunk whose leg is complete.
+                if ! compgen -G "input/debs/${root}_*_${arch}.deb" >/dev/null \
+                   && ! compgen -G "input/debs/${root}_*_all.deb" >/dev/null; then
                   echo "ERROR: group '$group' root '${root}' has no ${arch} package in the merged pool — the chunk leg is missing or incomplete (groups=...)" >&2
                   exit 1
                 fi
