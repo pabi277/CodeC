@@ -1178,6 +1178,22 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
             self.assertIn(package, text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
             self.assertIn(f"$TREE/packages/$codec_stub_recipe/build.sh", text)
 
+    def test_the_downloader_is_given_patience(self) -> None:
+        """Small hosts time out on runners; the tarballs are fine.
+
+        archive.hadrons.org answered nothing for six consecutive attempts while
+        K3's and K4's aarch64 legs were building (runs 52880434874, 52896364312),
+        and kerberos.org did the same. The transport is widened — retries, backoff
+        and connect timeout — while every URL, version and hash stays as pinned.
+        """
+        text = self.SCRIPT.read_text()
+        self.assertIn("scripts/build/termux_download.sh", text)
+        for setting in ("--retry 8", "--retry-all-errors", "--retry-delay 20",
+                        "--retry-max-time 600", "--connect-timeout 45",
+                        "local retry=5", "local delay=180"):
+            self.assertIn(setting, text, f"{setting} must be part of the patch")
+        self.assertIn("no longer matches", text, "upstream drift must fail loudly")
+
     def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
         """kerberos.org is an alias; web.mit.edu is the tree behind it.
 

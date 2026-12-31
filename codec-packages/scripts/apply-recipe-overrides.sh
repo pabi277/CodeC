@@ -70,6 +70,50 @@ else
   echo "recipe-overrides: parallel recipe not found; skipping" >&2
 fi
 
+# Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
+# nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
+# were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,
+# then "Failed to download ... libmd-1.1.0.tar.xz"), and kerberos.org did the
+# same. The tarballs are fine; the transport needed patience. termux's own
+# downloader gives up after ~4 minutes of that, so this widens the settings it
+# already uses — nothing about URLs, versions or checksums changes:
+#   connect timeout 30 -> 45 s, curl retries 5 -> 8 (any error, not just a
+#   transient one), retry window 120 -> 600 s, its own loop 2 x 60 s -> 5 x 180 s.
+TERMUX_DOWNLOAD="$TREE/scripts/build/termux_download.sh"
+if [[ -f "$TERMUX_DOWNLOAD" ]]; then
+  python3 - "$TERMUX_DOWNLOAD" <<'PY_PATCH'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+subs = [
+    ("--retry 5            # Retry up to 5 times on transient failures",
+     "--retry 8            # Retry up to 8 times (CodeC: small hosts time out)"),
+    ("--retry-delay 5      # Wait 5 seconds between retries",
+     "--retry-delay 20     # Wait 20 seconds between retries (CodeC)"),
+    ("--retry-max-time 120 # Stop retrying if it's still failing after 120 seconds",
+     "--retry-max-time 600 # Stop retrying after 600 seconds (CodeC)"),
+    ("--connect-timeout 30 # Wait at most 30 seconds for a connection to be established",
+     "--connect-timeout 45 # Wait at most 45 seconds for a connection (CodeC)"),
+    ("local retry=2", "local retry=5"),
+    ("local delay=60", "local delay=180"),
+]
+missing = [old for old, _ in subs if old not in text]
+if missing:
+    sys.exit("download-patch: pinned dowloader no longer matches: " + missing[0])
+for old, new in subs:
+    text = text.replace(old, new)
+text = text.replace("		--retry-delay 20", "		--retry-all-errors # 28/7/6 included (CodeC)\n\t\t--retry-delay 20", 1)
+path.write_text(text)
+PY_PATCH
+  if [[ $? != 0 ]]; then
+    echo "recipe-overrides: failed to widen the downloader's patience" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: downloads retry 8x over 600s, then 5x180s"
+else
+  echo "recipe-overrides: termux_download.sh not found; skipping" >&2
+fi
+
 # krb5 (openssh's dependency) downloads from kerberos.org, a small alias of the
 # MIT distribution site. K3's x86_64 leg died there on 2026-12-31 (run
 # 52890321976): curl (28) connection timeout after 30 s, twice, then "Failed to
