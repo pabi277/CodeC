@@ -101,7 +101,8 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("Failed to download", build)
         self.assertIn("retry ${attempt}/2", build)
         self.assertIn("sleep 120", build)
-        self.assertEqual(build.count("build_leg || status=$?"), 2, "the first pass plus one retry call site")
+        self.assertEqual(build.count("build_leg || status=$?"), 1, "the first pass")
+        self.assertEqual(build.count("build_leg continue || status=$?"), 1, "and one resuming retry call site")
 
     def test_a_retried_leg_resumes_instead_of_rebuilding(self) -> None:
         """A retry must cost minutes, not another hour.
@@ -178,6 +179,31 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("cut -c1-900", end, "the listing must be shortened")
         self.assertIn("tail -n 18", end)
         self.assertIn("cut -c1-160", end, "and the tail lines too")
+
+    def test_a_leg_that_stops_without_saying_anything_gets_a_resumed_retry(self) -> None:
+        """Two classes of death, one retry path, and the retry must be cheap.
+
+        Silent deaths cost the most and say the least: k4's both arches stopped
+        inside mc's massage with "INFO: Skip shebang fix" as the last line, k15's
+        inside libcairo's download with curl's progress header as the last line,
+        and both arrived as a bare exit code. The old loop only retried when the
+        log mentioned a download failure, so those legs were simply lost.
+
+        The retry resumes (termux -c plus the script's per-root marker) — that is
+        what keeps a deterministic failure from costing a second full build.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn("silent_death()", workflow)
+        silent = workflow.split("silent_death() {", 1)[1].split("\n          }", 1)[0]
+        self.assertIn("grep -a . build-package-repository.log | tail -n 1", silent)
+        self.assertIn("error|fail|cannot|not found", silent)
+        retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
+        self.assertIn("silent_death", retry)
+        self.assertIn("build_leg continue", retry)
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn("CODEC_CONTINUE_BUILD", script)
+        self.assertIn('CONTINUE_ARGS+=("-c")', script,
+                      "and an empty array must not trip set -u — see the guard in the test below")
 
     def test_a_refused_publish_says_which_gate_refused_it(self) -> None:
         """The publish chain is silent in the sandbox.
@@ -423,7 +449,9 @@ class PackageGroupSplitTest(unittest.TestCase):
         TERMUX_PKG_DEPENDS (runs 52865589618, 52874054609, 52775290006).
         """
         script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
-        self.assertIn('build-package.sh -a "$ARCH" -F -C "$package"', script)
+        # -C stays adjacent to -F on the command line; the resume flag (-c) is a
+        # retry-only extra and sits in its own, empty-by-default array.
+        self.assertIn('build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package"', script)
         self.assertNotIn('build-package.sh -a "$ARCH" -f "$package"', script)
         self.assertNotIn('build-package.sh -a "$ARCH" -F "$package"', script,
                          "-F without -C fills the runner on a wide closure")
