@@ -149,7 +149,29 @@ list_pkgconfig() {
 # diagnostic inside the container — which still exists after a failed exec — and
 # labels it with the root that was being built when the leg stopped.
 CODEC_CURRENT_ROOT=""
-trap 'rc=$?; if (( rc != 0 )) && [[ -n "${CODEC_CURRENT_ROOT:-}" && "${CODEC_USE_DOCKER:-1}" == "1" ]]; then list_pkgconfig "${CODEC_CURRENT_ROOT} (failed)" || true; fi' EXIT
+trap 'rc=$?; if (( rc != 0 )) && [[ -n "${CODEC_CURRENT_ROOT:-}" && "${CODEC_USE_DOCKER:-1}" == "1" ]]; then list_pkgconfig "${CODEC_CURRENT_ROOT} (failed)" || true; where_pc || true; fi' EXIT
+
+# Run 52947875952 answered the first half of the sndfile question and asked the
+# second: after libsndfile was force-built the prefix held 122 .pc files, every
+# one of them abseil's, and not one from libopus, libvorbis, libsoxr, speexdsp —
+# or libsndfile. Yet pulseaudio's meson found dbus-1 1.16.2 and glib-2.0 2.88.3
+# two minutes earlier from "the same prefix". So the deps' pkg-config files live
+# somewhere else in the container, and guessing that path has already cost more
+# legs than it is worth. This prints every pkgconfig directory the container has,
+# with a count, in one line.
+where_pc() {
+  local found
+  found="$(cd "$SRC" && \
+    CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
+      ./scripts/run-docker.sh bash -lc '
+        for d in $(find /data /home/builder/.termux-build -maxdepth 8 -type d -name pkgconfig 2>/dev/null); do
+          printf "%s=%s " "$d" "$(ls "$d" 2>/dev/null | wc -l)"
+        done
+        printf "| sndfile.pc: "
+        find /data /home/builder/.termux-build -name sndfile.pc 2>/dev/null | head -3 | tr "\n" " "
+      ' 2>/dev/null)" || found="(search failed)"
+  echo "CODEC_PCWHERE ${found}"
+}
 
 build_one() {
   local package="$1"

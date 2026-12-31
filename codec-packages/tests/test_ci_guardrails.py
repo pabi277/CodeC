@@ -149,6 +149,22 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn('listing="$(', body)
         self.assertIn('echo "CODEC_PKGCONFIG ${label}: ${listing}"', body)
 
+    def test_a_failed_root_also_locates_the_pkgconfig_dirs(self) -> None:
+        """The prefix alone did not answer it; the container has to be searched.
+
+        Run 52947875952: after libsndfile was force-built, the prefix held 122
+        .pc files — all of them abseil's, none from libopus/libvorbis/libsoxr/
+        speexdsp, none sndfile — while pulseaudio's meson had found dbus-1 and
+        glib-2.0 minutes earlier. So the deps' .pc files live elsewhere in the
+        container, and the trap now says where, in one greppable line.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn("CODEC_PCWHERE", script)
+        body = script.split("where_pc() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("-type d -name pkgconfig", body)
+        self.assertIn("sndfile.pc", body, "the file that started this must be named")
+        self.assertIn("where_pc || true", script, "and it must run from the failure trap")
+
     def test_the_fatal_line_names_a_runner_death(self) -> None:
         """A leg can stop without saying anything: OOM kill, full disk.
 
