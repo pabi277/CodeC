@@ -1797,3 +1797,97 @@ Exactly **three** `client.stream(` sites are preserved (841/1136/1363); `ui/ai/`
   `__import__` unseen, geometry constants to tune); Part 107.2's display-number wording was
   corrected to the code (`$TMPDIR`, not `/tmp`); Part 107.1 now says the Bell is ignored and the
   clipboard text is only kept; DEVICE_ROUND states all twelve rows run after K13.
+
+## 2026-12-30 — Phase 108 begins: the census that was never written, and chunk K1
+
+- **Owner command:** *"Read all the documents and start phase 108"* — the entry-gate command
+  the phase README had been waiting for since 2026-12-23 (103–107 were merged by then; 107 via
+  PR #131, `main` @ `bcbccf7`). Record:
+  [`chat-phase108/`](../phases/02-packages-toolchains/chat-phase108/README.md).
+- **The first thing the documents said was missing.** Reading them honestly turned up the
+  reason K4–K15 were placeholders: the 2026-10-14 research dossier and roadmap had both been
+  **committed truncated** — the roadmap table ends mid-K3 at a literal
+  `…[truncated 3881 chars]` marker (so K3's last four roots existed nowhere) and the dossier
+  stops mid-§2, which means the promised §6 census was never in the repository at all.
+  Nothing could be dispatched on top of that, so the phase's first move was to write the
+  census: a blobless clone of `termux/termux-packages` at the pinned
+  `1bbe66903526df2e8af51e704316bc68ede72603`, `git ls-tree` over `packages/`,
+  `x11-packages/` and `root-packages/` (**3 145 recipe directories**), every one of the 126
+  planned names matched exactly, every `TERMUX_PKG_NAME` read so the new publish gate can key
+  on the recipe name. Result: 15 chunks, **126 new roots → 159 with the 33 published** —
+  [`PHASE108_PACKAGE_CENSUS_20261230.md`](../research/PHASE108_PACKAGE_CENSUS_20261230.md).
+- **What the mechanical check found that memory would not.** `tigervnc`, `xorg-server`,
+  `xorg-xauth` and `xkeyboard-config` are **x11-packages**, not `packages/` — which is
+  exactly why the 2026-10-14 search could not find `tigervnc` and why K13's brief had to say
+  "must also publish a TigerVNC/Xvnc root". They are K13's roots, and that chunk is now fully
+  specified. `liblzma` ships `xz-utils` as a subpackage (so `xz` arrives as a card of its
+  recipe, like `file`←`libmagic`). `openssh` genuinely patches password auth onto
+  `termux-auth`, so that package is a reviewed, source-built dependency of K3 — whereas
+  `zsh`'s edge to `termux-tools` is **not** acceptable, because `termux-tools` owns `pkg`.
+- **Chunk K1 implemented (repository-only, no app code):** the 14 shell-core roots and
+  `CODEC_REPOSITORY_GROUP_K1_SHELL_CORE`; 13 cards + the `noCard` reason for
+  `bash-completion` (files only) and 13 snapshot rows whose versions were read from the pinned
+  recipes; the `zsh`/`termux-tools` override (fail-loud, idempotent, verified against the
+  **real** pinned tree, not a fixture). Two CI seams had to be fixed to make chunks possible
+  at all: the dispatchable group names are now **derived from `properties.codec.sh`** instead
+  of a hardcoded `base|llvm|langs`, and `publish-dev` gained a **chunk coverage gate** — every
+  root of every group named in a dispatch must have a `.deb` for both architectures before
+  anything is signed, and a salvaged leg the reused run does not have is named instead of
+  ignored. Without that gate a chunk could "publish" an unchanged repository and look green.
+- **Measured, not guessed.** The leg numbers the estimates rest on were read from the Actions
+  API this session: run `33669069048` — `llvm` 2 h 17 m (aarch64) / 2 h 13 m (x86_64),
+  `langs` 2 h 37 m / 3 h 00 m. `rust` is isolated because its leg rebuilds libllvm first
+  (≈3–3.5 h), and the census records the fallback (move it into the `llvm` group) before any
+  dispatch can surprise us.
+- **Host suite: 105 cases, `OK (skipped=4)`** for `codec-packages/tests` — the guardrail test
+  now derives the group set from the file and still proves union = full list with no overlap;
+  the override suite gained the two `zsh` cases; the display suite still refuses to let a root
+  publish without text (or a stated reason).
+- **Owed, honestly:** K1's dispatch (the run id lands in the part doc and the README) and its
+  device smoke round; K2–K15 in the same motion, each on the owner's word. Nothing is called
+  published or working before a phone says so, and no PR is opened — `rule.md` §3.
+
+### 2026-12-30 — Phase 108.1 K1 is **build green** on both arches (run `52743231194`)
+
+All 14 shell-core roots — zsh, fish, bash-completion, starship, util-linux, findutils, procps,
+inetutils, mandoc, bc, dialog, dos2unix, which, time — built and packaged for x86_64 (38m22s)
+and aarch64 (54m36s), each leg including its ≈11-minute builder image, and
+`generate-repository` wrote both development repositories. Nothing is published, nothing is
+merged, no device result is claimed: publishing needs the base/llvm/langs legs in the same pool
+and the owner's smoke round still has to happen on the phone.
+
+Six faults were found and fixed for-cause on the way, four of which would have broken **every**
+later chunk:
+
+1. the job log and the log artifact are both unreachable from the build sandbox → the workflow
+   names its own failure out loud;
+2. `ghcr.io/termux/package-builder` is a rolling tag that had lost the pinned NDK →
+   the builder image is now built from the pinned tree's own `Dockerfile` (NDK r29, hash-pinned
+   in `setup-android-sdk.sh`), so the toolchain belongs to the pin like the recipes do;
+3. zsh.org moved the pinned 5.9.2 tarball to `/pub/old` → a source rewrite that is proved by
+   zsh.org's own published SHA-256 matching the recipe's;
+4. fish's lockfile fetched a crate from codeberg.org → the identical commit from a host the
+   runner can reach (same SHA-1, cargo still verifies it);
+5. mandoc's recipe ships a `postinst`, and a recipe definition beats the repo-wide stub →
+   stubbed in the recipe, recorded cost: `apropos` needs one `makewhatis -Q`;
+6. the failure annotations were being spent on pattern noise (`@'REPLACE_STRERROR'@` matches
+   `ERROR`), which made two dispatches look like a mandoc configure failure that never happened
+   → the step now spends its few annotations on the packed log tail.
+
+### 2026-12-30 — the package list grows to 169 roots: K16, the owner's addition pass
+
+Asked what the 126-root plan was still missing, the owner answered with ten names. They were
+taken the same day, **before** any of them was built, so no chunk gets retrofitted later:
+`CODEC_REPOSITORY_GROUP_K16_ADDITIONS` = `imagemagick`, `fastfetch`, `nnn`, `screen`,
+`lua-language-server`, `libcurl`, `openssl`, `libsqlite`, `pandoc`, `zig`.
+
+Three of those turned out to be **already installable** — `curl`, `sqlite3` and `openssl` ship as
+dependencies of `git`, `python` and `wget` — which is worth knowing on its own: the repository
+was carrying the most-used three without a card, a probe or a coverage guarantee. Promoting them
+to roots is the fix.
+
+Two are heavy and are written down as such rather than discovered at dispatch time: `pandoc` is a
+Haskell build (the `shellcheck` risk class) and `zig` is a large toolchain. The part doc names the
+trigger — a leg past ~4 h/arch splits K16 into `k16_additions` + `k16_heavy` — so the 6-hour
+ceiling never gets to decide it. Totals are now 136 new roots, 169 named.
+

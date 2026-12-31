@@ -1,0 +1,96 @@
+# Phase 108 — the publishing plan (one dispatch per chunk, after the merge)
+
+Everything below assumes **the branch is merged to `main`**. Publishing cannot happen from
+`arena/*`: the deploy goes through the `github-pages` environment, whose branch policy admits
+`main` only, so a branch dispatch is rejected before a step runs (run `52798247655`).
+
+Two inputs make each publish cheap:
+
+* `source_run_id=<branch run>` — publish the artifacts that branch run already built; nothing is
+  compiled again.
+* `carry_forward=true` — seed the pool from the development channel, so `base`, `llvm` and
+  `langs` are not rebuilt (verified: 413 debs, 556 MB, hash-checked, run `52798898826`).
+
+The count gate fails the publish rather than shrink the channel, so a mistake costs a red run,
+never a lost package.
+
+## Before publishing a chunk built before 2026-12-31 03:50: rebuild it with `-F`
+
+Until that commit the build script passed `-f`, which forces the ROOT to rebuild but lets
+`build-package.sh` **download dependency debs from the upstream termux repository**
+(`scripts/build/termux_step_get_dependencies.sh`). Those debs are built for the `com.termux`
+prefix, so extracting them into a `com.codeci.ide` build puts their files at a path nothing
+looks at — a dependency that is "installed" and invisible at the same time. That mechanism is
+real and is the reason `-F` is the default now, but it is **not** the pulseaudio story: with
+`-F` the leg still reports `Dependency "sndfile" not found` while `libsndfile` is both in the
+closure and in `built:` on the same prefix (`52923489347`), and making `libsndfile` an explicit
+root changed nothing. The package now lists `$PREFIX/lib/pkgconfig/*.pc` after every root so
+the next leg answers the question instead of inviting another theory (see the table below).
+
+`-F` now forces the closure to be built here, from the pinned recipes, into this prefix. It also
+means the pool contains a deb for **every** dependency, which is what a self-contained channel
+needs: a chunk published from a `-f` build can carry a package whose dependencies exist only in
+the upstream repository.
+
+So every chunk that went green before that change gets one re-run before it is published — and
+the re-run is also the proof that the closure is complete:
+
+| Chunk | Rebuild cost (measured) |
+|---|---|
+| K1 `k1_shell_core` | ✅ re-run with `-F`: green, 59m / 56m (`52927496460`) |
+| K9 `k9_git_extras` | ✅ re-run with `-F`: green, **124m / 101m** (`52927496460`) — 2.4× the `-f` time |
+| K12 `k12_go_rust_clis` | 21m / 19m |
+| K16 `k16_additions` | 34m / 29m |
+| K2 `k2_files_compression` | ✅ re-run with `-F`: **25m / 29m** (`52895901984`), vs 12m / 15m with `-f` |
+| K2 `k2_text_search` | 19m / 20m (rebuild owed) |
+| K5 `k5_build_tools` | 49m / 72m |
+| K6 `k6_source_intelligence` | 57m / 48m |
+| K7 `k7_debug_watch` | 105m / 106m |
+
+They can be dispatched in parallel waves; the clause that keeps this honest is the count gate,
+which refuses to publish a repository smaller than the one already served.
+
+## Chunks that are green and have a run to point at
+
+| Chunk | Group | `source_run_id` | Leg durations |
+|---|---|---|---|
+| K1 | `k1_shell_core` | `52927496460` | 59m / 56m |
+| K2 archives | `k2_files_compression` | see PART_108_2 | 12m / 15m |
+| K2 text | `k2_text_search` | see PART_108_2 | 19m / 20m |
+| K5 | `k5_build_tools` | `52878348720` | 49m / 72m |
+| K6 | `k6_source_intelligence` | `52880434874` | 57m / 48m |
+| K7 | `k7_debug_watch` | `52853390474` | 105m / 106m |
+| K9 | `k9_git_extras` | `52927496460` | 124m / 101m |
+| K12 | `k12_go_rust_clis` | `52858003882` | 21m / 19m |
+| K16 additions | `k16_additions` | `52775270569` | 34m / 29m |
+
+## The command
+
+```
+gh workflow run package-repository.yml --ref main \
+  -f groups=<group> -f publish=true \
+  -f source_run_id=<run> -f carry_forward=true
+```
+
+One chunk per dispatch. A dispatch may carry several groups (`-f groups=a,b,c`) when they were
+built in the same run — that is what `max_parallel` exists for — but each publish should be
+small enough that a failure names one chunk.
+
+## Order
+
+Publish in the order the chunks went green, so the channel grows steadily and a red publish
+leaves the previous state intact: **K1 → K9 → K12 → K16 additions → K2 archives → K2 text →
+K5 → K6 → K7**, then the chunks below as they turn green.
+
+## Still to build before they can be published
+
+| Chunk | Why it is not ready |
+|---|---|
+| K3 network/ssh | `libmd` — the pinned URL list was `hadrons.org` → `cdn.netbsd.org`, and both timed out inside one leg (`52916364532`: nine roots built, then `curl: (28)` at `netcat-openbsd`, retries exhausted). The list is now `deb.debian.org` first (`52934818906`); the Debian pool carries `libmd_1.1.0.orig.tar.xz` behind the same SHA-256, so a mirror that has never failed is tried first and the two slow ones are fallbacks. |
+| K4 editors | a `libmd` consumer too (`mg` → `libbsd`), so the Debian-first run `52934817365` is the test of that reorder for both chunks at once. |
+| K10 JVM heavy | all six roots built and the leg still died, so `-F` was not the fault: `pulseaudio`'s meson says `Run-time dependency sndfile found: NO (tried pkg-config)` while `libsndfile` is in the closure AND in `built:` (`52923489347`, both arches, same prefix). Making `libsndfile` an explicit root changed nothing — the hypothesis that the closure served it from the upstream repo is disproved. Callers now list `$PREFIX/lib/pkgconfig/*.pc` after every root, so the next leg says whether `sndfile.pc` exists at all instead of leaving it to be guessed. |
+| K15 docs/web | **all nine roots built** and our own gate refused the pool: `generate-repository: ERROR: gdk-pixbuf_2.44.8_aarch64.deb: maintainer scripts are not allowed: postinst, prerm` (`52908251752`). The policy is absolute, so `gdk-pixbuf` is now stubbed with its consequence recorded, and a sweep catches every other recipe in `packages/` and `x11-packages/` that generates maintainer scripts — this class has now cost ten built roots (gh), a K5 leg (glib) and all of K15. Re-dispatched as `52941671786`. |
+| K11 rust | x86_64: `ld.lld: error: undefined reference: LLVMInitializeM68kTarget` (`52896383680`). `rustc` asks its LLVM which backends it has and emits an init call per backend; the `llvm-config` it consults is the **host** build's, which upstream leaves at LLVM's default target set, while our `libllvm` trim builds only `AArch64;X86` on the target side (D10). The fix is to trim the host build's target list the same way — one line — but it invalidates the `llvm` group and `rust` in one go. Deferred deliberately: one root is not worth two of the longest legs in the tree while the channel still has greens to collect. |
+| K16 heavy | never finished a leg — the `imagemagick` closure is 36 deep |
+| K2 perl deferred | `perl`'s own build is the fault; `parallel`, `moreutils`, `exiftool` wait with it |
+| K10 shellcheck | dependency now declared (posix-semaphore + utimes); dispatched `52896401745` |

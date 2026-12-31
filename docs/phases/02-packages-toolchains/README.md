@@ -14,4 +14,4 @@ Parent map: [`docs/README.md`](../../README.md) · phase tracker: [`docs/phases/
 | [20](chat-phase20/) | Toolchain expansion (gcc/g++ in CI) |
 | [21](chat-phase21/) | Compiler engine redesign — LanguageRunProfile registry |
 | [106](chat-phase106/) | Packages tell the truth — manifest-driven catalog, install sets |
-| [108](chat-phase108/) | The curated package program — 15 chunks (K1–K15), built LAST |
+| [108](chat-phase108/) | The curated package program — 16 chunks (K1–K16), built LAST |

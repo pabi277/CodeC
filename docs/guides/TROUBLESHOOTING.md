@@ -2496,3 +2496,142 @@ repository for this.
 display server's own exit, or a port that never opened; the Output strip under the picture
 shows the server's last lines. Stop and Back both end the run and reap the server; if a
 `Xvnc` ever survives, `pkill Xvnc` from the terminal and report it with the Output strip.
+
+## 74. A package installs from the terminal but there is no card in Packages (Phase 106 + 108)
+
+**Symptom.** `pkg install zsh` works in the terminal, `zsh` runs — but the Packages tab shows no
+`Zsh` card, even after the refresh button.
+
+**What it means.** Cards are written by the **repository manifest**, and a card exists only for a
+package that has display text in `codec-packages/catalog/codec-package-display.json` *and* is
+published. Phase 106 made that the law on purpose (a card cannot promise a package that is not
+there, and a package cannot appear without text), and `test_package_display.py` stops a root from
+being published silently without a card or a stated reason. So a card missing after a refresh
+means that package's chunk either has not published yet, or published without its card — the
+second is a defect, not a setting.
+
+**What to do.** Pull-to-refresh the Packages tab once (it re-reads the manifest). If the card
+still does not appear and `pkg install <name>` works, report it with the package name — the fix is
+in the catalog file, not in your phone. Two packages deliberately have no card: `bash-completion`
+(ships completion files, no program of its own).
+
+## 75. `zsh` (or a package that wants it) asks to install `termux-tools` — never allow it (Phase 108.1)
+
+**Symptom.** `pkg install zsh` on an old build, or a package manager upgrade, tries to pull
+`termux-tools`, `termux-am`, `termux-am-socket`, `termux-core` or `termux-exec`.
+
+**What it means.** Those are the **official Termux** command set. `termux-tools` installs its own
+`pkg` wrapper and points apt at the official Termux repositories, which ship `com.termux` packages
+for a different prefix — installing it inside CodeC would either replace CodeC's `pkg` frontend or
+repoint your package sources. CodeC's `zsh` recipe is built **without** that one dependency for
+exactly this reason (Phase 108.1, `apply-recipe-overrides.sh`), and the bash recipe lost it in
+Phase 3.
+
+**What to do.** `pkg uninstall -y termux-tools` if it ever arrived from an old build, then
+`pkg update && pkg install -y --reinstall zsh`. If `pkg` itself behaves strangely afterwards,
+`pkg repair` (Packages tab → Quick actions). Report the exact command that pulled it in.
+
+## 76. A package chunk "published" but its packages are missing (Phase 108)
+
+**Symptom.** A Phase 108 chunk's run is green, the Pages deploy happened, but `pkg install cmake`
+(or any chunk root) says the package does not exist.
+
+**What it means.** The published repository is generated from the **whole merged pool of legs**,
+not from one leg. A publish that is missing a group's artifacts would silently drop that chunk's
+packages, so `publish-dev` now refuses to sign unless **every root of every group named in the
+dispatch** has a `.deb` for both `aarch64` and `x86_64` (Phase 108 chunk coverage gate). A green
+build that published nothing at all means the gate stopped it — read the *Merge, sign, and
+validate repository* step, it names the group and the root.
+
+**What to do.** Nothing on the phone. The chunk is re-dispatched with the missing groups (or with
+`reuse_run_id` naming a run that has the complement legs). Do not "fix" it by installing from the
+official Termux repository.
+
+## 77. A package build dies in seconds with "NDK (…/android-ndk-r29) not pointing at a directory!" (Phase 108.1)
+
+**Symptom.** A Phase 108 chunk dispatch fails on both architectures after ~4 minutes, in
+*Build package closure and repository*, with that line in the leg's annotations (the workflow
+now annotates its own failure because the raw job log needs a signed-in browser).
+
+**What it means.** Not a recipe and not the chunk: the **builder image** moved.
+`ghcr.io/termux/package-builder` is a *rolling* tag, and it stopped shipping the Android NDK
+revision the pinned `termux-packages` commit insists on. CodeC pins the *recipes* and,
+since this fix, also builds the **builder image from the pinned tree's own `scripts/Dockerfile`**
+(NDK r29, SHA-256 pinned in `scripts/setup-android-sdk.sh`), so the toolchain belongs to the
+pin. `CODEC_BUILD_BUILDER_IMAGE=0` restores the published image for a quick local run, and
+`CODEC_BUILDER_IMAGE=<tag>` reuses an image someone already built.
+
+**What to do.** Nothing on the phone. Re-dispatch the chunk; the first leg builds the image
+once (≈10–15 min: SDK + NDK download), then the recipes. A first-dispatch cost of that size is
+expected and is recorded in the chunk's part doc.
+
+## 78. A package build dies on `Failed to download <upstream url>` / `curl: (22) … 404` (Phase 108.1)
+
+**Symptom.** A leg gets past the image build, starts compiling, and a package's source
+download returns 404 — e.g. zsh: `Failed to download https://www.zsh.org/pub/zsh-5.9.2.tar.xz`
+(run `52715292778`).
+
+**What it means.** Upstream moved the release. The recipe is fine; the *path* rotted — zsh.org
+keeps only the newest release in `/pub` and moves the rest to `/pub/old`.
+
+**The rule for fixing it.** Never point a recipe at a random mirror "that has the file". Fix it
+in `codec-packages/scripts/apply-recipe-overrides.sh`, narrowly, and prove the artifact did not
+change: read the project's own published checksum list and require that its hash for the file
+equals the recipe's `TERMUX_PKG_SHA256`. For zsh that is `https://www.zsh.org/pub/old/SHA256SUM`
+→ `36fa7343…` for `zsh-5.9.2.tar.xz`, identical to the pin, so the rewrite changes the path
+only and the hash check stays meaningful. Fail loudly if the recipe shape drifts (the override
+exits non-zero rather than building something unreviewed).
+
+**Not a fix:** bumping the package version to the newest upstream release mid-phase — that is a
+recipe change with its own review, not a chunk blocker.
+
+## 79. A rust-based package dies with `failed to load source for dependency …` / `failed to fetch into: …/.cargo/git/db/…` (Phase 108.1)
+
+**Symptom.** A leg compiles several packages and then a cargo build stops with
+
+```
+failed to load source for dependency `fluent-ftl-tools`
+error: failed to get `fluent-ftl-tools` as a dependency of package `fish-fluent v0.0.0`
+  failed to fetch into: /home/builder/.cargo/git/db/fluent-ftl-tools-6fc5099987984364
+```
+
+(run `52719197286`, fish 4.8.1, both arches).
+
+**What it means.** A **git dependency** in the recipe's `Cargo.lock` points at a host the build
+container cannot fetch from — here codeberg.org. Cargo resolves the whole workspace, so a
+dev-dependency nobody builds still has to be fetched, and the failure lands in the rust step of
+an otherwise unrelated package.
+
+**The rule for fixing it.** Find the same **commit** somewhere the runner can reach, and change
+only the host. Cargo verifies the revision SHA-1, so a fork/mirror that carries the identical
+commit (here `github.com/danielrainer/fluent-ftl-tools`, commit `5917664c…`) is provably the
+same code. Do it in `apply-recipe-overrides.sh` as a `termux_step_post_get_source` hook — the
+source only exists inside the container, so the recipe tree cannot be edited from outside — and
+make the hook *abort* if any reference to the old host survives (silent partial rewrite is worse
+than a red build).
+
+**Never** strip the dependency out of the manifest to make it build: that changes what compiles
+and hides the problem for the next chunk.
+
+## 80. `generate-repository: ERROR: <pkg>.deb: maintainer scripts are not allowed: postinst` (Phase 108.1)
+
+**Symptom.** Every package builds — the log ends with `termux - build of '<last>' done` — and then
+the leg dies in our own repository gate with
+`mandoc_1.14.6-6_aarch64.deb: maintainer scripts are not allowed: postinst` (run `52734892816`).
+
+**What it means.** CodeC forbids maintainer scripts (no `postinst`/`prerm`/triggers may run as
+root on the owner's phone). `apply-recipe-overrides.sh` stubs
+`termux_step_create_debscripts` repo-wide — but **a recipe that defines its own function wins**,
+because the recipe is sourced after the step scripts. mandoc at this pin defines one
+(`makewhatis -Q` plus a dpkg trigger on `share/man`).
+
+**What to do.** Stub the function *in the recipe*, appended last so the last-definition rule
+lands on the stub (`mandoc` block of `apply-recipe-overrides.sh`), and record the behavioural
+cost in the part doc: `apropos`/`man -k` stay empty until someone runs `makewhatis -Q` once;
+`man` itself needs no database.
+
+**And beware the reading channel.** The failure runs before this one looked like a mandoc
+*configure* failure for two dispatches. They were not: GitHub keeps about a dozen annotations
+per check run and the old step spent them on pattern matches, where `@'REPLACE_STRERROR'@`
+matches `ERROR`. The annotations now carry the packed tail of the log, which shows what actually
+happened (here: the build had finished).

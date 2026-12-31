@@ -50,6 +50,277 @@ else
   echo "recipe-overrides: util-macros recipe not found; skipping" >&2
 fi
 
+# GNU parallel comes from mirrors.kernel.org in the pinned recipe. Both K2 legs
+# stopped dead at that download on 2026-12-30 (run 52809572225): the last line in
+# each log is the "Downloading ...parallel-20260622.tar.bz2" banner and nothing
+# follows it. The cause is not visible from the sandbox (kernel.org is not
+# reachable there), so this moves the recipe to the canonical GNU host, which
+# serves every release including the one we pin — the same tarball and the same
+# TERMUX_PKG_SHA256. If the next leg fails here too, its raw-tail annotation will
+# name the actual error instead of hiding behind a progress table.
+PARALLEL_RECIPE="$TREE/packages/parallel/build.sh"
+if [[ -f "$PARALLEL_RECIPE" ]]; then
+  sed -i 's#https\?://mirrors\.kernel\.org/gnu/parallel/#https://ftp.gnu.org/gnu/parallel/#' "$PARALLEL_RECIPE"
+  if grep -q 'mirrors\.kernel\.org/gnu/parallel/' "$PARALLEL_RECIPE"; then
+    echo "recipe-overrides: failed to move parallel to ftp.gnu.org" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: parallel source comes from ftp.gnu.org"
+else
+  echo "recipe-overrides: parallel recipe not found; skipping" >&2
+fi
+
+# archive.hadrons.org has now blocked three legs in a row — K3 aarch64, K4 aarch64
+# and K4 x86_64 (runs 52880434874, 52896364312) — with six curl (28) timeouts and
+# then "Failed to download ... libmd-1.1.0.tar.xz", always while some other root's
+# closure needed libbsd. Patience alone cannot fix a host that answers nothing for
+# ten minutes, so the recipe gets mirrors and the downloader learns to fall through
+# them:
+#
+#   * termux_download_src_archive.sh is patched so that a recipe that opts in with
+#     CODEC_SRCURL_MIRRORS=true tries each URL in turn until one downloads AND
+#     verifies against the same SHA-256. Recipes that do not opt in keep the
+#     upstream behaviour (every URL in the array is fetched).
+#   * libmd lists three sources. Every entry carries the pinned hash, so a mirror
+#     serving a repacked tarball fails loudly and the next one is tried. Versions
+#     and checksums are untouched.
+#   * The winner REPLACES the recipe's array before extraction. That part is not
+#     optional: termux_extract_src_archive walks every URL in TERMUX_PKG_SRCURL and
+#     tars `$CACHEDIR/$(basename URL)` for each one, so a mirrors recipe that only
+#     downloaded one of three would fail at 'tar: libmd-1.1.0.tar.xz: Cannot open'
+#     (run 52934817365, x86_64/k4_editors — the leg built vim and then died in a
+#     dependency's extract step). Collapsing to the winner also restores STRIP=1:
+#     index 0 is the only entry, so the tarball is not extracted twice on top of
+#     itself.
+TERMUX_GET_SOURCE="$TREE/scripts/build/get_source/termux_download_src_archive.sh"
+if [[ -f "$TERMUX_GET_SOURCE" ]]; then
+  python3 - "$TERMUX_GET_SOURCE" <<'PY_PATCH'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+marker = "\tfor i in $(seq 0 $(( ${#PKG_SRCURL[@]}-1 ))); do"
+if marker not in text:
+    sys.exit("mirror-patch: pinned downloader no longer matches")
+mirrors = (
+    "\t# CodeC: mirrors mode — the first URL that downloads and verifies wins.\n"
+    "\tif [[ \"${CODEC_SRCURL_MIRRORS:-false}\" == \"true\" ]]; then\n"
+    "\t\tlocal i ok=0\n"
+    "\t\tfor i in $(seq 0 $(( ${#PKG_SRCURL[@]}-1 ))); do\n"
+    "\t\t\tlocal file=\"$TERMUX_PKG_CACHEDIR/$(basename \"${PKG_SRCURL[$i]}\")\"\n"
+    "\t\t\tif termux_download \"${PKG_SRCURL[$i]}\" \"$file\" \"${PKG_SHA256[$i]}\"; then\n"
+    "\t\t\t\tok=1; break\n"
+    "\t\t\tfi\n"
+    "\t\t\techo \"CodeC: mirror ${PKG_SRCURL[$i]} did not work, next one\" >&2\n"
+    "\t\tdone\n"
+    "\t\t[[ \"$ok\" == 1 ]] || termux_error_exit \"no configured mirror served a verifiable source\"\n"
+    "\t\t# The extractor walks TERMUX_PKG_SRCURL and tars every entry's basename,\n"
+    "\t\t# so the array has to become the one file that actually verified.\n"
+    "\t\tTERMUX_PKG_SRCURL=(\"${PKG_SRCURL[$i]}\")\n"
+    "\t\tTERMUX_PKG_SHA256=(\"${PKG_SHA256[$i]:-}\")\n"
+    "\t\techo \"CodeC: source came from ${PKG_SRCURL[$i]}\" >&2\n"
+    "\t\treturn 0\n"
+    "\tfi\n"
+)
+text = text.replace(marker, mirrors + marker, 1)
+path.write_text(text)
+PY_PATCH
+  if [[ $? != 0 ]]; then
+    echo "recipe-overrides: failed to teach the downloader about mirrors" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: source mirrors are available to opted-in recipes"
+else
+  echo "recipe-overrides: termux_download_src_archive.sh not found; skipping" >&2
+fi
+
+LIBMD_RECIPE="$TREE/packages/libmd/build.sh"
+if [[ -f "$LIBMD_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL=https://archive\.hadrons\.org/software/libmd/libmd-${TERMUX_PKG_VERSION}\.tar\.xz$' "$LIBMD_RECIPE"; then
+    echo "recipe-overrides: libmd SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$LIBMD_RECIPE" <<'LIBMD_MIRRORS'
+
+# CodeC: the upstream host answered nothing for three legs in a row, so the same
+# tarball is also looked for on two independent mirrors. CODEC_SRCURL_MIRRORS
+# switches the downloader from "fetch every URL" to "fetch until one verifies".
+TERMUX_PKG_SRCURL=(
+	https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz
+	https://cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-${TERMUX_PKG_VERSION}.tar.xz
+	https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz
+)
+TERMUX_PKG_SHA256=(
+	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+)
+CODEC_SRCURL_MIRRORS=true
+LIBMD_MIRRORS
+  echo "recipe-overrides: libmd has two mirrors behind its pinned hash"
+else
+  echo "recipe-overrides: libmd recipe not found; skipping" >&2
+fi
+
+# Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
+# nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
+# were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,
+# then "Failed to download ... libmd-1.1.0.tar.xz"), and kerberos.org did the
+# same. The tarballs are fine; the transport needed patience. termux's own
+# downloader gives up after ~4 minutes of that, so this widens the settings it
+# already uses — nothing about URLs, versions or checksums changes:
+#   connect timeout 30 -> 45 s, curl retries 5 -> 8 (any error, not just a
+#   transient one), retry window 120 -> 600 s, its own loop 2 x 60 s -> 5 x 180 s.
+TERMUX_DOWNLOAD="$TREE/scripts/build/termux_download.sh"
+if [[ -f "$TERMUX_DOWNLOAD" ]]; then
+  python3 - "$TERMUX_DOWNLOAD" <<'PY_PATCH'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+subs = [
+    ("--retry 5            # Retry up to 5 times on transient failures",
+     "--retry 8            # Retry up to 8 times (CodeC: small hosts time out)"),
+    ("--retry-delay 5      # Wait 5 seconds between retries",
+     "--retry-delay 20     # Wait 20 seconds between retries (CodeC)"),
+    ("--retry-max-time 120 # Stop retrying if it's still failing after 120 seconds",
+     "--retry-max-time 600 # Stop retrying after 600 seconds (CodeC)"),
+    ("--connect-timeout 30 # Wait at most 30 seconds for a connection to be established",
+     "--connect-timeout 45 # Wait at most 45 seconds for a connection (CodeC)"),
+    ("local retry=2", "local retry=5"),
+    ("local delay=60", "local delay=180"),
+]
+missing = [old for old, _ in subs if old not in text]
+if missing:
+    sys.exit("download-patch: pinned dowloader no longer matches: " + missing[0])
+for old, new in subs:
+    text = text.replace(old, new)
+text = text.replace("		--retry-delay 20", "		--retry-all-errors # 28/7/6 included (CodeC)\n\t\t--retry-delay 20", 1)
+path.write_text(text)
+PY_PATCH
+  if [[ $? != 0 ]]; then
+    echo "recipe-overrides: failed to widen the downloader's patience" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: downloads retry 8x over 600s, then 5x180s"
+else
+  echo "recipe-overrides: termux_download.sh not found; skipping" >&2
+fi
+
+# krb5 (openssh's dependency) downloads from kerberos.org, a small alias of the
+# MIT distribution site. K3's x86_64 leg died there on 2026-12-31 (run
+# 52890321976): curl (28) connection timeout after 30 s, twice, then "Failed to
+# download ... krb5-1.22.2.tar.gz" — the leg's own retry made no difference,
+# because the host was unreachable for the whole attempt. web.mit.edu serves the
+# same tree (kerberos.org/dist is the alias of web.mit.edu/kerberos/dist), so the
+# transport moves and the version, the path and the SHA-256 stay.
+KRB5_RECIPE="$TREE/packages/krb5/build.sh"
+if [[ -f "$KRB5_RECIPE" ]]; then
+  if ! grep -q 'kerberos\.org/dist/krb5/' "$KRB5_RECIPE"; then
+    echo "recipe-overrides: krb5 recipe no longer downloads from kerberos.org; skipping" >&2
+  else
+    sed -i 's#https\?://kerberos\.org/dist/#https://web.mit.edu/kerberos/dist/#' "$KRB5_RECIPE"
+    if grep -q 'kerberos\.org/dist/' "$KRB5_RECIPE"; then
+      echo "recipe-overrides: failed to move krb5 to web.mit.edu" >&2
+      exit 1
+    fi
+    echo "recipe-overrides: krb5 source comes from web.mit.edu"
+  fi
+else
+  echo "recipe-overrides: krb5 recipe not found; skipping" >&2
+fi
+
+# subversion relocates its SWIG perl bindings with a plain `mv` into
+# $PREFIX/lib/perl5/site_perl/<recipe perl version>/<arch>-android. `mv` refuses
+# to overwrite a NON-EMPTY directory, so the step is only correct on a pristine
+# prefix: both K9 legs died there on 2026-12-30 (runs 52800534173 and
+# 52804952209) with
+#   mv: cannot overwrite 'perl5/site_perl/5.42.2/<arch>-android/auto': Directory not empty
+#   mv: cannot overwrite 'perl5/site_perl/5.42.2/<arch>-android/SVN': Directory not empty
+# after the bindings had installed cleanly. The relocation's intent — get the
+# host-perl-built modules into the target perl's tree — is preserved exactly:
+# cp -a carries modes and symlinks like mv, and rm -rf removes what mv would
+# have moved. Nothing about versions, patches or hashes changes; the deb's file
+# list is the same. Fail loud if the pinned recipe stops looking like this.
+SUBVERSION_RECIPE="$TREE/packages/subversion/build.sh"
+if [[ -f "$SUBVERSION_RECIPE" ]]; then
+  if ! grep -q 'install-swig-pl' "$SUBVERSION_RECIPE" || ! grep -q 'termux_step_post_make_install' "$SUBVERSION_RECIPE"; then
+    echo "recipe-overrides: subversion recipe no longer relocates perl bindings (pinned-revision drift) — re-review the relocation override" >&2
+    exit 1
+  fi
+  if ! grep -q 'CodeC: idempotent perl-binding relocation' "$SUBVERSION_RECIPE"; then
+    cat >>"$SUBVERSION_RECIPE" <<'SUBVERSION_RELOCATION'
+
+# CodeC: idempotent perl-binding relocation (redefined last, so bash uses this
+# one). Upstream moves the host-perl build tree with `mv`, which fails when the
+# destination already holds files; merging is the same result and survives a
+# prefix that is not pristine.
+termux_step_post_make_install() {
+	local perl_version=$(
+		. $TERMUX_SCRIPTDIR/packages/perl/build.sh
+		echo $TERMUX_PKG_VERSION
+	)
+	make -j $TERMUX_PKG_MAKE_PROCESSES install-swig-pl-lib
+
+	pushd subversion/bindings/swig/perl/native
+	PERL_MM_USE_DEFAULT=1 INSTALLDIRS=site CC="$CC" LD="$CC" \
+		OPTIMIZE="$CFLAGS" CFLAGS="$CFLAGS" CCFLAGS="$CFLAGS" \
+		LDFLAGS="$LDFLAGS -lperl" LDDLFLAGS="-shared $CFLAGS $LDFLAGS -lperl" \
+		INSTALLSITEMAN3DIR="$TERMUX_PREFIX/share/man/man3" \
+		perl Makefile.PL PREFIX="$TERMUX_PREFIX"
+	popd
+
+	make -j $TERMUX_PKG_MAKE_PROCESSES PREFIX="$TERMUX_PREFIX" \
+		PERL_MM_USE_DEFAULT=1 INSTALLDIRS=site CC="$CC" LD="$CC" \
+		OPTIMIZE="$CFLAGS" CFLAGS="$CFLAGS" CCFLAGS="$CFLAGS" \
+		LDFLAGS="$LDFLAGS -lperl" LDDLFLAGS="-shared $CFLAGS $LDFLAGS -lperl" \
+		INSTALLSITEMAN3DIR="$TERMUX_PREFIX/share/man/man3" \
+		install-swig-pl
+
+	local host_perl_version=$(perl -e 'printf "%vd\n", $^V;')
+	cd "$TERMUX_PREFIX/lib"
+	rm -f "x86_64-linux-gnu/perl/$host_perl_version/perllocal.pod"
+	# The destination can already exist AND be read-only: perl's own install
+	# leaves its module tree unwritable, so the copy below failed with
+	# "Permission denied" on the aarch64 K9 leg (run 52812346371) after the
+	# move-instead-of-merge fix got this far. Re-open only the tree we write to.
+	local site_dir="perl5/site_perl/$perl_version/${TERMUX_ARCH}-android"
+	if [[ -d "$site_dir" ]]; then
+		chmod -R u+w "$site_dir" 2>/dev/null || true
+	fi
+	install -d -m 0755 "$site_dir"
+	cp -a "x86_64-linux-gnu/perl/$host_perl_version/." \
+		"$site_dir/"
+	rm -rf "x86_64-linux-gnu/perl/$host_perl_version"
+	rmdir "x86_64-linux-gnu/perl" "x86_64-linux-gnu" 2>/dev/null || true
+}
+SUBVERSION_RELOCATION
+  fi
+  echo "recipe-overrides: subversion perl bindings relocate idempotently"
+else
+  echo "recipe-overrides: subversion recipe not found; skipping" >&2
+fi
+
+# Apache keeps only the current releases on downloads.apache.org: the pinned
+# recipe builds apr-util 1.6.5, but the live mirror now serves 1.6.6 and answers
+# 404 for 1.6.5 (upstream master moved to 1.6.6 as well). archive.apache.org
+# keeps every release, so the same tarball — and the same TERMUX_PKG_SHA256 —
+# comes from there. Same rule as the Savannah and X.Org rewrites above: the
+# transport moves, the version and the hash do not.
+# Both K9 legs died on that download on 2026-12-30 (run 52800534173, x86_64 and
+# aarch64 alike, last log line 'Downloading .../apr-util-1.6.5.tar.gz').
+APR_UTIL_RECIPE="$TREE/packages/apr-util/build.sh"
+if [[ -f "$APR_UTIL_RECIPE" ]]; then
+  sed -i \
+    's#https\?://downloads\.apache\.org/apr/#https://archive.apache.org/dist/apr/#' \
+    "$APR_UTIL_RECIPE"
+  if grep -qE 'https?://downloads\.apache\.org/apr/' "$APR_UTIL_RECIPE"; then
+    echo "recipe-overrides: failed to move apr-util to the Apache archive" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: apr-util source comes from the official Apache archive"
+else
+  echo "recipe-overrides: apr-util recipe not found; skipping" >&2
+fi
+
 # rxvt-unicode SRCURL override REMOVED 2026-08-25 (post-Part 4.5/4.6 review):
 # the recipe does not exist at the pinned termux-packages revision — it is
 # absent from both packages/ and x11-packages/ at 1bbe66903526df2e8af51e704316bc68ede72603
@@ -181,6 +452,94 @@ else
   echo "recipe-overrides: bash recipe not found; skipping termux-tools removal" >&2
 fi
 
+# Phase 108.1 (chunk K1): the official zsh recipe lists termux-tools at
+# runtime — the official Termux command set, which installs its own `pkg`
+# wrapper, termux-change-repo, the motd, and drags termux-am /
+# termux-am-socket / termux-core / termux-exec. CodeC writes its own `pkg`
+# frontend into $PREFIX/bin (ShellEnvironment.pkgScript) and every source it
+# hands apt points at the CodeC channel, so a package owning `pkg` would
+# either overwrite the frontend or repoint it. Drop exactly that one runtime
+# dependency and keep every other one; fail loudly if the pinned recipe stops
+# matching the shape this rewrite was reviewed against. Idempotent, like the
+# bash removal above.
+# Phase 108.1 (chunk K1): fish 4.8.1's Cargo.lock pulls `fluent-ftl-tools` and
+# `gettext-po-file-parser` from codeberg.org, and the build container could not
+# load them — run 52719197286 failed on both arches with
+#   failed to load source for dependency `fluent-ftl-tools`
+#   failed to fetch into: /home/builder/.cargo/git/db/fluent-ftl-tools-...
+# The commit the lockfile pins, 5917664c8f2e4928ef1e480ff5c13bbe1e226066, is
+# published unchanged on github.com/danielrainer/fluent-ftl-tools (same SHA-1,
+# so cargo's own revision check still validates the code). The hook only swaps
+# the host, and aborts the build if any codeberg reference survives. It has to
+# run after the source is unpacked — the recipe tree is patched before that, the
+# source only exists inside the container — hence a recipe hook, not a sed here.
+FISH_RECIPE="$TREE/packages/fish/build.sh"
+FISH_HOOK_MARKER="CodeC Phase 108.1: fish 4.8.1"
+if [[ -f "$FISH_RECIPE" ]]; then
+  if ! grep -q "$FISH_HOOK_MARKER" "$FISH_RECIPE"; then
+    cat >> "$FISH_RECIPE" <<'FISH_HOOK'
+
+termux_step_post_get_source() {
+	# CodeC Phase 108.1: fish 4.8.1's Cargo.lock pulls fluent-ftl-tools and
+	# gettext-po-file-parser from codeberg.org, which the build container could
+	# not load (run 52719197286: "failed to load source for dependency
+	# `fluent-ftl-tools`" on both arches). The pinned commit
+	# 5917664c8f2e4928ef1e480ff5c13bbe1e226066 is published unchanged on
+	# github.com/danielrainer/fluent-ftl-tools — same SHA-1, so cargo's revision
+	# check still validates the code. Host swapped, code untouched.
+	sed -i 's#codeberg\.org/danielrainer/fluent-ftl-tools#github.com/danielrainer/fluent-ftl-tools#g' Cargo.toml Cargo.lock
+	if grep -q 'codeberg\.org/danielrainer/fluent-ftl-tools' Cargo.toml Cargo.lock; then
+		termux_error_exit "fish: fluent-ftl-tools still points at codeberg.org — re-review the dependency"
+	fi
+}
+FISH_HOOK
+  fi
+  echo "recipe-overrides: fish source hook: $(grep -c 'github.com/danielrainer/fluent-ftl-tools' "$FISH_RECIPE") github reference(s), marker present"
+else
+  echo "recipe-overrides: fish recipe not found; skipping the fluent-ftl-tools host swap" >&2
+fi
+
+ZSH_RECIPE="$TREE/packages/zsh/build.sh"
+if [[ -f "$ZSH_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: zsh recipe has no TERMUX_PKG_DEPENDS line to audit (pinned-revision drift)" >&2
+    exit 1
+  fi
+  if grep '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE" | grep -q 'termux-tools'; then
+    sed -i '/^TERMUX_PKG_DEPENDS=/s/, termux-tools//' "$ZSH_RECIPE"
+  fi
+  if grep -q 'termux-tools' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: failed to remove termux-tools from zsh dependencies" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: zsh runtime dependencies (termux-tools removed): $(grep '^TERMUX_PKG_DEPENDS=' "$ZSH_RECIPE")"
+
+  # zsh.org keeps only the newest release in /pub and moves the rest to
+  # /pub/old. The pinned recipe (5.9.2) now 404s there: run 52715292778 died on
+  # both arches with "Failed to download https://www.zsh.org/pub/zsh-5.9.2.tar.xz".
+  # The identical tarball is served from /pub/old — zsh.org's own
+  # /pub/old/SHA256SUM lists 36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81
+  # for zsh-5.9.2.tar.xz, which is exactly the TERMUX_PKG_SHA256 the recipe
+  # pins — so the rewrite changes the path, never the artifact, and the hash
+  # check stays meaningful (read 2026-12-30).
+  if grep -q '^TERMUX_PKG_SRCURL=.*www\.zsh\.org/pub/zsh-' "$ZSH_RECIPE"; then
+    sed -i 's#https://www\.zsh\.org/pub/zsh-#https://www.zsh.org/pub/old/zsh-#' "$ZSH_RECIPE"
+  fi
+  if grep -q '^TERMUX_PKG_SRCURL=.*www\.zsh\.org/pub/zsh-' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: failed to point zsh at the pub/old archive" >&2
+    exit 1
+  fi
+  if grep -q 'zsh.org/pub/old/zsh-' "$ZSH_RECIPE" && ! grep -q '^TERMUX_PKG_SHA256=' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: zsh rewrite landed on a recipe without a SHA-256 pin (pinned-revision drift) — re-review the source rewrite" >&2
+    exit 1
+  fi
+  if grep -q '^TERMUX_PKG_SRCURL=' "$ZSH_RECIPE"; then
+    echo "recipe-overrides: zsh source: $(grep '^TERMUX_PKG_SRCURL=' "$ZSH_RECIPE")"
+  fi
+else
+  echo "recipe-overrides: zsh recipe not found; skipping termux-tools removal and source rewrite" >&2
+fi
+
 # The official git recipe builds three GUI/subversion subpackages whose
 # dependencies do not belong in the CodeC userland: gitk and git-gui pull
 # in tcl/tk and the whole X11 stack, git-svn pulls in subversion-perl.
@@ -277,9 +636,150 @@ SH
   grep -q 'CodeC: maintainer scripts forbidden for every package' "$DEBSCRIPTS_SCRIPT"
   tail -n 1 "$DEBSCRIPTS_SCRIPT" | grep -qF 'termux_step_create_debscripts() { :; }'
   echo "recipe-overrides: termux_step_create_debscripts stubbed unconditionally (CodeC policy)"
+
 else
   echo "recipe-overrides: termux_step_create_debscripts.sh not found; skipping debscripts stub" >&2
 fi
+
+# The global stub above loses to a RECIPE that defines its own function (the
+# recipe is sourced last), and mandoc at this pin does exactly that: a
+# `postinst` running `makewhatis -Q` plus a dpkg trigger. Run 52734892816
+# proved all 14 K1 packages build and then died in our own gate —
+#   generate-repository: ERROR: mandoc_1.14.6-6_aarch64.deb:
+#   maintainer scripts are not allowed: postinst
+# So stub mandoc's function in the recipe itself. Consequence, on the record:
+# `apropos`/`man -k` stay empty until someone runs `makewhatis -Q` once; `man`
+# itself needs no database and is the card's probe.
+MANDOC_RECIPE="$TREE/packages/mandoc/build.sh"
+if [[ -f "$MANDOC_RECIPE" ]]; then
+  if ! grep -q '^termux_step_create_debscripts()' "$MANDOC_RECIPE"; then
+    echo "recipe-overrides: mandoc recipe no longer defines termux_step_create_debscripts (pinned-revision drift) — re-review the stub" >&2
+    exit 1
+  fi
+  if ! grep -q 'CodeC: mandoc maintainer scripts forbidden' "$MANDOC_RECIPE"; then
+    cat >> "$MANDOC_RECIPE" <<'SH'
+
+# CodeC: mandoc maintainer scripts forbidden (repository policy — no postinst,
+# no dpkg triggers). Appended last so this definition wins over the recipe's
+# own. `apropos` stays empty until `makewhatis -Q` is run once.
+termux_step_create_debscripts() { :; }
+SH
+  fi
+  tail -n 1 "$MANDOC_RECIPE" | grep -qF 'termux_step_create_debscripts() { :; }'
+  echo "recipe-overrides: mandoc debscripts stubbed (no postinst, no triggers)"
+else
+  echo "recipe-overrides: mandoc recipe not found; skipping debscripts stub" >&2
+fi
+
+# lua51 needs no debscripts stub: it needs its `.alternatives` file gone. Termux
+# turns that file into a generated postinst/prerm pair, and repository policy
+# allows generated alternatives for the five reviewed packages only, so the gate
+# refused lua51_5.1.5-10 (run 52878348720) after golang had already built. Rather
+# than widen the allowlist to a second alternatives group shape at speed, the
+# declaration is removed: the package still ships `lua5.1` and `luac5.1` under
+# their own names (which is what the card probes), and no unversioned `lua`
+# symlink is created.
+LUA51_ALTERNATIVES="$TREE/packages/lua51/lua51.alternatives"
+if [[ -f "$LUA51_ALTERNATIVES" ]]; then
+  rm -f "$LUA51_ALTERNATIVES"
+  echo "recipe-overrides: lua51 alternatives declaration removed (no maintainer scripts)"
+fi
+
+# Every recipe that defines its OWN termux_step_create_debscripts needs the same
+# per-recipe stub, for the same reason as mandoc: the recipe is sourced last, so
+# it beats the shared stub, and `repository_lib.validate_control_scripts` allows
+# maintainer scripts for the five reviewed update-alternatives packages only.
+# K12 proved the point the expensive way (run 52853390474): ten roots built,
+# tokei finished, and then
+#   generate-repository: ERROR: gh_2.97.0_aarch64.deb:
+#   maintainer scripts are not allowed: postinst
+# Each stub below carries its consequence instead of hiding it:
+#   gh        completions for bash/zsh/fish are not generated at install time
+#             (`gh completion -s bash > ...` is the only thing the script did);
+#   pandoc    same, one bash completion file;
+#   ffmpeg    the postinst only RUNS the new binaries to print advice on a link
+#             failure — dropping it removes a diagnostic, not a fix;
+#   openjdk-* the script removes alternatives left by pre-25 releases; a fresh
+#             install has none to remove;
+#   glib      glib-compile-schemas and update-desktop-database triggers do not
+#             run. It is a dependency here (K5 pulls it through meson/cmake) and
+#             this repository ships no GSettings schemas for them to compile;
+#   openssh   `$PREFIX/var/empty`, `~/.ssh` and the host keys are no longer
+#             created at install. The ssh CLIENT is unaffected (the card probes
+#             `ssh -V`); anyone running `sshd` must run `ssh-keygen -A` once.
+# Fail loudly on pinned-revision drift: a recipe that stops defining the function
+# means upstream moved the script somewhere else, and guessing is not allowed.
+stub_recipe_debscripts() {
+  local recipe="$1" label="$2"
+  if [[ ! -f "$recipe" ]]; then
+    echo "recipe-overrides: $label recipe not found; skipping debscripts stub" >&2
+    return 0
+  fi
+  if ! grep -q '^termux_step_create_debscripts()' "$recipe"; then
+    echo "recipe-overrides: $label recipe no longer defines termux_step_create_debscripts (pinned-revision drift) — re-review the stub" >&2
+    exit 1
+  fi
+  if ! grep -q "CodeC: $label maintainer scripts forbidden" "$recipe"; then
+    cat >> "$recipe" <<SH
+
+# CodeC: $label maintainer scripts forbidden (repository policy — no postinst,
+# no triggers; see apply-recipe-overrides.sh for the consequence on the record).
+termux_step_create_debscripts() { :; }
+SH
+  fi
+  if ! tail -n 1 "$recipe" | grep -qF 'termux_step_create_debscripts() { :; }'; then
+    echo "recipe-overrides: $label debscripts stub did not land last — refusing to continue" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: $label debscripts stubbed (no maintainer scripts)"
+}
+
+for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib gdk-pixbuf gdk-pixbuf-x11; do
+  stub_recipe_debscripts "$TREE/packages/$codec_stub_recipe/build.sh" "$codec_stub_recipe"
+done
+
+# Sweep for the ones nobody predicted. The policy is absolute — a published deb may
+# not carry maintainer scripts outside the five reviewed alternatives packages — so a
+# recipe that generates one can never be published as-is, and discovering them one
+# failed leg at a time is expensive: gh cost ten built roots (run 52853390474), glib
+# cost a K5 leg, and gdk-pixbuf cost all nine K15 roots on aarch64 (run 52908251752,
+# 'maintainer scripts are not allowed: postinst, prerm' after every root had built).
+# Each swept recipe is named in the log, and its install-time scripts simply do not
+# run — the same consequence the explicit stubs above carry individually.
+codec_swept=()
+for codec_recipe in "$TREE"/packages/*/build.sh "$TREE"/x11-packages/*/build.sh; do
+  [[ -f "$codec_recipe" ]] || continue
+  grep -q '^termux_step_create_debscripts()' "$codec_recipe" || continue
+  codec_label="$(basename "$(dirname "$codec_recipe")")"
+  case " gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib gdk-pixbuf gdk-pixbuf-x11 " in
+    *" $codec_label "*) continue ;;
+  esac
+  if ! grep -q 'CodeC: maintainer scripts forbidden (sweep)' "$codec_recipe"; then
+    cat >> "$codec_recipe" <<SWEEP
+
+# CodeC: maintainer scripts forbidden (sweep) — repository policy allows none
+# outside the five reviewed alternatives packages, so the install-time script this
+# recipe would generate does not run. Recorded by the sweep rather than by an
+# individual entry because it was found by policy, not by a failed leg.
+termux_step_create_debscripts() { :; }
+SWEEP
+    codec_swept+=("$codec_label")
+  fi
+done
+if (( ${#codec_swept[@]} )); then
+  echo "recipe-overrides: swept maintainer scripts from: ${codec_swept[*]}"
+else
+  echo "recipe-overrides: no additional recipes needed the maintainer-script sweep"
+fi
+
+# shellcheck is a cabal build whose linker asks for -landroid-posix-semaphore, the
+# stub library the termux bootstrap normally carries. Editing its recipe to add
+# that dependency was tried and REVERTED: termux validates the whole tree's
+# buildorder on every build, and the added edge made every leg in that dispatch
+# fail with "Obtaining buildorder failed" before it compiled anything (run
+# 52865693790, four legs, two groups). The library is therefore published as a
+# root of shellcheck's own group instead — built first in the same leg, so the
+# prefix carries it when cabal links, with no recipe edit at all.
 
 # CodeC userland ships no Python interpreter at all (fresh-device evidence
 # 2026-08-23: the Phase 3 closure contains no python3), so the auto-generated

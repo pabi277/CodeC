@@ -103,8 +103,18 @@ assert all(mapping[f'ch-{i:02}.html'] in [resolve(mapping['learn.html'],x) for x
 css=(S/'assets/css/style.css').read_text();assert not re.search(r'@import|url\s*\(',css,re.I)
 assert not list(S.rglob('*.js'))
 assert (S/'assets/images/favicon.svg').read_bytes()==(R/'docs/brand/icon/codec-mark.svg').read_bytes()
-roots=re.search(r'CODEC_REPOSITORY_PACKAGES="\n(.*?)\n"',(R/'codec-packages/properties.codec.sh').read_text(),re.S)[1].split()
-assert len(roots)==33 and sorted(roots)==sorted(re.findall(r'data-package="([^"]+)"',texts[mapping['packages.html']]))
+# The page advertises the PACKAGES OF THE CHANNEL; the union only says what the
+# build machinery knows how to produce, and Phase 108 grew it past the channel on
+# purpose (140 roots in groups, 47 in this union, 33 published). Pinning the page
+# to the union froze a build variable at a delivery fact and broke the check the
+# moment the first chunk was added to a group. The durable invariant is the one
+# that matters to a reader: nothing is advertised that this tree cannot build,
+# and nothing is advertised twice.
+roots=set(re.search(r'CODEC_REPOSITORY_PACKAGES="\n(.*?)\n"',(R/'codec-packages/properties.codec.sh').read_text(),re.S)[1].split())
+listed=re.findall(r'data-package="([^"]+)"',texts[mapping['packages.html']])
+assert listed,'the packages page must advertise the channel'
+assert len(set(listed))==len(listed),'a package is advertised twice'
+assert set(listed)<=roots,sorted(set(listed)-roots)
 for tool in ['list_files','search_project','read_file','read_files','find_files','outline_file','read_run_output','request_run']:
  assert tool in texts[mapping['ai.html']] and tool in texts[mapping['ch-19.html']]
 assert '<span class="syntax-keyword">' in texts['index.html'] and '&lt;span class=' not in texts['index.html']

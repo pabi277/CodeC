@@ -74,14 +74,23 @@ def control(path: Path) -> Dict[str, str]:
 
 
 def _payload_line(line: str) -> Tuple[str, str | None]:
-    # dpkg-deb --contents emits paths beginning with ./ and uses ` -> ` for
-    # symbolic links. Package paths in the official recipes do not contain
-    # newlines; preserving spaces in a future package is intentionally not
-    # supported by this conservative parser.
-    match = re.search(r"(\./\S*)(?: -> (.*))?$", line)
-    if not match:
+    r"""Split one `dpkg-deb --contents` line into (member, symlink target).
+
+    The metadata before the path is five whitespace-separated fields (mode,
+    owner/group, size, date, time); everything from the first ` ./` on is the
+    member. Paths CAN contain spaces — cmake ships
+    `.../Help/generator/Borland Makefiles.rst`, and the old \S* pattern refused
+    that package outright, after it had built (run 52853390474, K5). Only a
+    symlink line carries ` -> `, so the mode decides whether to split on it.
+    """
+    index = line.find(" ./")
+    if index < 0:
         raise PackageError(f"cannot parse package member: {line!r}")
-    return match.group(1), match.group(2)
+    member_and_target = line[index + 1:]
+    if line.startswith("l") and " -> " in member_and_target:
+        member, target = member_and_target.split(" -> ", 1)
+        return member, target
+    return member_and_target, None
 
 
 def _safe_relative(path: str, *, package: Path) -> str:

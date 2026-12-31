@@ -551,3 +551,48 @@ class RepositoryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PayloadLineTest(unittest.TestCase):
+    """dpkg-deb --contents lines, including the ones with spaces in the path."""
+
+    def setUp(self) -> None:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+        import repository_lib
+        self.lib = repository_lib
+
+    def test_a_plain_file(self) -> None:
+        member, target = self.lib._payload_line(
+            "-rw-r--r-- root/root      1234 2026-08-20 15:24 ./data/data/com.codeci.ide/files/usr/bin/tool"
+        )
+        self.assertEqual(member, "./data/data/com.codeci.ide/files/usr/bin/tool")
+        self.assertIsNone(target)
+
+    def test_a_path_with_spaces_is_not_a_parse_error(self) -> None:
+        """cmake ships 'Borland Makefiles.rst'; refusing it killed a built leg."""
+        member, target = self.lib._payload_line(
+            "-rw------- 0/0              66 2026-08-20 15:24 "
+            "./data/data/com.codeci.ide/files/usr/share/cmake-4.4/Help/generator/Borland Makefiles.rst"
+        )
+        self.assertTrue(member.endswith("Borland Makefiles.rst"))
+        self.assertIsNone(target)
+
+    def test_a_symlink_keeps_its_target(self) -> None:
+        member, target = self.lib._payload_line(
+            "lrwxrwxrwx root/root         0 2026-08-20 15:24 ./data/data/com.codeci.ide/files/usr/bin/x -> /system/bin/x"
+        )
+        self.assertTrue(member.endswith("/usr/bin/x"))
+        self.assertEqual(target, "/system/bin/x")
+
+    def test_a_regular_file_named_like_an_arrow_is_not_split(self) -> None:
+        member, target = self.lib._payload_line(
+            "-rw-r--r-- root/root         1 2026-08-20 15:24 ./data/data/com.codeci.ide/files/usr/share/a -> b.txt"
+        )
+        self.assertTrue(member.endswith("a -> b.txt"))
+        self.assertIsNone(target)
+
+    def test_a_line_without_a_member_fails_loudly(self) -> None:
+        with self.assertRaises(self.lib.PackageError):
+            self.lib._payload_line("garbage without a path")
+

@@ -145,6 +145,36 @@ curl
 # Repository-only: CODEC_PACKAGE_MANAGER_BOOTSTRAP_PACKAGES and
 # CODEC_BOOTSTRAP_SEED_PACKAGES are unchanged, so the published bootstrap
 # archives stay byte-identical (CI verifies the digest).
+#
+# Round 5 (Phase 108.1, 2026-12-30): chunk K1 shell-core — the shell people
+# actually live in. Owner row: "the most used and working pkg will be great"
+# (2026-10-14), with the order law "the pkg build will be after everything
+# ends in other phases". Census verified recipe-by-recipe at the pinned ref
+# (docs/research/PHASE108_PACKAGE_CENSUS_20261230.md); the 14 roots are
+# `zsh fish bash-completion starship util-linux findutils procps inetutils
+# mandoc bc dialog dos2unix which time`.
+#
+# Review notes for this chunk (apply-recipe-overrides.sh carries the change):
+#   zsh — the official recipe lists termux-tools at runtime. termux-tools is
+#         the official Termux command set: it installs its own `pkg` wrapper,
+#         termux-change-repo, the motd and pulls termux-am/termux-am-socket/
+#         termux-core/termux-exec. CodeC writes its own `pkg` frontend into
+#         $PREFIX/bin and must never let a package own or repoint it, so the
+#         one dependency is dropped (the same, already-reviewed shape as
+#         bash's termux-tools removal).
+#   fish — depends on bc and mandoc, which are roots of this same chunk, so
+#         the leg builds its closure once. bash-completion ships files only
+#         and therefore has no card (catalog noCard, with the reason there).
+#
+# A chunk's roots live ONLY in its group until the chunk publishes; the commit
+# that publishes a chunk moves them into this list. That keeps this list = the
+# published promise (the public website's package table is checked for exact
+# equality against it, web_docs/chat-web9/checks/check_site.py, so the site can
+# never claim a package the repository does not have).
+# The published promise, in website-table order: base, llvm and langs first,
+# then each Phase 108 chunk appended in the order its build went green
+# (K1 shell core — run 52743231194, 38m22s x86_64 / 54m36s aarch64).
+# Comments cannot live inside the string: every consumer splits it into roots.
 CODEC_REPOSITORY_PACKAGES="
 nano
 less
@@ -179,16 +209,32 @@ npm
 php
 ruby
 lua54
+zsh
+fish
+bash-completion
+starship
+util-linux
+findutils
+procps
+inetutils
+mandoc
+bc
+dialog
+dos2unix
+which
+time
 "
 
 # Build-job split (Phase 20.1, after the 360-minute job ceiling killed
 # dispatches 33506104710 and 33547475854): one 6h-capped GitHub job cannot
 # compile all roots any more, so the workflow matrix fans out into one leg
-# per GROUP (arch x group). These three groups are the single source of
+# per GROUP (arch x group). These group variables are the single source of
 # truth — build-package-repository.sh resolves the matrix group name through
-# them, and codec-packages/tests/test_ci_guardrails.py guards that their
-# union is exactly CODEC_REPOSITORY_PACKAGES with empty pairwise overlap;
-# the workflow's matrix lists the group NAMES only.
+# them, the workflow resolves the dispatchable group names from this file,
+# and codec-packages/tests/test_ci_guardrails.py guards that their union is
+# exactly CODEC_REPOSITORY_PACKAGES with empty pairwise overlap. Phase 108
+# adds one group per chunk (K1…K15); a chunk is dispatched alone and merged
+# with the published legs, so no leg ever approaches the ceiling.
 #
 #   base  — the round 1–3 catalog (fits easily: round 3 measured ~2h) and
 #           the only leg that also builds/validates/uploads the Phase 3
@@ -237,6 +283,240 @@ php
 ruby
 lua54
 "
+
+# Phase 108.1 — chunk K1 shell-core (14 roots). One chunk per leg: a dispatch
+# of groups=k1_shell_core builds exactly these and nothing else; publishing
+# merges them with the base/llvm/langs legs so the repository stays complete.
+CODEC_REPOSITORY_GROUP_K1_SHELL_CORE="
+zsh
+fish
+bash-completion
+starship
+util-linux
+findutils
+procps
+inetutils
+mandoc
+bc
+dialog
+dos2unix
+which
+time
+"
+
+
+# K2 · archives and compression — 5 roots. The census' K2 (14) was split after
+# five identical red legs in one run family (52815993366, 52828776423): the leg
+# carried Perl-from-source, Go and Rust in a single closure and died while
+# downloading GNU parallel, with 84 GB still free, so the chunk was too wide to
+# read, not out of disk. Archives first: they need no toolchain.
+CODEC_REPOSITORY_GROUP_K2_FILES_COMPRESSION="
+zip
+unzip
+7zip
+unrar
+liblzma"
+
+# K2 · text and search — 7 roots (the second half of the split).
+# parallel and moreutils moved to k2_perl_deferred: they are the only
+# roots in the program that force a from-source perl rebuild, and that
+# rebuild is what kills the leg (six rounds, both arches).
+CODEC_REPOSITORY_GROUP_K2_TEXT_SEARCH="
+jq
+yq
+fzf
+zoxide
+eza
+ncdu
+pv"
+
+# K2 · deferred: the roots whose closure rebuilds perl from source.
+# Registered so nothing is lost and the census stays countable, but not
+# dispatched: the leg dies inside perl's install on both arches with the
+# log ending at a curl progress bar (52815993366, 52828776423,
+# 52834838476, 52840389396, 52844791345). Diagnose perl on its own
+# recording before this group is ever published.
+CODEC_REPOSITORY_GROUP_K2_PERL_DEFERRED="
+parallel
+moreutils
+exiftool
+perl"
+# K3 · network · ssh — 14 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K3_NETWORK_SSH="
+openssh
+rsync
+aria2
+lftp
+socat
+websocat
+mosh
+dnsutils
+netcat-openbsd
+whois
+nmap
+traceroute
+iperf3
+sshpass"
+# K4 · editors and pagers — 8 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K4_EDITORS="
+vim
+neovim
+micro
+most
+ne
+joe
+mg
+mc"
+# K5 · build tools — 8 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K5_BUILD_TOOLS="
+cmake
+ninja
+pkg-config
+bison
+flex
+ccache
+gettext
+binutils"
+# K6 · source intelligence and generators — 8 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K6_SOURCE_INTELLIGENCE="
+ctags
+cscope
+global
+doxygen
+swig
+re2c
+patchelf
+indent"
+# K7 · debug and watch — 7 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K7_DEBUG_WATCH="
+gdb
+strace
+ltrace
+lsof
+psmisc
+inotify-tools
+entr"
+# K8 · archives and disks — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K8_ARCHIVES_DISKS="
+cpio
+cabextract
+unar
+e2fsprogs
+parted
+mtools"
+# K9 · git extras — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K9_GIT_EXTRAS="
+tig
+hub
+git-crypt
+subversion
+gitui
+lazygit"
+# K10 · languages and the JVM — 9 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K10_LANGUAGES_JVM="
+lua51
+guile
+golang"
+
+# K10 · the two JVMs — split out on 2026-12-30 so a failed leg names one
+# cause: openjdk builds are the aosp-libs class (long, and they carried
+# their own postinst in the recipe until it was stubbed).
+CODEC_REPOSITORY_GROUP_K10_JVM_HEAVY="
+libsndfile
+openjdk-17
+openjdk-21
+kotlin
+plantuml"
+
+# K10 · shellcheck, with the stub library it links against. It fails to LINK in
+# our fresh prefix — "ld.lld: error: unable to find library
+# -landroid-posix-semaphore" (run 52853390474) — because the termux bootstrap
+# normally carries that library and this pipeline rebuilds everything into an
+# empty prefix. Editing the recipe to add a build dependency was tried and broke
+# the whole tree's buildorder (run 52865693790), so the library is a root of this
+# group instead: built first in the same leg, present in the prefix when cabal
+# links, no recipe touched. aosp-libs is there for the same reason: the GHC rts
+# links a whole family of android stubs (-landroid-utimes was the next one to go
+# missing, run 52874266450) and aosp-libs is what provides them in a normal
+# termux build. Neither library has a command line, hence their noCard reasons.
+CODEC_REPOSITORY_GROUP_K10_SHELLCHECK="
+aosp-libs
+libandroid-posix-semaphore
+libandroid-utimes
+shellcheck"
+
+# K11 · rust — 1 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K11_RUST="
+rust"
+# K12 · Go and Rust command-line tools — 10 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K12_GO_RUST_CLIS="
+gh
+git-lfs
+shfmt
+glow
+lf
+age
+rclone
+restic
+dust
+tokei"
+# K13 · Python GUI (X11) — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K13_PYTHON_GUI="
+tcl
+tk
+tigervnc
+xorg-server
+xorg-xauth
+xkeyboard-config"
+# K14 · media — 6 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K14_MEDIA="
+ffmpeg
+sox
+mediainfo
+atomicparsley
+libwebp"
+# K15 · documents and the web — 9 roots (Phase 108 census).
+CODEC_REPOSITORY_GROUP_K15_DOCS_WEB="
+qpdf
+poppler
+ghostscript
+lynx
+w3m
+tidy
+libxml2
+xmlstarlet
+html2text"
+# K16 · additions (Phase 108, 2026-12-30, owner-requested): eight tools the
+# census left out, three of them "root promotions" of packages the repository
+# ALREADY ships as dependencies (git pulls libcurl, wget/git/python pull
+# openssl, python pulls libsqlite) — so `pkg install curl sqlite3 openssl`
+# already worked, but they had no card and no coverage guarantee. Promoting
+# them makes that visible instead of accidental. Like every chunk group these
+# roots are NOT published until their publish commit moves them.
+#
+# Split into two dispatch groups on 2026-12-30, BEFORE the first dispatch, from
+# reading the recipes at the pin rather than from a red leg:
+#   * imagemagick lists 36 runtime dependencies (ghostscript, graphviz, djvulibre,
+#     libheif, libjxl, gdk-pixbuf, …);
+#   * fastfetch's BUILD_DEPENDS pulls imagemagick, chafa, freetype, glib, dbus and
+#     the X11/GL header packages (libxcb, libxrandr, mesa-dev, vulkan-headers);
+#   * pandoc is a cabal/Haskell build (aosp-libs), the shellcheck risk class;
+#   * zig builds zig-bootstrap from source.
+# Those four stay together because fastfetch depends on imagemagick, so building
+# them apart would build imagemagick twice.
+CODEC_REPOSITORY_GROUP_K16_ADDITIONS="
+libcurl
+openssl
+libsqlite
+nnn
+screen
+lua-language-server"
+CODEC_REPOSITORY_GROUP_K16_HEAVY="
+imagemagick
+fastfetch
+pandoc
+zig"
+
 
 # Development channel URL. CI/release automation may override this; the app
 # never falls back to an official Termux repository.

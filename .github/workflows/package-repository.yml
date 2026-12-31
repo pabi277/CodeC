@@ -14,7 +14,7 @@ on:
         default: ""
         type: string
       groups:
-        description: Comma-separated package groups to build (base,llvm,langs) — build only failed legs after a partial-failure run
+        description: Comma-separated package groups to build (any CODEC_REPOSITORY_GROUP_* name in codec-packages/properties.codec.sh — base, llvm, langs for the catalog, k1_shell_core … k16_additions for the Phase 108 chunks)
         required: false
         default: "base,llvm,langs"
         type: string
@@ -23,6 +23,21 @@ on:
         required: false
         default: ""
         type: string
+      carry_forward:
+        description: Incremental publish — seed the pool with the debs already on the development channel, so a dispatch publishes its own groups without rebuilding base/llvm/langs (needs publish=true)
+        required: false
+        default: false
+        type: boolean
+      max_parallel:
+        description: Maximum build legs running at once (0 = no limit). Set 6-8 for a many-group dispatch — it keeps the artifact queue small and makes a red leg easy to read
+        required: false
+        default: "0"
+        type: string
+      carry_check:
+        description: Dry-run the carry-forward fetch against the development channel and print what it would seed (no build, no deploy)
+        required: false
+        default: false
+        type: boolean
   push:
     branches: ["**"]
     paths:
@@ -55,6 +70,7 @@ jobs:
           REQUESTED: ${{ inputs.groups || 'base,llvm,langs' }}
           REUSE_RUN: ${{ inputs.reuse_run_id }}
           SOURCE_RUN: ${{ inputs.source_run_id }}
+          MAX_PARALLEL: ${{ inputs.max_parallel }}
         run: |
           set -euo pipefail
           if [[ -n "$SOURCE_RUN" && -n "$REUSE_RUN" ]]; then
@@ -65,21 +81,29 @@ jobs:
             echo "ERROR: reuse_run_id must be a GitHub Actions run ID (digits only), got: $REUSE_RUN" >&2
             exit 1
           fi
+          if [[ ! "${MAX_PARALLEL:-0}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: max_parallel must be a whole number (0 = no limit), got: ${MAX_PARALLEL}" >&2
+            exit 1
+          fi
+          # The dispatchable group names are the CODEC_REPOSITORY_GROUP_*
+          # variables themselves (Phase 108 adds one per chunk), so this
+          # list can never drift from properties.codec.sh.
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          mapfile -t known < <(compgen -v CODEC_REPOSITORY_GROUP_ | sed 's/^CODEC_REPOSITORY_GROUP_//' | tr 'A-Z' 'a-z' | sort)
+          echo "known package groups: ${known[*]}"
           out=()
           IFS=',' read -ra selected <<<"$REQUESTED"
           for g in "${selected[@]}"; do
             g="$(printf '%s' "$g" | tr -d '[:space:]')"
-            case "$g" in
-              base|llvm|langs) ;;
-              "")
-                echo "ERROR: empty group name in: $REQUESTED" >&2
-                exit 1
-                ;;
-              *)
-                echo "ERROR: unknown package group '$g' (known: base, llvm, langs — CODEC_REPOSITORY_GROUP_* in codec-packages/properties.codec.sh)" >&2
-                exit 1
-                ;;
-            esac
+            if [[ -z "$g" ]]; then
+              echo "ERROR: empty group name in: $REQUESTED" >&2
+              exit 1
+            fi
+            if [[ ! " ${known[*]} " == *" $g "* ]]; then
+              echo "ERROR: unknown package group '$g' (known: ${known[*]} — CODEC_REPOSITORY_GROUP_* in codec-packages/properties.codec.sh)" >&2
+              exit 1
+            fi
             out+=("\"$g\"")
           done
           json="[$(IFS=,; echo "${out[*]}")]"
@@ -89,7 +113,6 @@ jobs:
           # rebuilt must never be shadowed by its stale artifact from the
           # reused run (round-4 llvm fix: same version, same deb name — the
           # pattern-merge order cannot distinguish them).
-          known=(base llvm langs)
           reuse_names=""
           for arch in aarch64 x86_64; do
             for k in "${known[@]}"; do
@@ -124,13 +147,19 @@ jobs:
           done
 
   build:
-    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.publish == false || inputs.source_run_id == '') && needs.plan.result == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.carry_check != true && (inputs.publish == false || inputs.source_run_id == '') && needs.plan.result == 'success' }}
     name: Build CodeC packages (${{ matrix.arch }}/${{ matrix.group }})
     needs: [host-tests, plan]
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
       fail-fast: false
+      # A dispatch that carries many chunks at once would otherwise put every
+      # leg on a runner at the same moment: the artifact queue grows to a few
+      # gigabytes and a red leg scrolls out of view between its greener
+      # neighbours. max_parallel turns that into readable waves inside ONE run
+      # — one pool, so the incremental publish still sees every leg.
+      max-parallel: ${{ fromJSON(inputs.max_parallel || '0') || 250 }}
       matrix:
         arch: [aarch64, x86_64]
         # 360 min is GitHub's per-job ceiling; the monolithic round-4 build
@@ -155,11 +184,21 @@ jobs:
 
       - name: Free runner disk space
         run: |
+          # K15 reached 84% used while building lynx (run 52896401745) and K16's
+          # legs ran five hours into the same wall. The runner ships ~14 GB of
+          # toolchains no leg of this workflow uses; removing them buys exactly
+          # that margin back. Nothing here is needed by the build job: the
+          # compilation happens inside the builder image.
           sudo rm -rf \
             /usr/local/lib/android \
             /usr/share/dotnet \
             /opt/ghc \
-            /usr/local/share/boost || true
+            /opt/az \
+            /usr/local/share/boost \
+            /usr/share/swift \
+            /opt/hostedtoolcache \
+            /usr/local/.ghcup \
+            /opt/microsoft || true
           docker system prune --all --force || true
           df -h
 
@@ -186,7 +225,152 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x codec-packages/scripts/*.sh codec-packages/scripts/*.py
-          codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP"
+          set -o pipefail
+          # Keep the build's own output: a raw job log needs a signed-in
+          # browser, while annotations are readable by scripts/ci_annotations.py
+          # (the same reason the host-test job names its failing tests).
+          # Sample free disk while the leg builds. K2 died three times with the
+          # log simply stopping — curl's progress header, no error — which is
+          # what a writer that stops existing looks like (run 52815993366). A
+          # sampler turns 'when did space vanish' into a timestamp instead of a
+          # theory, and its tail rides along in the failure annotation.
+          (
+            while :; do
+              printf '%s free=%s used=%s memfree=%s\n' "$(date -u +%H:%M:%S)" \
+                "$(df -P / | awk 'NR==2 {print $4}')" \
+                "$(df -P / | awk 'NR==2 {print $5}')" \
+                "$(awk '/MemAvailable/ {print int($2/1024) "M"}' /proc/meminfo)"
+              sleep 30
+            done
+          ) > build-disk.log 2>&1 &
+          sampler=$!
+          build_leg() {
+            codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP" 2>&1 \
+              | tee -a build-package-repository.log
+            return "${PIPESTATUS[0]}"
+          }
+          status=0
+          build_leg || status=$?
+          # A source host timing out is not a recipe failure: K3's aarch64 leg
+          # built everything else and died because archive.hadrons.org timed out
+          # for libmd, then the x86_64 leg died on kerberos.org for krb5 (curl 28,
+          # runs 52880434874 and 52890321976), and the same class of silence
+          # killed five K2 legs. Two retries, spaced, only for that evidence —
+          # and the retried pass resumes: the build script skips every root the
+          # previous pass finished, so a retry costs minutes, not an hour.
+          attempt=0
+          while (( status != 0 )) && (( attempt < 2 )) && grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; do
+            attempt=$(( attempt + 1 ))
+            echo "::warning::leg ${ARCH}/${GROUP}: a source host timed out; retry ${attempt}/2 in 120s"
+            echo "===== retry ${attempt} after download failure ====="
+            sleep 120
+            build_leg || status=$?
+          done
+          kill "$sampler" 2>/dev/null || true
+          exit "$status"
+
+      - name: Name the build failure
+        if: failure()
+        run: |
+          set -uo pipefail
+          log=build-package-repository.log
+          if [[ ! -s "$log" ]]; then
+            echo "::error::the build failed before writing any output (setup step, not a recipe)"
+            exit 0
+          fi
+          # GitHub keeps only a handful of annotations per check run (a dozen in
+          # practice) and drops the rest silently, and this sandbox can read
+          # check-runs/annotations but neither job logs nor artifacts (both
+          # resolve to a blocked host). So the few slots go to the lines that
+          # identify a failure, in that order — banner, error lines, tail —
+          # and the tail is filtered first: a perl leg ended 45 lines of
+          # 'Skip shebang fix' and answered nothing (run 52800534173), which is
+          # exactly the failure mode this step exists to avoid.
+          lines="$(wc -l < "$log")"
+          # Noise that has crowded out a real error before. -a: the log is not text.
+          noise='Skip shebang fix|% Total|Dload  Upload|Trying .*\.\.\.|Looking for .*\.\.\.|NOT found|^ *$|^ *Total +Spent|^ *[0-9]+ +[0-9]+ +[0-9]+ '
+          pack() {
+            sed -e 's/%/%25/g' -e 's/\r$//' \
+              | awk '{ printf "%s%%0A", $0 } END { if (NR == 0) printf "(empty)"; printf "\n" }'
+          }
+          emit() {
+            local label="$1"; shift
+            local body
+            body="$("$@" 2>/dev/null | cut -c1-3000)"
+            if [[ -n "$body" ]]; then
+              printf '%s\n' "$body" | pack | while IFS= read -r payload; do
+                echo "::error::${label} ${payload}"
+              done
+            fi
+          }
+          # 1. Which package the leg was on when it died.
+          # The banner slot also carries disk state: an abrupt death with no
+          # error looks exactly like a full disk, and this annotation always
+          # survives the cap (it is emitted first).
+          disk="none"
+          if [[ -s build-disk.log ]]; then
+            disk="$(tail -n 1 build-disk.log)"
+          fi
+          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; disk ${disk}; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-280)"
+          # 2. The RAW last lines, unfiltered: whatever the build said just before
+          # it stopped, even if a filter would call it noise. A download that
+          # dies mid-transfer logs its error between curl progress lines, and
+          # filtering first hid exactly that on the K2 legs (run 52809572225).
+          # 120 lines, not 6: six showed only curl's progress header for five
+          # straight K2 runs; the artifact download is blocked in this sandbox,
+          # so the annotation is the only readable copy of the end of the log.
+          # GitHub truncates one annotation message at 4096 characters, so a
+          # single 20 KB "raw tail" arrived cut off in the middle — every wide
+          # tail we read tonight lost its last lines, which are the only lines
+          # that matter (run 52896401745 showed a half-written python install
+          # line as its last words). The tail is therefore emitted as two
+          # annotations that each fit: the newest 3900 bytes, then the 3900
+          # before them.
+          emit_wide() {
+            local label="$1"; shift
+            printf '::error::%s %s\n' "$label" "$("$@" 2>/dev/null | tail -c 3900 | pack)"
+          }
+          emit_wide "raw tail:" bash -c "tail -n 400 '$log'"
+          # 2b. Where every input came from: the URLs this leg fetched, and — the
+          # part that explains a library that "is in DEPENDS but not in the
+          # prefix" — whether each dependency was DOWNLOADED as a prebuilt deb
+          # from the upstream repository or built here from the pinned recipe.
+          # termux downloads dependency debs when it can (termux_step_get_
+          # dependencies.sh), and those debs are built for a different prefix.
+          emit "sources:" bash -c "grep -aE 'Downloading |Download of .* failed, building instead|Skipping already built dependency|Force building dependency' '$log' | tail -n 24"
+          # 2c. Every package this leg started, in order. A leg that dies deep in
+          # a dependency chain has to show whether the library it could not find
+          # was ever built: K10's pulseaudio stops on 'sndfile not found' while
+          # libsndfile leads its DEPENDS, and only this list can say whether that
+          # recipe was attempted at all.
+          emit "built:" bash -c "grep -a '^===== building ' '$log' | tail -n 40 | sed 's/^===== building //; s/ for .* =====$//' | tr '\\n' ' '"
+          # 2d. The dependency closure, deduplicated: which packages the leg was
+          # told to build for its roots. pulseaudio's DEPENDS leads with
+          # libsndfile, yet no 'Force building dependency libsndfile' line ever
+          # appeared while flac, ogg and mp3lame (libsndfile's own dependencies)
+          # did — this list is what makes that visible without a 40-minute rerun.
+          # 2e. The end of the log as LINES, plus what the prefix's pkg-config
+          # directory held after the last root. A byte window can begin and end
+          # inside a curl progress row, which is how three legs looked like they
+          # died saying nothing (run 52916364532 ended on a lone "0"); and
+          # "installed but invisible" needs the listing, not a theory.
+          # The listing can be thousands of characters on its own (k4's mc: 160 .pc
+          # names), and it is emitted FIRST in this message, so an uncut listing
+          # pushed the log tail out of GitHub's 4096-character budget entirely —
+          # run 52945315709's x86_64 leg arrived with a listing and no tail at all.
+          # Cut both: the last CODEC_PKGCONFIG line to a readable prefix, and the
+          # tail to 18 lines of 160 characters.
+          emit "end:" bash -c "grep -a '^CODEC_PKGCONFIG ' '$log' | tail -n 1 | cut -c1-900; tail -n 18 '$log' | cut -c1-160"
+          emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\\[[0-9]+\\])?: \\*\\*\\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \\(|timed out|refused|permission denied|Killed|out of memory|OOM|No space left|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
+
+      - name: Keep the failing build log as an artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.arch }}-${{ matrix.group }}
+          path: build-package-repository.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Build Phase 3 package-manager bootstrap
         if: ${{ matrix.group == 'base' }}
@@ -250,6 +434,39 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The publish job deploys through the `github-pages` environment, whose branch
+  # policy allows main only — so a chunk can be built and validated on an
+  # arena/* branch, but it can only be PUBLISHED once it is on main. This job
+  # exists to split those two facts: it runs the same fetch against the real
+  # development channel from any branch, so the carry-forward path is exercised
+  # before a merge, not discovered after one.
+  carry-check:
+    name: Carry-forward dry run
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.carry_check == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch the published pool
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          echo "channel: ${CODEC_PACKAGE_REPOSITORY_URL}"
+          python3 codec-packages/scripts/carry-forward-pool.py \
+            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
+            --output carry-dry-run
+          count="$(find carry-dry-run -name '*.deb' | wc -l)"
+          size="$(du -sh carry-dry-run | cut -f1)"
+          per_arch="$(for arch in aarch64 x86_64 all; do
+            printf '%s=%s ' "$arch" "$(find carry-dry-run -name "*_${arch}.deb" | wc -l)"
+          done)"
+          echo "seeded ${count} debs (${size}); by arch: ${per_arch}"
+          # Annotations are readable through the API when job logs are not, so
+          # the dry run reports its numbers where a transcript can be quoted.
+          echo "::notice::carry-forward dry run: ${count} debs, ${size} — ${per_arch}"
+
   publish-dev:
     name: Publish development repository
     # Serialize with website-pages.yml so neither publisher replaces a newer snapshot.
@@ -294,7 +511,14 @@ jobs:
             arch="${name#codec-repository-}"
             arch="${arch%%-*}"
             echo "salvaging $name -> input/$arch"
-            gh run download "${{ inputs.reuse_run_id }}" -n "$name" -D "reuse-stage/$name"
+            # Every leg this run does not rebuild has to come from the reused
+            # run: publishing regenerates the WHOLE repository from the merged
+            # pool, so a missing complement leg would silently drop a chunk's
+            # packages. Name the leg and stop instead.
+            if ! gh run download "${{ inputs.reuse_run_id }}" -n "$name" -D "reuse-stage/$name"; then
+              echo "ERROR: run ${{ inputs.reuse_run_id }} has no artifact '$name', which this dispatch does not rebuild. A publish needs every group; rebuild the missing chunks in this dispatch instead (groups=...)." >&2
+              exit 1
+            fi
             mkdir -p "input/$arch"
             cp -rn "reuse-stage/$name/." "input/$arch/"
           done
@@ -316,6 +540,24 @@ jobs:
           path: input/x86_64
           run-id: ${{ inputs.source_run_id || github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Incremental publish. Publishing regenerates the WHOLE repository from
+      # the pool, which is why every publish used to have to rebuild
+      # base/llvm/langs (~3-4 h) just to keep them from disappearing. With
+      # carry_forward, the pool is seeded from what the development channel
+      # already serves, so a dispatch can carry one chunk of Phase 108 and
+      # publish it on its own. Every deb is hash-checked against the signed
+      # index it came from, and the count gate below makes a short read fail
+      # the run instead of publishing a repository that shrank.
+      - name: Carry the published pool forward
+        if: ${{ inputs.carry_forward == true }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          python3 codec-packages/scripts/carry-forward-pool.py \
+            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
+            --output input/debs
 
       - name: Merge, sign, and validate repository
         env:
@@ -371,6 +613,31 @@ jobs:
               fi
             done
           done
+
+          # Phase 108: chunk coverage. Every root of every group in this
+          # dispatch must be in the merged pool, so a chunk can never publish
+          # an unchanged repository because its leg was quietly missing. The
+          # group list comes from properties.codec.sh — the same source the
+          # build leg resolves.
+          # shellcheck disable=SC1091
+          source codec-packages/properties.codec.sh
+          for arch in aarch64 x86_64; do
+            for group in $(printf '%s' "${{ inputs.groups }}" | tr ',' ' '); do
+              var="CODEC_REPOSITORY_GROUP_$(printf '%s' "$group" | tr '[:lower:]' '[:upper:]')"
+              roots="${!var:-}"
+              if [[ -z "$roots" ]]; then
+                echo "ERROR: no roots for group '$group' ($var)" >&2
+                exit 1
+              fi
+              for root in $roots; do
+                if ! compgen -G "input/debs/${root}_*_${arch}.deb" >/dev/null; then
+                  echo "ERROR: group '$group' root '${root}' has no ${arch} package in the merged pool — the chunk leg is missing or incomplete (groups=...)" >&2
+                  exit 1
+                fi
+              done
+            done
+          done
+          echo "chunk coverage: every requested group's roots are present for both architectures"
 
           rm -rf packages/dev packages/keys
           chmod +x codec-packages/scripts/*.py codec-packages/scripts/*.sh

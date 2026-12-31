@@ -13,6 +13,142 @@ OVERRIDES = ROOT / "scripts" / "apply-recipe-overrides.sh"
 
 
 class RecipeOverrideTest(unittest.TestCase):
+    def test_parallel_comes_from_the_canonical_gnu_host(self) -> None:
+        """Both K2 legs died at the mirrors.kernel.org download, saying nothing.
+
+        The tarball and its hash are unchanged; only the host moves, to the one
+        that keeps every GNU release.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe_dir = tree / "packages" / "parallel"
+            recipe_dir.mkdir(parents=True)
+            recipe = recipe_dir / "build.sh"
+            recipe.write_text(
+                'TERMUX_PKG_VERSION="20260622"\n'
+                "TERMUX_PKG_SRCURL=https://mirrors.kernel.org/gnu/parallel/parallel-${TERMUX_PKG_VERSION}.tar.bz2\n"
+                "TERMUX_PKG_SHA256=bcdb706d92a9f0a496c05e143d90c26b57e1848f06842c7de419dc3efb56a865\n"
+            )
+            for package in ("attr", "libacl"):
+                path = tree / "packages" / package
+                path.mkdir(parents=True)
+                (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            text = recipe.read_text()
+            self.assertIn("https://ftp.gnu.org/gnu/parallel/parallel-${TERMUX_PKG_VERSION}.tar.bz2", text)
+            self.assertIn("bcdb706d92a9f0a496c05e143d90c26b57e1848f06842c7de419dc3efb56a865", text)
+
+    def _subversion_fixture(self, tree: Path, body: str | None = None) -> Path:
+        recipe_dir = tree / "packages" / "subversion"
+        recipe_dir.mkdir(parents=True)
+        recipe = recipe_dir / "build.sh"
+        recipe.write_text(
+            body
+            if body is not None
+            else (
+                'TERMUX_PKG_VERSION="1.14.5"\n'
+                "termux_step_post_make_install() {\n"
+                "\tmake -j 4 install-swig-pl-lib\n"
+                "\tmake -j 4 install-swig-pl\n"
+                '\tmv "x86_64-linux-gnu/perl/$host_perl_version/"* \\\n'
+                '\t\t"perl5/site_perl/$perl_version/${TERMUX_ARCH}-android"\n'
+                "}\n"
+            )
+        )
+        for package in ("attr", "libacl"):
+            path = tree / "packages" / package
+            path.mkdir(parents=True)
+            (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+        return recipe
+
+    def test_subversion_perl_bindings_relocate_idempotently(self) -> None:
+        """`mv` onto a non-empty directory failed both K9 legs.
+
+        The relocation itself is fine — getting host-perl-built modules into the
+        target perl's tree — but it must survive a prefix that already holds
+        them. The override redefines the step last (bash takes the later
+        definition) and merges with cp -a instead of moving.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe = self._subversion_fixture(tree)
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            text = recipe.read_text()
+            self.assertIn("CodeC: idempotent perl-binding relocation", text)
+            self.assertIn('cp -a "x86_64-linux-gnu/perl/$host_perl_version/."', text)
+            self.assertIn("install-swig-pl", text)
+            # The override must be a valid script: it is appended to a shell file.
+            self.assertEqual(subprocess.run(["bash", "-n", str(recipe)], capture_output=True).returncode, 0)
+            # Applying twice must not redefine the function twice.
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            self.assertEqual(recipe.read_text().count("CodeC: idempotent perl-binding relocation"), 1)
+
+    def test_subversion_override_fails_loud_on_recipe_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._subversion_fixture(tree, body='TERMUX_PKG_VERSION="9"\n')
+            result = subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("subversion recipe no longer relocates perl bindings", result.stderr)
+
+    def test_apr_util_comes_from_the_apache_archive(self) -> None:
+        """Apache drops superseded releases from downloads.apache.org.
+
+        The pinned recipe builds apr-util 1.6.5 while the live mirror serves
+        1.6.6, so both K9 legs failed on that 404 (run 52800534173). The archive
+        host keeps every release, and the hash in the recipe still verifies the
+        same tarball — the rewrite moves transport only.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe_dir = tree / "packages" / "apr-util"
+            recipe_dir.mkdir(parents=True)
+            recipe = recipe_dir / "build.sh"
+            recipe.write_text(
+                'TERMUX_PKG_VERSION="1.6.5"\n'
+                'TERMUX_PKG_SRCURL="https://downloads.apache.org/apr/apr-util-${TERMUX_PKG_VERSION}.tar.gz"\n'
+                'TERMUX_PKG_SHA256=f43a1c8c79eef497a022ec6c99dddbdf57e42001da6ccbfae259631ed5aa2805\n'
+            )
+            # The transport blocks that run before this one need their fixtures.
+            for package in ("attr", "libacl"):
+                path = tree / "packages" / package
+                path.mkdir(parents=True)
+                (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+
+            result = subprocess.run(
+                ["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False
+            )
+            self.assertNotIn("failed to move apr-util", result.stderr)
+            text = recipe.read_text()
+            self.assertIn("https://archive.apache.org/dist/apr/apr-util-${TERMUX_PKG_VERSION}.tar.gz", text)
+            self.assertNotIn("downloads.apache.org/apr/", text)
+            # The version and hash are still the pinned ones: transport only.
+            self.assertIn('TERMUX_PKG_VERSION="1.6.5"', text)
+            self.assertIn("f43a1c8c79eef497a022ec6c99dddbdf57e42001da6ccbfae259631ed5aa2805", text)
+
+    def test_apr_util_rewrite_leaves_other_apache_urls_alone(self) -> None:
+        """Only apr-util moves: other Apache downloads keep their host."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            recipe_dir = tree / "packages" / "apr-util"
+            recipe_dir.mkdir(parents=True)
+            (recipe_dir / "build.sh").write_text(
+                'TERMUX_PKG_SRCURL="https://downloads.apache.org/apr/apr-util-1.6.5.tar.gz"\n'
+            )
+            other = tree / "packages" / "zlib"
+            other.mkdir(parents=True)
+            (other / "build.sh").write_text(
+                'TERMUX_PKG_SRCURL="https://downloads.apache.org/zlib/zlib-1.3.tar.gz"\n'
+            )
+            for package in ("attr", "libacl"):
+                path = tree / "packages" / package
+                path.mkdir(parents=True)
+                (path / "build.sh").write_text('TERMUX_PKG_SRCURL=https://example.invalid/source\n')
+
+            subprocess.run(["bash", str(OVERRIDES), str(tree)], capture_output=True, text=True, check=False)
+            self.assertIn("downloads.apache.org/zlib/", (other / "build.sh").read_text())
+            self.assertIn("archive.apache.org/dist/apr/", (recipe_dir / "build.sh").read_text())
+
     def test_util_macros_uses_xorg_download_mirror(self) -> None:
         """The CI timeout host is replaced without changing the source file."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -163,6 +299,160 @@ class RecipeOverrideTest(unittest.TestCase):
             self.assertEqual((bash / "build.sh").read_text(),
                              'TERMUX_PKG_DEPENDS="libandroid-support, libiconv, readline (>= 8.3)"\n')
             self.assertNotIn("termux-tools", (bash / "build.sh").read_text())
+
+    def test_zsh_termux_tools_removed_for_repository_build(self) -> None:
+        """Phase 108.1 (chunk K1): zsh loses exactly termux-tools — the
+        official Termux command set owns `pkg`, which CodeC writes itself —
+        and keeps the rest of its runtime dependencies byte-identical."""
+        zsh_depends = (
+            'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, termux-tools, pcre2"\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            zsh = tree / "packages" / "zsh"
+            zsh.mkdir(parents=True)
+            (zsh / "build.sh").write_text(zsh_depends)
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            self.assertEqual(
+                (zsh / "build.sh").read_text(),
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
+            )
+
+    def test_mandoc_maintainer_scripts_are_stubbed(self) -> None:
+        """Run 52734892816 built all 14 K1 packages and then failed our own gate:
+        'mandoc_1.14.6-6_aarch64.deb: maintainer scripts are not allowed:
+        postinst'. The global stub loses to a recipe-level definition (the
+        recipe is sourced last), so the mandoc recipe itself must be stubbed —
+        and stubbed last, so the last-definition rule lands on the stub."""
+        recipe_body = (
+            'TERMUX_PKG_VERSION=1.14.6\n'
+            'termux_step_create_debscripts() {\n'
+            '\techo "makewhatis -Q" > postinst\n'
+            '}\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            mandoc = tree / "packages" / "mandoc"
+            mandoc.mkdir(parents=True)
+            (mandoc / "build.sh").write_text(recipe_body)
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            text = (mandoc / "build.sh").read_text()
+            self.assertIn("CodeC: mandoc maintainer scripts forbidden", text)
+            # The stub must be the last definition in the file to win.
+            self.assertTrue(text.rstrip().endswith("termux_step_create_debscripts() { :; }"))
+            # Two definitions: the guarded stub helper and the sweep's own heredoc.
+        self.assertEqual(text.count("termux_step_create_debscripts() { :; }"), 2)
+
+    def test_fish_fluent_dependency_moves_off_codeberg(self) -> None:
+        """fish 4.8.1's Cargo.lock fetches fluent-ftl-tools from codeberg.org,
+        which the build container could not reach (run 52719197286). The recipe
+        hook must rewrite the host in both manifests and abort if anything is
+        left behind — the revision string, and therefore cargo's own check, is
+        untouched."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            fish = tree / "packages" / "fish"
+            fish.mkdir(parents=True)
+            (fish / "build.sh").write_text(
+                'TERMUX_PKG_VERSION=4.8.1\n'
+                'TERMUX_PKG_BUILD_IN_SRC=true\n'
+            )
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            recipe = (fish / "build.sh").read_text()
+            self.assertEqual(recipe.count("termux_step_post_get_source() {"), 1)
+            self.assertIn("github.com/danielrainer/fluent-ftl-tools", recipe)
+            self.assertIn("5917664c8f2e4928ef1e480ff5c13bbe1e226066", recipe)
+
+            # Run the hook body against the manifests it will meet in the source.
+            src = Path(tmp) / "src"
+            src.mkdir()
+            (src / "Cargo.toml").write_text(
+                '[workspace.dependencies]\n'
+                'fluent-ftl-tools = { git = "https://codeberg.org/danielrainer/'
+                'fluent-ftl-tools", rev = "5917664c8f2e4928ef1e480ff5c13bbe1e226066" }\n'
+            )
+            (src / "Cargo.lock").write_text(
+                '[[package]]\nname = "fluent-ftl-tools"\nversion = "0.1.0"\n'
+                'source = "git+https://codeberg.org/danielrainer/fluent-ftl-tools'
+                '?rev=5917664c8f2e4928ef1e480ff5c13bbe1e226066#5917664c8f2e4928ef1e480ff5c13bbe1e226066"\n'
+            )
+            hook = subprocess.run(
+                ["sed", "-n", "/^termux_step_post_get_source()/,/^}/p", str(fish / "build.sh")],
+                check=True, text=True, capture_output=True,
+            ).stdout
+            script = hook + "\ntermux_step_post_get_source\n"
+            runner = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 "termux_error_exit() { echo \"ABORT: $*\" >&2; exit 9; }\n" + script],
+                cwd=src, text=True, capture_output=True,
+            )
+            self.assertEqual(runner.returncode, 0, runner.stderr)
+
+            manifest = (src / "Cargo.toml").read_text()
+            lock = (src / "Cargo.lock").read_text()
+            self.assertIn("https://github.com/danielrainer/fluent-ftl-tools", manifest)
+            self.assertIn("git+https://github.com/danielrainer/fluent-ftl-tools", lock)
+            self.assertNotIn("codeberg", manifest + lock)
+            # The pinned revision survives the host swap in both files.
+            self.assertEqual(manifest.count("5917664c8f2e4928ef1e480ff5c13bbe1e226066"), 1)
+            self.assertEqual(lock.count("5917664c8f2e4928ef1e480ff5c13bbe1e226066"), 2)
+
+    def test_zsh_source_moved_to_the_pub_old_archive(self) -> None:
+        """zsh.org keeps only the newest release in /pub; the pinned 5.9.2 now
+        404s there (run 52715292778). The rewrite must move the path to
+        /pub/old and leave the recipe's own SHA-256 pin in place — zsh.org's
+        published SHA256SUM lists the same hash for that file, which is what
+        makes the rewrite safe rather than a source swap."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            zsh = tree / "packages" / "zsh"
+            zsh.mkdir(parents=True)
+            (zsh / "build.sh").write_text(
+                'TERMUX_PKG_VERSION=5.9.2\n'
+                'TERMUX_PKG_SRCURL="https://www.zsh.org/pub/zsh-${TERMUX_PKG_VERSION}.tar.xz"\n'
+                'TERMUX_PKG_SHA256=36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81\n'
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, termux-tools, pcre2"\n'
+            )
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            text = (zsh / "build.sh").read_text()
+            self.assertIn('https://www.zsh.org/pub/old/zsh-${TERMUX_PKG_VERSION}.tar.xz', text)
+            self.assertNotIn('https://www.zsh.org/pub/zsh-', text)
+            self.assertIn(
+                'TERMUX_PKG_SHA256=36fa734374b44783582cec09bcd67822e2f992c779ec1624ab5596df078d2f81',
+                text,
+            )
+            self.assertNotIn("termux-tools", text)
+
+    def test_zsh_override_leaves_a_recipe_without_termux_tools_alone(self) -> None:
+        """A future pin that already dropped termux-tools is not rewritten;
+        every other dependency keeps its exact order and text."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            self._write_apt_fixture(tree)
+            zsh = tree / "packages" / "zsh"
+            zsh.mkdir(parents=True)
+            (zsh / "build.sh").write_text(
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n'
+            )
+
+            subprocess.run([str(OVERRIDES), str(tree)], check=True, text=True)
+
+            self.assertEqual(
+                (zsh / "build.sh").read_text(),
+                'TERMUX_PKG_DEPENDS="libandroid-support, libcap, ncurses, pcre2"\n',
+            )
 
     def test_git_subpackages_excluded_and_tcltk_disabled(self) -> None:
         """gitk/git-gui (tcl/tk/X11) and git-svn (subversion-perl) are
@@ -869,3 +1159,156 @@ class RecipeOverrideTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class RecipeDebscriptsStubTest(unittest.TestCase):
+    """A recipe's own debscripts function must be neutralized, per recipe.
+
+    The shared stub loses to a recipe that defines the function (the recipe is
+    sourced last), and the repository gate allows maintainer scripts only for the
+    five reviewed update-alternatives packages. K12 died on gh's postinst after
+    every root had built (run 52853390474), so the list is explicit and each
+    entry carries its consequence.
+    """
+
+    SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "apply-recipe-overrides.sh"
+
+    def test_every_recipe_that_creates_scripts_is_listed(self) -> None:
+        text = self.SCRIPT.read_text()
+        self.assertIn("stub_recipe_debscripts()", text)
+        for package in ("gh", "pandoc", "ffmpeg", "openjdk-17", "openjdk-21", "openssh", "glib"):
+            self.assertIn(package, text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
+            self.assertIn(f"$TREE/packages/$codec_stub_recipe/build.sh", text)
+
+    def test_the_downloader_is_given_patience(self) -> None:
+        """Small hosts time out on runners; the tarballs are fine.
+
+        archive.hadrons.org answered nothing for six consecutive attempts while
+        K3's and K4's aarch64 legs were building (runs 52880434874, 52896364312),
+        and kerberos.org did the same. The transport is widened — retries, backoff
+        and connect timeout — while every URL, version and hash stays as pinned.
+        """
+        text = self.SCRIPT.read_text()
+        self.assertIn("scripts/build/termux_download.sh", text)
+        for setting in ("--retry 8", "--retry-all-errors", "--retry-delay 20",
+                        "--retry-max-time 600", "--connect-timeout 45",
+                        "local retry=5", "local delay=180"):
+            self.assertIn(setting, text, f"{setting} must be part of the patch")
+        self.assertIn("no longer matches", text, "upstream drift must fail loudly")
+
+    def test_libmd_has_mirrors_behind_one_hash(self) -> None:
+        """A host that answers nothing needs a second transport, not more patience.
+
+        archive.hadrons.org blocked three legs in a row (K3 aarch64, K4 both
+        arches — runs 52880434874, 52896364312) with six curl (28) timeouts, and
+        every one of them was building something else's closure through libbsd.
+
+        The mirrors are only safe because the downloader learned the difference
+        between "fetch every URL in the array" (upstream semantics for recipes
+        that ship several archives) and "fetch until one verifies" (opted in with
+        CODEC_SRCURL_MIRRORS). Three URLs, three copies of the pinned hash: a
+        mirror serving a repacked tarball fails and the next one is tried.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("TERMUX_GET_SOURCE=", 1)[1].split("LIBMD_RECIPE=", 1)[0]
+        self.assertIn("CODEC_SRCURL_MIRRORS", section)
+        self.assertIn("no longer matches", section, "upstream drift must fail loudly")
+        libmd = text.split("LIBMD_RECIPE=", 1)[1]
+        self.assertIn("archive\\.hadrons\\.org/software/libmd/", libmd, "the guard names the pinned URL")
+        self.assertIn("cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-", libmd)
+        self.assertIn("deb.debian.org/debian/pool/main/libm/libmd/libmd_", libmd)
+        # Debian first: hadrons.org answered nothing on every attempt of a whole
+        # night (runs 52880434874, 52896364312, 52916364532).
+        self.assertLess(libmd.index("deb.debian.org"), libmd.index("cdn.netbsd.org"))
+        self.assertLess(libmd.index("cdn.netbsd.org"), libmd.index("archive.hadrons.org"))
+        self.assertEqual(libmd.count("1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332"), 3,
+                         "every mirror carries the one pinned hash")
+        self.assertIn("CODEC_SRCURL_MIRRORS=true", libmd)
+
+    def test_a_mirror_winner_becomes_the_only_source_url(self) -> None:
+        """Downloading one of three is not enough — extraction walks all three.
+
+        termux_extract_src_archive loops over TERMUX_PKG_SRCURL and tars
+        `$CACHEDIR/$(basename URL)` for every entry, with STRIP=0 from the second
+        one on. A mirrors recipe that stopped after the first success therefore
+        left two of its three cache files missing and died at
+
+            tar: .../libmd/cache/libmd-1.1.0.tar.xz: Cannot open: No such file
+
+        which is exactly what run 52934817365 did on x86_64/k4_editors: vim built,
+        then the leg died inside a dependency's extract step. So the winning entry
+        has to replace the recipe's array, and index 0 is what restores STRIP=1.
+        """
+        text = self.SCRIPT.read_text()
+        def collapse_lines(block: str) -> list[str]:
+            # The patch is a python string literal, so the quotes arrive escaped.
+            return [line for line in block.splitlines()
+                    if "TERMUX_PKG_SRCURL=(" in line and "PKG_SRCURL[$i]" in line]
+
+        section = text.split("TERMUX_GET_SOURCE=", 1)[1].split("LIBMD_RECIPE=", 1)[0]
+        self.assertEqual(len(collapse_lines(section)), 1)
+        self.assertIn("TERMUX_PKG_SHA256=(", section)
+        after_ok = section.split("no configured mirror served a verifiable source", 1)[1]
+        self.assertEqual(len(collapse_lines(after_ok)), 1,
+                         "the collapse must come after the last failure, not before it")
+
+    def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
+        """kerberos.org is an alias; web.mit.edu is the tree behind it.
+
+        K3's x86_64 leg died there on 2026-12-31: curl (28) twice, then "Failed
+        to download ... krb5-1.22.2.tar.gz" (run 52890321976), and the leg retry
+        did not help because the host stayed unreachable for the whole attempt.
+        Same rule as Savannah and X.Org: the transport moves, the version, the
+        path and the SHA-256 do not.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("# krb5 (openssh's dependency)", 1)[1].split("KRB5_RECIPE=", 1)[1]
+        self.assertIn("kerberos\\.org/dist/krb5/", section, "the guard must name the pinned host")
+        self.assertIn("https://web.mit.edu/kerberos/dist/", section)
+        self.assertIn("failed to move krb5", section, "drift must fail loudly")
+
+    def test_the_stub_is_appended_last_and_verified(self) -> None:
+        text = self.SCRIPT.read_text()
+        body = text.split("stub_recipe_debscripts() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("pinned-revision drift", body, "drift must fail loudly, not guess")
+        self.assertIn("termux_step_create_debscripts() { :; }", body)
+        self.assertIn("did not land last", body)
+
+    def test_lua51_alternatives_are_removed_not_stubbed(self) -> None:
+        """lua51 gets scripts from its .alternatives file, not from the recipe.
+
+        Stubbing the recipe function would not help: termux generates the
+        postinst/prerm pair from the declaration, and the repository allows
+        generated alternatives only for the five reviewed packages (run
+        52878348720 refused lua51 after golang had already built).
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("# lua51 needs no debscripts stub", 1)[1].split("stub_recipe_debscripts() {", 1)[0]
+        self.assertIn("packages/lua51/lua51.alternatives", section)
+        self.assertIn("rm -f", section)
+        self.assertIn("lua5.1", section)
+
+    def test_recipes_that_generate_maintainer_scripts_are_swept(self) -> None:
+        """Policy is absolute, so the sweep is too.
+
+        The repository forbids maintainer scripts outside the five reviewed
+        alternatives packages. Finding the offending recipes one failed leg at a
+        time is expensive: gh cost ten built roots (run 52853390474), glib cost a
+        K5 leg, and gdk-pixbuf cost all nine K15 roots on aarch64 (run 52908251752,
+        'maintainer scripts are not allowed: postinst, prerm' after the last root
+        had built). The explicit stubs keep their individual consequences; the
+        sweep names whatever else defines the function.
+        """
+        text = self.SCRIPT.read_text()
+        sweep = text.split("codec_swept=()", 1)[1].split("codec_swept[*]", 1)[0]
+        self.assertIn("termux_step_create_debscripts", sweep)
+        self.assertIn("x11-packages", sweep, "a recipe outside packages/ can define it too")
+        self.assertIn("termux_step_create_debscripts() { :; }", sweep)
+        self.assertIn("codec_swept", text, "the sweep must say what it changed")
+        self.assertIn("gdk-pixbuf", text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
+
+    def test_the_stub_does_not_hide_why(self) -> None:
+        text = self.SCRIPT.read_text()
+        section = text.split("# Every recipe that defines its OWN", 1)[1].split("stub_recipe_debscripts() {", 1)[0]
+        for consequence in ("completions", "var/empty", "diagnostic", "alternatives"):
+            self.assertIn(consequence, section)
+
