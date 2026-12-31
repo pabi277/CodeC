@@ -18,6 +18,17 @@ Every root name was matched against the pinned upstream tree this session (`git 
 
 Add the roots + `CODEC_REPOSITORY_GROUP_K7` in `properties.codec.sh` → recipe-override/security review → one card per root in `codec-packages/catalog/codec-package-display.json` **and** the matching `codec-package-snapshot.json` row (Phase 106 makes the display file the only author of cards, and `test_package_display.py` refuses a published root without text) → `python3 -m unittest discover -s codec-packages/tests` green locally → one CI dispatch (2 arch legs, target ≪ 6 h/arch) → publish (the coverage gate needs every group in the pool) → device smoke round.
 
+## Dispatch log
+
+| Run | Result |
+|---|---|
+| `52853390474` | 🟢 aarch64 **1h46m10s** (22:30:58 → 00:17:08), all seven roots; x86_64 leg still running |
+
+First try, no recipe change: `gdb` is the long pole (16.3 with its own binutils closure) and
+`gdb`, `strace`, `ltrace`, `lsof`, `psmisc`, `inotify-tools` all built. `entr` was already a
+`noCard` root; it built here too, so the reason on file is about its missing version flag, not
+about the build.
+
 ## Exit condition
 
 `pkg install` of the K7 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
