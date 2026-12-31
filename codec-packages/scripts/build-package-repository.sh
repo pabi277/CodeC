@@ -173,6 +173,17 @@ where_pc() {
   echo "CODEC_PCWHERE ${found}"
 }
 
+# A retried leg resumes instead of starting the root again from zero: termux's
+# -c continues from the step that was in progress. This is what makes a retry
+# affordable for a silent death (k4's both legs died inside mc's massage, k15's
+# inside a dependency download) as well as for a host timeout — and it is also
+# why retrying a DETERMINISTIC failure is cheap: configure fails in seconds
+# rather than recompiling an hour of C.
+CONTINUE_ARGS=()
+if [[ "${CODEC_CONTINUE_BUILD:-0}" == "1" ]]; then
+  CONTINUE_ARGS+=("-c")
+fi
+
 build_one() {
   local package="$1"
   CODEC_CURRENT_ROOT="$package"
@@ -187,11 +198,11 @@ build_one() {
     fi
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
-        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C "$package")
+        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package")
     list_pkgconfig "$package"
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
-    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C "$package")
+    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package")
   fi
 }
 

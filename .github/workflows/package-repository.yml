@@ -245,9 +245,31 @@ jobs:
           ) > build-disk.log 2>&1 &
           sampler=$!
           build_leg() {
+            # A retry resumes: termux's -c continues the step that was in progress,
+            # and the script's resume marker skips every root already finished. That
+            # is what makes a retry cost minutes — and what makes retrying even a
+            # deterministic failure cheap, since configure fails in seconds instead
+            # of recompiling an hour of C.
+            if [[ "${1:-}" == "continue" ]]; then
+              export CODEC_CONTINUE_BUILD=1
+            else
+              unset CODEC_CONTINUE_BUILD
+            fi
             codec-packages/scripts/build-package-repository.sh "$ARCH" "$GROUP" 2>&1 \
               | tee -a build-package-repository.log
             return "${PIPESTATUS[0]}"
+          }
+          # A leg can die without saying anything: k4's both arches stopped inside
+          # mc's massage (last line: "INFO: Skip shebang fix …"), k15's inside a
+          # dependency download (last line: curl's progress header), and both
+          # arrived as a bare exit code. If the last thing the log says carries no
+          # error marker at all, no recipe explained it — the writer stopped
+          # existing — and the leg is worth one resumed attempt.
+          silent_death() {
+            local last
+            last="$([[ -s build-package-repository.log ]] && grep -a . build-package-repository.log | tail -n 1)"
+            [[ -n "$last" ]] || return 1
+            ! printf '%s' "$last" | grep -aqiE 'error|fail|cannot|not found|denied|refused|\*\*\*|fatal|abort'
           }
           status=0
           build_leg || status=$?
@@ -259,12 +281,19 @@ jobs:
           # and the retried pass resumes: the build script skips every root the
           # previous pass finished, so a retry costs minutes, not an hour.
           attempt=0
-          while (( status != 0 )) && (( attempt < 2 )) && grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; do
+          while (( status != 0 )) && (( attempt < 2 )); do
+            if grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; then
+              why="a source host timed out"
+            elif silent_death; then
+              why="the log ended without a recipe error"
+            else
+              break
+            fi
             attempt=$(( attempt + 1 ))
-            echo "::warning::leg ${ARCH}/${GROUP}: a source host timed out; retry ${attempt}/2 in 120s"
-            echo "===== retry ${attempt} after download failure ====="
+            echo "::warning::leg ${ARCH}/${GROUP}: ${why}; retry ${attempt}/2 in 120s (resuming)"
+            echo "===== retry ${attempt} after ${why} ====="
             sleep 120
-            build_leg || status=$?
+            build_leg continue || status=$?
           done
           kill "$sampler" 2>/dev/null || true
           exit "$status"
@@ -612,9 +641,15 @@ jobs:
           # not after release. Markers: nano = base, clang = llvm,
           # nodejs = langs (mirrors CODEC_REPOSITORY_GROUP_*; the guardrails
           # test asserts these names stay wired).
+          # A deb is one per package, and an architecture-independent package ships
+          # once as `_all` — generate-repository.py lists those in a binary-all
+          # index that both arches read. So "present for this arch" means the arch
+          # deb OR the _all deb; asking for both is what refused the first publish
+          # of K1 (run 52960248001: "root 'bash-completion' has no aarch64 package",
+          # although bash-completion is exactly that kind of package).
           for arch in aarch64 x86_64; do
             for marker in nano clang nodejs; do
-              if ! ls input/debs/ | grep -qE "^${marker}_[^ ]*_${arch}\\.deb$"; then
+              if ! ls input/debs/ | grep -qE "^${marker}_[^ ]*_(${arch}|all)\\.deb$"; then
                 echo "ERROR: missing marker package '${marker}' (${arch}) — incomplete leg coverage; rebuild that leg (groups=...) or set reuse_run_id" >&2
                 exit 1
               fi
@@ -637,7 +672,12 @@ jobs:
                 exit 1
               fi
               for root in $roots; do
-                if ! compgen -G "input/debs/${root}_*_${arch}.deb" >/dev/null; then
+                # The arch deb or the _all deb: an architecture-independent root
+                # (bash-completion, man-pages, xkeyboard-config …) is built once and
+                # published as `_all`, and requiring a per-arch copy of it would
+                # refuse a chunk whose leg is complete.
+                if ! compgen -G "input/debs/${root}_*_${arch}.deb" >/dev/null \
+                   && ! compgen -G "input/debs/${root}_*_all.deb" >/dev/null; then
                   echo "ERROR: group '$group' root '${root}' has no ${arch} package in the merged pool — the chunk leg is missing or incomplete (groups=...)" >&2
                   exit 1
                 fi
