@@ -1,65 +1,76 @@
-# Phase 108 — The curated package program (built LAST)
+## Where Phase 108 stands (2026-12-31, 02:30 UTC)
 
-**Status:** 🚧 STARTED 2026-12-30 (owner: *"Read all the documents and start phase 108"*). The
-**entry gate is met**: Phases 103–107 are merged to `main` (107 via PR #131, `main` @ `bcbccf7`)
-and the owner's command is on the record. **Chunk K1 (shell-core) is implemented in the
-repository** — roots, group, 13 cards + the `noCard` reason, 13 snapshot rows, the `zsh`
-recipe override, and the two CI guardrails every later chunk inherits — with its dispatch and
-device smoke round owed. **Chunks K2–K15 are 📋 PLANNED with their census written**
-([`PHASE108_PACKAGE_CENSUS_20261230.md`](../../../research/PHASE108_PACKAGE_CENSUS_20261230.md)):
-136 new roots across 16 chunks, 33 already published → **169 named roots** (the owner added
-K16's ten on 2026-12-30).
-Series roadmap: [`PHASE103_108_ROADMAP.md`](../../../roadmaps/PHASE103_108_ROADMAP.md).
+**Nothing is published yet.** The development channel still serves the 47 roots it served
+before this phase. What changed overnight is that the machinery works, the catalog is complete,
+and the chunks that build have started to go green.
 
-## Where Phase 108 stands (2026-12-30, end of session)
+| Chunk | Groups | State |
+|---|---|---|
+| K1 shell core | `k1_shell_core` | 🟢 both arches (`52743231194`) |
+| K2 files/text/search | `k2_files_compression`, `k2_text_search` | 🟢 both arches — 12 of 14 roots |
+| " | `k2_perl_deferred` | ⏸ 4 roots: `perl` `parallel` `moreutils` `exiftool` |
+| K3 network/ssh | `k3_network_ssh` | 🟡 in flight |
+| K5 build tools | `k5_build_tools` | 🟡 x86_64 🟢 48m, aarch64 in flight |
+| K6 source intelligence | `k6_source_intelligence` | 🟡 in flight |
+| K7 debug/watch | `k7_debug_watch` | 🟢 aarch64 1h46m, x86_64 in flight |
+| K9 git extras | `k9_git_extras` | 🟢 both arches (`52819680152`) |
+| K10 languages/JVM | `k10_languages_jvm` | 🟡 retry in flight (`lua51` `guile` `golang`) |
+| " | `k10_jvm_heavy` | 🔴 blocked on pulseaudio → sndfile (see PART_108_10) |
+| " | `k10_shellcheck` | 🔴 needs the libandroid-* stub family (two rounds) |
+| K12 Go/Rust CLIs | `k12_go_rust_clis` | 🟢 both arches (`52858003882`) |
+| K16 additions | `k16_additions` | 🟢 both arches (`52775270569`) |
+| K16 heavy | `k16_heavy` | 🔴 never finished (`imagemagick` closure) |
+| K4, K8, K11, K13, K14, K15 | — | ⏳ carded, not yet dispatched |
 
-**Nothing is published yet.** 33 roots remain the published promise; the branch holds the
-machinery, the catalog for every planned root and the fixes the first dispatches demanded.
+**Catalog:** 152 cards, 20 `noCard` reasons, 153 snapshot rows — all 136 census roots plus the two
+infrastructure roots are covered.
 
-| Item | State |
-|---|---|
-| Chunk groups | **all 16 registered** in `properties.codec.sh` (136 roots, disjoint, pinned by test) |
-| Display text | **152 cards + 19 documented `noCard` reasons** = every one of the 136 roots covered |
-| K1 legs | 🟢 `52743231194` — x86_64 38m22s, aarch64 54m36s |
-| K16 light legs | 🟢 `52775270569` — aarch64 29m11s, x86_64 33m52s |
-| K16 heavy legs | 🔴 still running when the session closed (2 h+, `imagemagick`'s closure) |
-| K2 legs | 🟢 `k2_files_compression` 12m/15m · 🟢 `k2_text_search` 19m/20m · ⏸ `k2_perl_deferred` (2 roots) |
-| K9 legs | 🟢 `52819680152` — x86_64 36m54s, aarch64 51m25s (four rounds, three fixes) |
-| Publish | ⛔ blocked by GitHub: the `github-pages` environment allows `main` only |
-| Host suite | 131 tests, 0 failures, 4 skipped |
+### The finding that shapes the phase
 
-### The finding that shapes the rest of the phase
-
-Publishing from an `arena/*` branch is **impossible** — the publish job deploys through the
+Publishing from an `arena/*` branch is **impossible**: the publish job deploys through the
 `github-pages` environment, whose branch policy admits `main` only, so a branch dispatch is
-rejected in one second before a step runs (run `52798247655`). Build and debug on the branch;
-**publish per merge**. Two dispatch flags make that publish cheap:
+rejected in one second before a step runs (run `52798247655`). Build and debug on the branch,
+**publish per merge**, with `source_run_id=<branch run>` (publish what already built) and
+`carry_forward=true` (seed the pool from the channel — verified: 413 debs, 556 MB, hash-checked,
+run `52798898826`).
 
-* `source_run_id=<branch run>` — publish the artifacts that already built, no rebuild;
-* `carry_forward=true` — seed the pool from the development channel so base/llvm/langs are not
-  rebuilt (verified: 413 debs, 556 MB, fetched and hash-checked in one job, run `52798898826`).
+### What the overnight rounds bought (nine fixes, each with its run id)
 
-### What went red, and why (all fixed for-cause)
+1. **apr-util 1.6.5 → 404** — Apache keeps only current releases; that SRCURL moves to
+   `archive.apache.org`, same tarball and hash (`52800534173`).
+2. **subversion's perl relocation** — `mv` onto a non-empty tree, then a read-only tree; the step
+   is redefined to merge with `cp -a` after reopening just that destination (`52804952209`,
+   `52812346371`, green in `52819680152`).
+3. **GNU parallel from mirrors.kernel.org** — the leg died at the banner saying nothing
+   (`52809572225`); `ftp.gnu.org` now.
+4. **The failure channel itself** — forty `Skip shebang fix` lines once used every annotation
+   slot; then a filter hid a curl error; then a 120-line window was cut from the wrong end so it
+   arrived as perl man pages with the failure missing. Order is now banner (with disk) → raw tail
+   (120 lines, cut from the end) → downloads → fatal → tail → context, pinned by tests.
+5. **Disk sampler** — K2 died five times with curl's progress header as its last output; sampling
+   `df` every 30 s proved space was never the problem (84 GB free at death).
+6. **K2 split in two** — the leg carried Perl-from-source, Go and Rust at once; `k2_files_compression`
+   went green first try (12m/15m), and removing the two perl roots took the other half green
+   (19m/20m).
+7. **Per-recipe maintainer-script stubs** — `gh`, `pandoc`, `ffmpeg`, `openjdk-17`, `openjdk-21`,
+   `openssh`, `glib`, each with its consequence on the record; K12's red was our own gate refusing
+   gh's postinst after ten roots had built (`52853390474` → 🟢 `52858003882`).
+8. **Payload parser** — `dpkg-deb --contents` prints paths with spaces (`cmake`'s
+   `Borland Makefiles.rst`), and the old pattern refused a package that had already built
+   (`52865589618` K5). Members are parsed after the first ` ./`, symlink targets only for mode `l`.
+9. **lua51's alternatives declaration removed** — termux generates postinst/prerm from it, which
+   policy forbids outside the five reviewed packages; `lua5.1`/`luac5.1` keep their own names.
 
-1. **apr-util 1.6.5 → 404.** Apache's live mirror keeps only current releases (1.6.6 now), and
-   `subversion` pulls apr-util. Override: that one SRCURL moves to `archive.apache.org/dist/apr/`
-   — same tarball, same SHA-256 (`52800534173`).
-2. **subversion's `mv` onto a non-empty directory.** The recipe relocates its SWIG perl bindings
-   with `mv`, which fails on a non-pristine prefix (`52804952209`). Override: the step is
-   redefined last and merges with `cp -a` instead.
-3. **subversion copying into a read-only perl tree.** The merge got further and hit
-   `Permission denied` (`52812346371`). Override: reopen just that tree (`chmod -R u+w`) and
-   create it with `install -d -m 0755`. The next round decides whether that is enough; if not,
-   `subversion` is deferred to its own part rather than holding the other five K9 roots.
-4. **GNU parallel download from mirrors.kernel.org** killed both K2 legs at the banner, saying
-   nothing (`52809572225`). Override: `ftp.gnu.org` (canonical host, same hash).
-5. **The annotation channel itself was broken twice.** Forty consecutive `Skip shebang fix`
-   lines used every slot; then a filter hid a curl error between progress lines. The failure
-   step now emits, in this order: the package banner, the **raw** last six lines, the fatal
-   lines, a filtered tail, and a wider window — pinned by four tests.
+### What is still red, and what each needs
 
-Pattern worth carrying into the remaining chunks: **the red is a host or a recipe step, not the
-plan** — every root in K2/K3/K6/K8 stayed on the list.
+* **`k10_jvm_heavy`** (`openjdk-17`, `openjdk-21`, `kotlin`, `plantuml`) — pulseaudio's meson
+  cannot find `sndfile` although `libsndfile` leads its `TERMUX_PKG_DEPENDS`. Dependency order;
+  reproduce locally.
+* **`k10_shellcheck`** — GHC's rts links a family of `libandroid-*` stubs that a normal termux
+  build gets from the bootstrap prefix; `-landroid-posix-semaphore` and then `-landroid-utimes`
+  went missing even with `aosp-libs` built first.
+* **`k16_heavy`** (`imagemagick` `fastfetch` `pandoc` `zig`) — never finished a leg; the closure
+  is 36 runtime dependencies deep.
 
 **Owner rows:** *"create phases plan with all new pkgs but the pkg build will be after everything
 ends in other phases … write all ~150 pkgs name that are most used and useful"* and *"the most
