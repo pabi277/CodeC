@@ -566,6 +566,13 @@ jobs:
           CODEC_SIGNING_FINGERPRINT: ${{ vars.CODEC_REPOSITORY_SIGNING_FINGERPRINT }}
         run: |
           set -euo pipefail
+          # Run 52957194966 (the first publish after the merge) failed in this step
+          # with nothing but "Process completed with exit code 1": the whole gate
+          # chain — signing config, marker coverage, chunk coverage, generation,
+          # signing, validation — writes to the step log, and the sandbox can read
+          # neither job logs nor artifacts. So this step keeps its own copy and the
+          # failure step below turns it into annotations.
+          exec > >(tee -a "$RUNNER_TEMP/publish-merge.log") 2>&1
           for required in \
             CODEC_REPOSITORY_SIGNING_KEY \
             CODEC_SIGNING_KEY_PASSPHRASE \
@@ -665,6 +672,23 @@ jobs:
           test -f packages/dev/CODEC-REPOSITORY
           test -s packages/dev/dists/stable/InRelease
           test -s packages/dev/dists/stable/Release.gpg
+
+      - name: Say why the publish was refused
+        if: failure()
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/publish-merge.log"
+          if [[ ! -s "$log" ]]; then
+            echo "::error::the publish failed before the merge step wrote anything (download, carry-forward or setup)"
+            exit 0
+          fi
+          # GitHub's budget is 4096 characters per annotation and a handful of
+          # annotations per check run, so two lines: the first thing that went
+          # wrong, and where the chain stopped.
+          grep -aE '^ERROR|Error:|error:|refused|missing|duplicate|not allowed|mismatch|FAIL' "$log" \
+            | grep -avE 'Syncing|Downloading' | head -3 \
+            | while IFS= read -r line; do echo "::error::${line:0:1200}"; done
+          tail -n 6 "$log" | cut -c1-200 | while IFS= read -r line; do echo "::error::end: ${line}"; done
 
       - name: Keep the product website in the package Pages artifact
         run: python3 web_docs/deploy/compose_site.py website packages
