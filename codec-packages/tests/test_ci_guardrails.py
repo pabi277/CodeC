@@ -179,6 +179,24 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("tail -n 18", end)
         self.assertIn("cut -c1-160", end, "and the tail lines too")
 
+    def test_a_refused_publish_says_which_gate_refused_it(self) -> None:
+        """The publish chain is silent in the sandbox.
+
+        Run 52957194966 — the first publish after the merge — failed in "Merge,
+        sign, and validate repository" and arrived as nothing but "Process
+        completed with exit code 1". That one step holds six gates (signing
+        config, marker coverage, chunk coverage, generation, signing, validation)
+        and its output is only in the job log, which this sandbox cannot read. It
+        now tees to a file and the failure step turns the file into annotations.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        merge = workflow.split("- name: Merge, sign, and validate repository", 1)[1].split("\n      - name:", 1)[0]
+        self.assertIn("tee -a \"$RUNNER_TEMP/publish-merge.log\"", merge)
+        say = workflow.split("- name: Say why the publish was refused", 1)[1].split("\n      - name:", 1)[0]
+        self.assertIn("if: failure()", say, "it must only speak when the publish was refused")
+        self.assertIn("::error::", say)
+        self.assertIn("publish-merge.log", say)
+
     def test_the_fatal_line_names_a_runner_death(self) -> None:
         """A leg can stop without saying anything: OOM kill, full disk.
 
