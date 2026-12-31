@@ -130,12 +130,17 @@ touch "$BUILT_MARKER"
 # instead of a theory — pulseaudio keeps finding dbus-1 and glib-2.0 there while
 # missing sndfile, even with libsndfile force-built into the same prefix.
 list_pkgconfig() {
-  local label="$1"
-  (cd "$SRC" && \
+  local label="$1" listing
+  # The listing is captured and re-printed rather than streamed: the container's
+  # `tr '\n' ' '` leaves no trailing newline, so a streamed line glued itself to
+  # the NEXT log line and hid a banner — run 52941671786's aarch64 leg reported
+  # "last banner: qpdf" while poppler was building, and the one line that would
+  # have said where it died was unreadable.
+  listing="$(cd "$SRC" && \
     CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
       ./scripts/run-docker.sh bash -lc "ls '/data/data/${TERMUX_APP_PACKAGE}/files/usr/lib/pkgconfig' 2>/dev/null | tr '\\n' ' '" \
-    | sed "s/^/CODEC_PKGCONFIG ${label}: /" \
-    || echo "CODEC_PKGCONFIG ${label}: (listing failed)")
+    2>/dev/null)" || listing="(listing failed)"
+  echo "CODEC_PKGCONFIG ${label}: ${listing}"
 }
 
 # The listing has to survive a failure too, and that is the whole point of it:

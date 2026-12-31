@@ -134,6 +134,34 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn('emit "end:"', workflow)
         self.assertIn("CODEC_PKGCONFIG", workflow)
 
+    def test_the_listing_cannot_swallow_the_next_banner(self) -> None:
+        """One missing newline cost a whole diagnosis.
+
+        The container's `tr '\n' ' '` leaves the listing without a newline, so a
+        streamed CODEC_PKGCONFIG line glued itself to the line after it — the
+        banner of the package that was really building. Run 52941671786's
+        aarch64 leg therefore reported "last banner: qpdf" while poppler was
+        compiling pixman. The listing is captured and echoed instead.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        body = script.split("list_pkgconfig() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn("local label=\"$1\" listing", body)
+        self.assertIn('listing="$(', body)
+        self.assertIn('echo "CODEC_PKGCONFIG ${label}: ${listing}"', body)
+
+    def test_the_fatal_line_names_a_runner_death(self) -> None:
+        """A leg can stop without saying anything: OOM kill, full disk.
+
+        K15's aarch64 leg ended mid-install with 14 GB free at the time of the
+        probe and a 'fatal:' annotation full of configure chatter, so the grep
+        now also looks for the words a killed linker, an OOM kill and a full
+        runner leave behind.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        fatal = workflow.split('emit "fatal:"', 1)[1].split("\n", 1)[0]
+        for needle in ("Killed", "out of memory", "No space left"):
+            self.assertIn(needle, fatal)
+
     def test_the_prefix_is_listed_when_a_root_fails_too(self) -> None:
         """The listing after a finished root cannot explain a root that dies.
 
