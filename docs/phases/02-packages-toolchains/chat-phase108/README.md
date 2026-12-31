@@ -70,6 +70,14 @@ run `52798898826`).
 9. **lua51's alternatives declaration removed** — termux generates postinst/prerm from it, which
    policy forbids outside the five reviewed packages; `lua5.1`/`luac5.1` keep their own names.
 
+10. **`-f` downloaded dependencies into the wrong prefix** — the finding of the night.
+    `build-package.sh` fetches dependency debs from the upstream termux repository when it can,
+    and those are built for `com.termux`; extracted into a `com.codeci.ide` build their files sit
+    at a path nothing looks at. That is why pulseaudio could not find `sndfile` although
+    `libsndfile` leads its `DEPENDS`, and why `imagemagick`'s legs never finished. The flag is
+    now `-F`: the closure is built here, from the pinned recipes, into this prefix — slower, and
+    the only way a published chunk can hold a complete dependency graph.
+
 ### What is still red, and what each needs
 
 * **`k10_jvm_heavy`** (`openjdk-17`, `openjdk-21`, `kotlin`, `plantuml`) — pulseaudio's meson
