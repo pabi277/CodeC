@@ -154,5 +154,5 @@
     {"package": "libxml2", "name": "xmllint", "summary": "Parse, validate and format XML with XPath and schema support.", "category": "utils", "binary": "xmllint", "probe": "--version", "run": ""},
     {"package": "xmlstarlet", "name": "XMLStarlet", "summary": "Query and edit XML and HTML from the shell.", "category": "utils", "binary": "xml", "probe": "--version", "run": ""}
   ],
-  "noCard": ["bash-completion", "libcurl", "libsqlite", "7zip", "unrar", "moreutils", "netcat-openbsd", "cabextract", "mtools", "entr", "most", "joe", "mg", "tcl", "tk", "xorg-xauth", "xkeyboard-config", "exiftool", "html2text", "libandroid-posix-semaphore", "aosp-libs"]
+  "noCard": ["bash-completion", "libcurl", "libsqlite", "7zip", "unrar", "moreutils", "netcat-openbsd", "cabextract", "mtools", "entr", "most", "joe", "mg", "tcl", "tk", "xorg-xauth", "xkeyboard-config", "exiftool", "html2text", "libandroid-posix-semaphore", "libandroid-utimes", "aosp-libs"]
 }

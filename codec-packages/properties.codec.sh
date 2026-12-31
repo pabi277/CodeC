@@ -441,6 +441,7 @@ plantuml"
 CODEC_REPOSITORY_GROUP_K10_SHELLCHECK="
 aosp-libs
 libandroid-posix-semaphore
+libandroid-utimes
 shellcheck"
 
 # K11 · rust — 1 roots (Phase 108 census).

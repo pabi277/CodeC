@@ -40,6 +40,23 @@ The chunk is therefore three groups: `k10_languages_jvm` (`lua51` `guile` `golan
 `plantuml`), `k10_jvm_heavy` (`openjdk-17` `openjdk-21` — the aosp-libs class, and their recipes
 ship a postinst that is now stubbed) and `k10_shellcheck`.
 
+### shellcheck: the fix is a declaration, not a stub hunt
+
+Two rounds went looking for a missing `libandroid-*` library and stubbed one at a time —
+`-landroid-posix-semaphore` (run 52853390474), then `-landroid-utimes` (run 52874054609). The
+third round stopped guessing and read the recipes instead:
+
+* both libraries exist as packages at the pin (`packages/libandroid-posix-semaphore`,
+  `packages/libandroid-utimes`);
+* `packages/ghc/build.sh` depends on both, because GHC's rts calls into them;
+* `packages/shellcheck/build.sh` depends on `libffi, libgmp, libiconv` and nothing else, and
+  its binary links that same rts.
+
+So shellcheck's recipe under-declares a dependency that the linker has always needed. The
+override adds the two names to `TERMUX_PKG_DEPENDS` (fail-loud if upstream rewords the line) and
+the group carries both packages as roots, because a deb that links them has to depend on them on
+the device as well. No version, source or hash moves.
+
 ### The JVM family is blocked by pulseaudio, not by Java
 
 `openjdk-17`, `openjdk-21`, `kotlin` and `plantuml` all pull a JDK, the JDK pulls
