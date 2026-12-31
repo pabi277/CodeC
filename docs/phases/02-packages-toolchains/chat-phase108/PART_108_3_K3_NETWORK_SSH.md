@@ -49,7 +49,7 @@ the five the card schema allows:
 **`netcat-openbsd` gets a `noCard` reason**: OpenBSD's `nc` has no version switch at all (`-h`
 prints usage), and the schema allows only the five version flags.
 
-## Exit condition## Exit condition
+## Exit condition
 
 `pkg install` of the 14 roots succeeds on device; smoke below passes; every card's ✓ appears.
 **A `ssh` login to a real host is not part of the exit** — it needs a server the owner owns;

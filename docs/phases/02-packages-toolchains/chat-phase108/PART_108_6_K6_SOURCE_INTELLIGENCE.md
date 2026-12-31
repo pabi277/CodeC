@@ -33,7 +33,7 @@ All eight roots get a card. Three probes are not the obvious `--version`:
 Snapshot rows carry the pin versions: 6.2.1 (ctags, epoch `2:` stripped), 15.9, 6.7, 1.18.0,
 4.5.0, 4.5.1, 0.19.1, 2.2.13.
 
-## Exit condition## Exit condition
+## Exit condition
 
 `pkg install` of the K6 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
 

@@ -39,7 +39,7 @@ No card, with the reason recorded rather than a probe guessed:
 Both are candidates to upgrade on the device round: if `cabextract -v` or `mtools -V` prints a
 version banner on the phone, the card can be added then, with the transcript as the evidence.
 
-## Exit condition## Exit condition
+## Exit condition
 
 `pkg install` of the K8 roots succeeds on the owner's phone; the smoke round below passes; every new card shows a ✓ backed by its probe. A red chunk is fixed for-cause, never papered over. The measured leg duration replaces the estimate in this doc.
 
