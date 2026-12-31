@@ -50,6 +50,30 @@ the re-run is also the proof that the closure is complete:
 They can be dispatched in parallel waves; the clause that keeps this honest is the count gate,
 which refuses to publish a repository smaller than the one already served.
 
+## Published to the development channel
+
+| Chunk | Published by | Evidence |
+|---|---|---|
+| K1 `k1_shell_core` | `52962523680` (main, `source_run_id=52927496460`, `carry_forward=true`) | deploy succeeded; the count gate refuses a smaller channel, so success means the channel grew |
+
+Three things stood between the merge and the first byte of the channel, and all three
+were ours, not the chunk's:
+
+* the website check pinned the packages page to the build union with `len(roots)==33` —
+  true when the union *was* the channel, false the moment Phase 108 split it into groups
+  (`633bed73`);
+* a refused publish arrived as a bare `Process completed with exit code 1`, because the
+  merge/sign/validate step wrote only to the job log (`b0ed7f98`);
+* the chunk coverage gate demanded a per-arch deb for every root, so no chunk that
+  contains an architecture-independent root could publish at all — `bash-completion` is
+  one, and it refused K1 with *"root 'bash-completion' has no aarch64 package"* even
+  though the leg was complete and `generate-repository.py` had already indexed the deb
+  through `binary-all` (`3caa79a8`).
+
+A push to any branch also cancels a *queued* publish: both workflows share the
+`codec-pages` concurrency group and GitHub keeps only the newest waiting run. Dispatch the
+publish, confirm it is `in_progress`, and only then push.
+
 ## Chunks that are green and have a run to point at
 
 | Chunk | Group | `source_run_id` | Leg durations |

@@ -6,7 +6,7 @@ and the chunks that build have started to go green.
 
 | Chunk | Groups | State |
 |---|---|---|
-| K1 shell core | `k1_shell_core` | 🟢 both arches under `-F` (`52927496460`); earlier 38m / 55m (`52743231194`) |
+| K1 shell core | `k1_shell_core` | 🚀 **published** `52962523680` — the first chunk of the 122 to reach the channel; green under `-F` (`52927496460`) |
 | K2 files/text/search | `k2_files_compression` | 🟢 both arches, 12m / 15m |
 | " | `k2_text_search` | 🟢 both arches, 19m / 20m |
 | " | `k2_perl_deferred` | ⏸ 4 roots: `perl` `parallel` `moreutils` `exiftool` |
