@@ -354,7 +354,13 @@ jobs:
           # inside a curl progress row, which is how three legs looked like they
           # died saying nothing (run 52916364532 ended on a lone "0"); and
           # "installed but invisible" needs the listing, not a theory.
-          emit "end:" bash -c "grep -a '^CODEC_PKGCONFIG ' '$log' | tail -n 1; tail -n 30 '$log'"
+          # The listing can be thousands of characters on its own (k4's mc: 160 .pc
+          # names), and it is emitted FIRST in this message, so an uncut listing
+          # pushed the log tail out of GitHub's 4096-character budget entirely —
+          # run 52945315709's x86_64 leg arrived with a listing and no tail at all.
+          # Cut both: the last CODEC_PKGCONFIG line to a readable prefix, and the
+          # tail to 18 lines of 160 characters.
+          emit "end:" bash -c "grep -a '^CODEC_PKGCONFIG ' '$log' | tail -n 1 | cut -c1-900; tail -n 18 '$log' | cut -c1-160"
           emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\\[[0-9]+\\])?: \\*\\*\\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \\(|timed out|refused|permission denied|Killed|out of memory|OOM|No space left|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
 
       - name: Keep the failing build log as an artifact

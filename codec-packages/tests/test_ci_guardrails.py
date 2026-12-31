@@ -165,6 +165,20 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("sndfile.pc", body, "the file that started this must be named")
         self.assertIn("where_pc || true", script, "and it must run from the failure trap")
 
+    def test_the_end_line_keeps_room_for_the_log_tail(self) -> None:
+        """The listing grew until it ate the tail it was supposed to explain.
+
+        k4's mc leaves 160 .pc names in the prefix — thousands of characters — and
+        `end:` emits the listing first, so run 52945315709's x86_64 leg arrived
+        with a CODEC_PKGCONFIG line and no log tail at all: the one message that
+        says where the leg died had room for nothing else. Both halves are cut.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        end = workflow.split('emit "end:"', 1)[1].split("\n", 1)[0]
+        self.assertIn("cut -c1-900", end, "the listing must be shortened")
+        self.assertIn("tail -n 18", end)
+        self.assertIn("cut -c1-160", end, "and the tail lines too")
+
     def test_the_fatal_line_names_a_runner_death(self) -> None:
         """A leg can stop without saying anything: OOM kill, full disk.
 
