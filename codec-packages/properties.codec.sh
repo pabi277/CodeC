@@ -427,13 +427,18 @@ CODEC_REPOSITORY_GROUP_K10_JVM_HEAVY="
 openjdk-17
 openjdk-21"
 
-# K10 · shellcheck on its own. It is the only root that fails to LINK in
-# the sysroot — `ld.lld: error: unable to find library
-# -landroid-posix-semaphore` (run 52853390474) — and one root on a leg of
-# its own is a diagnosis, not a guess.
+# K10 · shellcheck, with the stub library it links against. It fails to LINK in
+# our fresh prefix — "ld.lld: error: unable to find library
+# -landroid-posix-semaphore" (run 52853390474) — because the termux bootstrap
+# normally carries that library and this pipeline rebuilds everything into an
+# empty prefix. Editing the recipe to add a build dependency was tried and broke
+# the whole tree's buildorder (run 52865693790), so the library is a root of this
+# group instead: built first in the same leg, present in the prefix when cabal
+# links, no recipe touched. It has no command line, hence its noCard reason.
 CODEC_REPOSITORY_GROUP_K10_SHELLCHECK="
-shellcheck
-"
+libandroid-posix-semaphore
+shellcheck"
+
 # K11 · rust — 1 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K11_RUST="
 rust"

@@ -253,8 +253,12 @@ class PackageGroupSplitTest(unittest.TestCase):
                   if name.startswith("CODEC_REPOSITORY_GROUP_")
                   and self.CHUNK_GROUP.fullmatch(name.removeprefix("CODEC_REPOSITORY_GROUP_").lower())}
         roots = [root for words in chunks.values() for root in words]
-        self.assertEqual(len(roots), 136, f"census is 136 roots, groups hold {len(roots)}")
-        self.assertEqual(len(set(roots)), 136, "a root is registered in two chunks")
+        # 137, not 136: libandroid-posix-semaphore is an infrastructure root. It
+        # is published because shellcheck links against it and our fresh prefix
+        # has no bootstrap copy (run 52853390474); it is not part of the census'
+        # 136 user-facing roots.
+        self.assertEqual(len(roots), 137, f"census is 136 roots + 1 infrastructure root, groups hold {len(roots)}")
+        self.assertEqual(len(set(roots)), 137, "a root is registered in two chunks")
         # 16 census chunks dispatched as 18 groups: K16 splits into additions and
         # heavy (recipe evidence), and K2 splits into archives and text/search
         # after five identical red legs that carried three toolchains at once.
