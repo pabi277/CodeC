@@ -434,8 +434,12 @@ plantuml"
 # empty prefix. Editing the recipe to add a build dependency was tried and broke
 # the whole tree's buildorder (run 52865693790), so the library is a root of this
 # group instead: built first in the same leg, present in the prefix when cabal
-# links, no recipe touched. It has no command line, hence its noCard reason.
+# links, no recipe touched. aosp-libs is there for the same reason: the GHC rts
+# links a whole family of android stubs (-landroid-utimes was the next one to go
+# missing, run 52874266450) and aosp-libs is what provides them in a normal
+# termux build. Neither library has a command line, hence their noCard reasons.
 CODEC_REPOSITORY_GROUP_K10_SHELLCHECK="
+aosp-libs
 libandroid-posix-semaphore
 shellcheck"
 

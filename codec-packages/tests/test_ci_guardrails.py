@@ -257,8 +257,8 @@ class PackageGroupSplitTest(unittest.TestCase):
         # is published because shellcheck links against it and our fresh prefix
         # has no bootstrap copy (run 52853390474); it is not part of the census'
         # 136 user-facing roots.
-        self.assertEqual(len(roots), 137, f"census is 136 roots + 1 infrastructure root, groups hold {len(roots)}")
-        self.assertEqual(len(set(roots)), 137, "a root is registered in two chunks")
+        self.assertEqual(len(roots), 138, f"census is 136 roots + 2 infrastructure roots, groups hold {len(roots)}")
+        self.assertEqual(len(set(roots)), 138, "a root is registered in two chunks")
         # 16 census chunks dispatched as 18 groups: K16 splits into additions and
         # heavy (recipe evidence), and K2 splits into archives and text/search
         # after five identical red legs that carried three toolchains at once.
