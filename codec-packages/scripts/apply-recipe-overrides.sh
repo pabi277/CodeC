@@ -132,9 +132,9 @@ if [[ -f "$LIBMD_RECIPE" ]]; then
 # tarball is also looked for on two independent mirrors. CODEC_SRCURL_MIRRORS
 # switches the downloader from "fetch every URL" to "fetch until one verifies".
 TERMUX_PKG_SRCURL=(
-	https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz
-	https://cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-${TERMUX_PKG_VERSION}.tar.xz
 	https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz
+	https://cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-${TERMUX_PKG_VERSION}.tar.xz
+	https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz
 )
 TERMUX_PKG_SHA256=(
 	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332

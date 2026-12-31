@@ -74,7 +74,7 @@ class FailureAnnotationTest(unittest.TestCase):
         for line in out.splitlines():
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Skip shebang fix", line, "noise must not spend a filtered annotation")
-        self.assertLessEqual(out.count("::error::"), 5, "GitHub drops annotations past a dozen; stay well under")
+        self.assertLessEqual(out.count("::error::"), 6, "GitHub drops annotations past a dozen; stay well under")
 
     def test_a_curl_progress_table_does_not_crowd_out_the_failure(self) -> None:
         log = "===== building apr-util for aarch64 =====\n"
@@ -131,7 +131,8 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("CODEC_PKGCONFIG", script)
         self.assertIn("/files/usr/lib/pkgconfig", script)
         workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
-        self.assertIn('emit "pkgcfg:"', workflow)
+        self.assertIn('emit "end:"', workflow)
+        self.assertIn("CODEC_PKGCONFIG", workflow)
 
     def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
         """The wide tail must survive GitHub's 4096-character annotation limit.
@@ -146,12 +147,9 @@ class FailureAnnotationTest(unittest.TestCase):
         workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
         wide = workflow.split("emit_wide() {")[1].split("emit_wide \"raw tail:")[0]
         self.assertNotIn("cut -c1-20000", wide)
-        # Two pieces, each under the limit, newest first, both cut from the end.
+        # One piece, under the limit, cut from the end; the line view lives in
+        # the "end:" annotation, which cannot be cut mid-row.
         self.assertIn("tail -c 3900", wide)
-        self.assertIn("tail -c 8000 | head -c 4000", wide)
-        self.assertIn("-1 (newest)", wide)
-        self.assertIn("-2 (earlier)", wide)
-        self.assertLess(wide.index("newer"), wide.index("older"), "the newest bytes must be emitted first")
 
     def test_the_build_samples_disk_space(self) -> None:
         """A leg that dies silently looks like a full disk; sample it as it builds.
@@ -521,7 +519,7 @@ class FailureChannelTest(unittest.TestCase):
         # says which package died, the raw tail says what it last printed (an
         # error can sit between curl progress lines, so it comes before any
         # filter), then the filtered fatal/tail/context views.
-        order = ["disk ${disk}", "last banner:", 'emit_wide "raw tail:"', 'emit "sources:"', 'emit "built:"', 'emit "fatal:"']
+        order = ["disk ${disk}", "last banner:", 'emit_wide "raw tail:"', 'emit "sources:"', 'emit "built:"', 'emit "end:"', 'emit "fatal:"']
         positions = [step.index(marker) for marker in order]
         self.assertEqual(positions, sorted(positions), f"emission order must be {order}")
 

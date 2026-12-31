@@ -1215,6 +1215,10 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertIn("archive\\.hadrons\\.org/software/libmd/", libmd, "the guard names the pinned URL")
         self.assertIn("cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-", libmd)
         self.assertIn("deb.debian.org/debian/pool/main/libm/libmd/libmd_", libmd)
+        # Debian first: hadrons.org answered nothing on every attempt of a whole
+        # night (runs 52880434874, 52896364312, 52916364532).
+        self.assertLess(libmd.index("deb.debian.org"), libmd.index("cdn.netbsd.org"))
+        self.assertLess(libmd.index("cdn.netbsd.org"), libmd.index("archive.hadrons.org"))
         self.assertEqual(libmd.count("1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332"), 3,
                          "every mirror carries the one pinned hash")
         self.assertIn("CODEC_SRCURL_MIRRORS=true", libmd)
