@@ -133,6 +133,17 @@ build_one() {
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
         ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C "$package")
+    # Diagnostics, because "the library is installed but pkg-config cannot see
+    # it" has now cost four legs (K10 JVM heavy, K16 heavy). After every root,
+    # ask the very container that built it which .pc files the prefix holds. The
+    # line is greppable and cheap, and it turns the next such failure into a fact
+    # instead of a theory: pulseaudio keeps finding dbus-1 and glib-2.0 there
+    # while missing sndfile.pc, even with libsndfile built as a root.
+    (cd "$SRC" && \
+      CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
+        ./scripts/run-docker.sh bash -lc "ls '/data/data/${TERMUX_APP_PACKAGE}/files/usr/lib/pkgconfig' 2>/dev/null | tr '\\n' ' '" \
+      | sed "s/^/CODEC_PKGCONFIG ${package}: /" \
+      || echo "CODEC_PKGCONFIG ${package}: (listing failed)")
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
     (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C "$package")

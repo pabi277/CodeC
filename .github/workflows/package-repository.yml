@@ -358,10 +358,14 @@ jobs:
           # appeared while flac, ogg and mp3lame (libsndfile's own dependencies)
           # did — this list is what makes that visible without a 40-minute rerun.
           emit "deps:" bash -c "grep -a 'Force building dependency ' '$log' | sed 's/.*Force building dependency //; s/\.\.\..*//' | sort -u | tr '\\n' ' '"
-          # 3. The fatal lines themselves, deduplicated. Five annotations total:
-          # GitHub starts dropping them past a dozen, and the earlier 'tail:' and
-          # 'context:' views only repeated what the 120-line raw tail already
-          # carries — they are gone, so nothing can be crowded out by them again.
+          # 2e. What the prefix's pkg-config directory held after each root, as
+          # reported by the container that built it — the fact that decides
+          # between "the library was never installed" and "the library is there
+          # and something else is hiding it".
+          # 2e. What the prefix's pkg-config directory held after the last root,
+          # as reported by the container that built it — the fact that separates
+          # "never installed" from "installed and hidden".
+          emit "pkgcfg:" bash -c "grep -a '^CODEC_PKGCONFIG ' '$log' | tail -n 1"
           emit "fatal:" bash -c "grep -aiE 'configure: error|cmake error|make(\\[[0-9]+\\])?: \\*\\*\\*|^error:|error:|fail|cannot|no such file|not found|undefined reference|curl: \\(|timed out|refused|permission denied|termux_error_exit|^ERROR|404' '$log' | grep -avE '$noise' | uniq | tail -n 8"
 
       - name: Keep the failing build log as an artifact

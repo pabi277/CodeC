@@ -118,6 +118,21 @@ class FailureAnnotationTest(unittest.TestCase):
         # The marker lives in WORK, which is per job — never across dispatches.
         self.assertIn('BUILT_MARKER="$WORK/', script)
 
+    def test_the_prefix_is_listed_after_every_root(self) -> None:
+        """A missing .pc file must be a fact, not a theory.
+
+        pulseaudio has found dbus-1 and glib-2.0 in our prefix on every JVM leg
+        while missing sndfile.pc (runs 52865589618, 52874054609, 52923489347),
+        even once libsndfile was built as a root. So the build script asks the
+        container that built the root which .pc files the prefix holds, and the
+        failure channel reports the last such line.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn("CODEC_PKGCONFIG", script)
+        self.assertIn("/files/usr/lib/pkgconfig", script)
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn('emit "pkgcfg:"', workflow)
+
     def test_the_wide_tail_keeps_the_end_of_the_log(self) -> None:
         """The wide tail must survive GitHub's 4096-character annotation limit.
 
