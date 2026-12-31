@@ -416,16 +416,16 @@ lazygit"
 CODEC_REPOSITORY_GROUP_K10_LANGUAGES_JVM="
 lua51
 guile
-golang
-kotlin
-plantuml"
+golang"
 
 # K10 · the two JVMs — split out on 2026-12-30 so a failed leg names one
 # cause: openjdk builds are the aosp-libs class (long, and they carried
 # their own postinst in the recipe until it was stubbed).
 CODEC_REPOSITORY_GROUP_K10_JVM_HEAVY="
 openjdk-17
-openjdk-21"
+openjdk-21
+kotlin
+plantuml"
 
 # K10 · shellcheck, with the stub library it links against. It fails to LINK in
 # our fresh prefix — "ld.lld: error: unable to find library

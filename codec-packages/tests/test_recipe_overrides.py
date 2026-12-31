@@ -1174,7 +1174,7 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
     def test_every_recipe_that_creates_scripts_is_listed(self) -> None:
         text = self.SCRIPT.read_text()
         self.assertIn("stub_recipe_debscripts()", text)
-        for package in ("gh", "pandoc", "ffmpeg", "openjdk-17", "openjdk-21", "openssh"):
+        for package in ("gh", "pandoc", "ffmpeg", "openjdk-17", "openjdk-21", "openssh", "glib"):
             self.assertIn(package, text.split("for codec_stub_recipe in", 1)[1].split("; do", 1)[0])
             self.assertIn(f"$TREE/packages/$codec_stub_recipe/build.sh", text)
 

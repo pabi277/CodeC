@@ -529,6 +529,9 @@ fi
 #             failure — dropping it removes a diagnostic, not a fix;
 #   openjdk-* the script removes alternatives left by pre-25 releases; a fresh
 #             install has none to remove;
+#   glib      glib-compile-schemas and update-desktop-database triggers do not
+#             run. It is a dependency here (K5 pulls it through meson/cmake) and
+#             this repository ships no GSettings schemas for them to compile;
 #   openssh   `$PREFIX/var/empty`, `~/.ssh` and the host keys are no longer
 #             created at install. The ssh CLIENT is unaffected (the card probes
 #             `ssh -V`); anyone running `sshd` must run `ssh-keygen -A` once.
@@ -559,7 +562,7 @@ SH
   echo "recipe-overrides: $label debscripts stubbed (no maintainer scripts)"
 }
 
-for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh; do
+for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib; do
   stub_recipe_debscripts "$TREE/packages/$codec_stub_recipe/build.sh" "$codec_stub_recipe"
 done
 
