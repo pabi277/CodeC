@@ -10,26 +10,28 @@ and the chunks that build have started to go green.
 | K2 files/text/search | `k2_files_compression` | 🟢 both arches, 12m / 15m |
 | " | `k2_text_search` | 🟢 both arches, 19m / 20m |
 | " | `k2_perl_deferred` | ⏸ 4 roots: `perl` `parallel` `moreutils` `exiftool` |
-| K3 network/ssh | `k3_network_ssh` | 🟡 retry in flight — first attempt died on a host timeout, not a recipe |
-| K4 editors | `k4_editors` | 🟡 dispatched 03:11 |
+| K3 network/ssh | `k3_network_ssh` | 🟡 `libmd`'s mirrors now collapse to the source that answered (`52943647472`) |
+| K4 editors | `k4_editors` | 🔴 `libmd` extract bug — vim built, then `tar: libmd-1.1.0.tar.xz: Cannot open` (`52934817365`, both arches); fixed after that run started |
 | K5 build tools | `k5_build_tools` | 🟢 both arches, **49m / 72m** (`52878348720`) |
 | K6 source intelligence | `k6_source_intelligence` | 🟢 both arches, **57m / 48m** (`52880434874`) |
 | K7 debug/watch | `k7_debug_watch` | 🟢 both arches, **105m / 106m** (`52853390474`) |
 | K8 archives/disks | `k8_archives_disks` | 🟡 dispatched 03:11 |
-| K9 git extras | `k9_git_extras` | 🟢 both arches, **37m / 51m** (`52819680152`) |
+| K9 git extras | `k9_git_extras` | 🟢 both arches **under `-F`**, 124m / 101m (`52927496460`) |
 | K10 languages | `k10_languages_jvm` | 🟢 both arches (`52886541793`) — `lua51` `guile` `golang` |
 | " | `k10_jvm_heavy` | 🟡 re-dispatched with the `built:` annotation |
 | " | `k10_shellcheck` | 🟢 both arches (`52896401745`) — the fix was the dependency declaration |
-| K11 rust | `k11_rust` | 🟡 dispatched 03:11 |
+| K11 rust | `k11_rust` | 🔴 `LLVMInitializeM68kTarget`: rustc reads the host llvm's target list, our `libllvm` trim builds `AArch64;X86`; fix touches `llvm`+`rust` together, deferred on the record |
 | K12 Go/Rust CLIs | `k12_go_rust_clis` | 🟢 both arches, **21m / 19m** (`52858003882`) |
 | K13 python/gui | `k13_python_gui` | 🟡 dispatched 03:12 |
 | K14 media | `k14_media` | 🟡 dispatched 03:12 |
-| K15 docs/web | `k15_docs_web` | 🟡 dispatched 03:12 |
+| K15 docs/web | `k15_docs_web` | 🟡 all nine roots built; the gate refused `gdk-pixbuf`'s postinst — stubbed + swept, re-dispatched (`52941671786`) |
 | K16 additions | `k16_additions` | 🟢 both arches, 34m / 29m (`52775270569`) |
 | K16 heavy | `k16_heavy` | 🔴 never finished a leg (`imagemagick` closure, 36 deep) |
 
-**Eight of sixteen chunks are green on both architectures**: K1, K2 (12 of 14 roots),
-K5, K6, K7, K9, K12 and K16's additions. Five more are building right now.
+**Nine of sixteen chunks are green on both architectures**: K1 and K9 under `-F` — the flag the
+channel needs, since it makes the pool self-contained — plus K2 (12 of 14 roots), K5, K6, K7,
+K10's shellcheck and languages, K12 and K16's additions. K1 and K9 are the first two that can be
+published without a re-run.
 
 **Catalog:** 152 cards, 20 `noCard` reasons, 153 snapshot rows — all 136 census roots plus the two
 infrastructure roots are covered.
