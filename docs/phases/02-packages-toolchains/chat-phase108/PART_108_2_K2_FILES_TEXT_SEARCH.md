@@ -59,6 +59,21 @@ Roots + `CODEC_REPOSITORY_GROUP_K2_FILES_TEXT_SEARCH` → 11 cards + 3 `noCard` 
 snapshot rows → host suite → one dispatch (estimated 45–70 min/arch) → publish (carry-forward:
 no base/llvm/langs rebuild) → device smoke round.
 
+## Correction (2026-12-31, from K3's evidence)
+
+The perl reading below was correlation, and a later leg shows what the mechanism actually was:
+K3's aarch64 leg built every root and then died with `curl: (28) Connection timed out after
+30002 milliseconds` four times against `archive.hadrons.org` for libmd's tarball, ending in
+`Failed to download` (run `52880434874`). That is exactly the signature the K2 legs left — the
+log stops at curl's progress header with nothing after it — and the build step now retries a leg
+once when the log says `Failed to download`.
+
+So the honest summary of K2 is: **the trigger was a source host timing out**, the roots that
+went out first happened to be the ones whose tarball came from a slow host, and the perl rebuild
+is a *cost* (twenty minutes and thousands of files) rather than a proven fault. `parallel`,
+`moreutils`, `perl` and `exiftool` stay deferred for the weaker but still true reason that they
+are the archive's only perl consumers and the rebuild is not worth paying on every leg.
+
 ## Result
 
 | Round | Groups | Outcome |
