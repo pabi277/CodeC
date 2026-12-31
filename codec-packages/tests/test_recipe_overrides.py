@@ -1224,6 +1224,33 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
                          "every mirror carries the one pinned hash")
         self.assertIn("CODEC_SRCURL_MIRRORS=true", libmd)
 
+    def test_a_mirror_winner_becomes_the_only_source_url(self) -> None:
+        """Downloading one of three is not enough — extraction walks all three.
+
+        termux_extract_src_archive loops over TERMUX_PKG_SRCURL and tars
+        `$CACHEDIR/$(basename URL)` for every entry, with STRIP=0 from the second
+        one on. A mirrors recipe that stopped after the first success therefore
+        left two of its three cache files missing and died at
+
+            tar: .../libmd/cache/libmd-1.1.0.tar.xz: Cannot open: No such file
+
+        which is exactly what run 52934817365 did on x86_64/k4_editors: vim built,
+        then the leg died inside a dependency's extract step. So the winning entry
+        has to replace the recipe's array, and index 0 is what restores STRIP=1.
+        """
+        text = self.SCRIPT.read_text()
+        def collapse_lines(block: str) -> list[str]:
+            # The patch is a python string literal, so the quotes arrive escaped.
+            return [line for line in block.splitlines()
+                    if "TERMUX_PKG_SRCURL=(" in line and "PKG_SRCURL[$i]" in line]
+
+        section = text.split("TERMUX_GET_SOURCE=", 1)[1].split("LIBMD_RECIPE=", 1)[0]
+        self.assertEqual(len(collapse_lines(section)), 1)
+        self.assertIn("TERMUX_PKG_SHA256=(", section)
+        after_ok = section.split("no configured mirror served a verifiable source", 1)[1]
+        self.assertEqual(len(collapse_lines(after_ok)), 1,
+                         "the collapse must come after the last failure, not before it")
+
     def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
         """kerberos.org is an alias; web.mit.edu is the tree behind it.
 

@@ -81,9 +81,17 @@ fi
 #     CODEC_SRCURL_MIRRORS=true tries each URL in turn until one downloads AND
 #     verifies against the same SHA-256. Recipes that do not opt in keep the
 #     upstream behaviour (every URL in the array is fetched).
-#   * libmd lists the upstream host first and two independent mirrors after it.
-#     Every entry carries the pinned hash, so a mirror serving a repacked tarball
-#     fails loudly and the next one is tried. Versions and checksums are untouched.
+#   * libmd lists three sources. Every entry carries the pinned hash, so a mirror
+#     serving a repacked tarball fails loudly and the next one is tried. Versions
+#     and checksums are untouched.
+#   * The winner REPLACES the recipe's array before extraction. That part is not
+#     optional: termux_extract_src_archive walks every URL in TERMUX_PKG_SRCURL and
+#     tars `$CACHEDIR/$(basename URL)` for each one, so a mirrors recipe that only
+#     downloaded one of three would fail at 'tar: libmd-1.1.0.tar.xz: Cannot open'
+#     (run 52934817365, x86_64/k4_editors — the leg built vim and then died in a
+#     dependency's extract step). Collapsing to the winner also restores STRIP=1:
+#     index 0 is the only entry, so the tarball is not extracted twice on top of
+#     itself.
 TERMUX_GET_SOURCE="$TREE/scripts/build/get_source/termux_download_src_archive.sh"
 if [[ -f "$TERMUX_GET_SOURCE" ]]; then
   python3 - "$TERMUX_GET_SOURCE" <<'PY_PATCH'
@@ -105,6 +113,11 @@ mirrors = (
     "\t\t\techo \"CodeC: mirror ${PKG_SRCURL[$i]} did not work, next one\" >&2\n"
     "\t\tdone\n"
     "\t\t[[ \"$ok\" == 1 ]] || termux_error_exit \"no configured mirror served a verifiable source\"\n"
+    "\t\t# The extractor walks TERMUX_PKG_SRCURL and tars every entry's basename,\n"
+    "\t\t# so the array has to become the one file that actually verified.\n"
+    "\t\tTERMUX_PKG_SRCURL=(\"${PKG_SRCURL[$i]}\")\n"
+    "\t\tTERMUX_PKG_SHA256=(\"${PKG_SHA256[$i]:-}\")\n"
+    "\t\techo \"CodeC: source came from ${PKG_SRCURL[$i]}\" >&2\n"
     "\t\treturn 0\n"
     "\tfi\n"
 )
