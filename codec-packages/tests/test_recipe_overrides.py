@@ -1194,6 +1194,31 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
             self.assertIn(setting, text, f"{setting} must be part of the patch")
         self.assertIn("no longer matches", text, "upstream drift must fail loudly")
 
+    def test_libmd_has_mirrors_behind_one_hash(self) -> None:
+        """A host that answers nothing needs a second transport, not more patience.
+
+        archive.hadrons.org blocked three legs in a row (K3 aarch64, K4 both
+        arches — runs 52880434874, 52896364312) with six curl (28) timeouts, and
+        every one of them was building something else's closure through libbsd.
+
+        The mirrors are only safe because the downloader learned the difference
+        between "fetch every URL in the array" (upstream semantics for recipes
+        that ship several archives) and "fetch until one verifies" (opted in with
+        CODEC_SRCURL_MIRRORS). Three URLs, three copies of the pinned hash: a
+        mirror serving a repacked tarball fails and the next one is tried.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("TERMUX_GET_SOURCE=", 1)[1].split("LIBMD_RECIPE=", 1)[0]
+        self.assertIn("CODEC_SRCURL_MIRRORS", section)
+        self.assertIn("no longer matches", section, "upstream drift must fail loudly")
+        libmd = text.split("LIBMD_RECIPE=", 1)[1]
+        self.assertIn("archive\\.hadrons\\.org/software/libmd/", libmd, "the guard names the pinned URL")
+        self.assertIn("cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-", libmd)
+        self.assertIn("deb.debian.org/debian/pool/main/libm/libmd/libmd_", libmd)
+        self.assertEqual(libmd.count("1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332"), 3,
+                         "every mirror carries the one pinned hash")
+        self.assertIn("CODEC_SRCURL_MIRRORS=true", libmd)
+
     def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
         """kerberos.org is an alias; web.mit.edu is the tree behind it.
 

@@ -70,6 +70,84 @@ else
   echo "recipe-overrides: parallel recipe not found; skipping" >&2
 fi
 
+# archive.hadrons.org has now blocked three legs in a row — K3 aarch64, K4 aarch64
+# and K4 x86_64 (runs 52880434874, 52896364312) — with six curl (28) timeouts and
+# then "Failed to download ... libmd-1.1.0.tar.xz", always while some other root's
+# closure needed libbsd. Patience alone cannot fix a host that answers nothing for
+# ten minutes, so the recipe gets mirrors and the downloader learns to fall through
+# them:
+#
+#   * termux_download_src_archive.sh is patched so that a recipe that opts in with
+#     CODEC_SRCURL_MIRRORS=true tries each URL in turn until one downloads AND
+#     verifies against the same SHA-256. Recipes that do not opt in keep the
+#     upstream behaviour (every URL in the array is fetched).
+#   * libmd lists the upstream host first and two independent mirrors after it.
+#     Every entry carries the pinned hash, so a mirror serving a repacked tarball
+#     fails loudly and the next one is tried. Versions and checksums are untouched.
+TERMUX_GET_SOURCE="$TREE/scripts/build/get_source/termux_download_src_archive.sh"
+if [[ -f "$TERMUX_GET_SOURCE" ]]; then
+  python3 - "$TERMUX_GET_SOURCE" <<'PY_PATCH'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text()
+marker = "\tfor i in $(seq 0 $(( ${#PKG_SRCURL[@]}-1 ))); do"
+if marker not in text:
+    sys.exit("mirror-patch: pinned downloader no longer matches")
+mirrors = (
+    "\t# CodeC: mirrors mode — the first URL that downloads and verifies wins.\n"
+    "\tif [[ \"${CODEC_SRCURL_MIRRORS:-false}\" == \"true\" ]]; then\n"
+    "\t\tlocal i ok=0\n"
+    "\t\tfor i in $(seq 0 $(( ${#PKG_SRCURL[@]}-1 ))); do\n"
+    "\t\t\tlocal file=\"$TERMUX_PKG_CACHEDIR/$(basename \"${PKG_SRCURL[$i]}\")\"\n"
+    "\t\t\tif termux_download \"${PKG_SRCURL[$i]}\" \"$file\" \"${PKG_SHA256[$i]}\"; then\n"
+    "\t\t\t\tok=1; break\n"
+    "\t\t\tfi\n"
+    "\t\t\techo \"CodeC: mirror ${PKG_SRCURL[$i]} did not work, next one\" >&2\n"
+    "\t\tdone\n"
+    "\t\t[[ \"$ok\" == 1 ]] || termux_error_exit \"no configured mirror served a verifiable source\"\n"
+    "\t\treturn 0\n"
+    "\tfi\n"
+)
+text = text.replace(marker, mirrors + marker, 1)
+path.write_text(text)
+PY_PATCH
+  if [[ $? != 0 ]]; then
+    echo "recipe-overrides: failed to teach the downloader about mirrors" >&2
+    exit 1
+  fi
+  echo "recipe-overrides: source mirrors are available to opted-in recipes"
+else
+  echo "recipe-overrides: termux_download_src_archive.sh not found; skipping" >&2
+fi
+
+LIBMD_RECIPE="$TREE/packages/libmd/build.sh"
+if [[ -f "$LIBMD_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL=https://archive\.hadrons\.org/software/libmd/libmd-${TERMUX_PKG_VERSION}\.tar\.xz$' "$LIBMD_RECIPE"; then
+    echo "recipe-overrides: libmd SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$LIBMD_RECIPE" <<'LIBMD_MIRRORS'
+
+# CodeC: the upstream host answered nothing for three legs in a row, so the same
+# tarball is also looked for on two independent mirrors. CODEC_SRCURL_MIRRORS
+# switches the downloader from "fetch every URL" to "fetch until one verifies".
+TERMUX_PKG_SRCURL=(
+	https://archive.hadrons.org/software/libmd/libmd-${TERMUX_PKG_VERSION}.tar.xz
+	https://cdn.netbsd.org/pub/pkgsrc/distfiles/libmd-${TERMUX_PKG_VERSION}.tar.xz
+	https://deb.debian.org/debian/pool/main/libm/libmd/libmd_${TERMUX_PKG_VERSION}.orig.tar.xz
+)
+TERMUX_PKG_SHA256=(
+	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+	1bd6aa42275313af3141c7cf2e5b964e8b1fd488025caf2f971f43b00776b332
+)
+CODEC_SRCURL_MIRRORS=true
+LIBMD_MIRRORS
+  echo "recipe-overrides: libmd has two mirrors behind its pinned hash"
+else
+  echo "recipe-overrides: libmd recipe not found; skipping" >&2
+fi
+
 # Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
 # nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
 # were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,
