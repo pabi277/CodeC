@@ -6,21 +6,30 @@ and the chunks that build have started to go green.
 
 | Chunk | Groups | State |
 |---|---|---|
-| K1 shell core | `k1_shell_core` | 🟢 both arches (`52743231194`) |
-| K2 files/text/search | `k2_files_compression`, `k2_text_search` | 🟢 both arches — 12 of 14 roots |
+| K1 shell core | `k1_shell_core` | 🟢 both arches, 38m / 55m (`52743231194`) |
+| K2 files/text/search | `k2_files_compression` | 🟢 both arches, 12m / 15m |
+| " | `k2_text_search` | 🟢 both arches, 19m / 20m |
 | " | `k2_perl_deferred` | ⏸ 4 roots: `perl` `parallel` `moreutils` `exiftool` |
-| K3 network/ssh | `k3_network_ssh` | 🟡 in flight |
-| K5 build tools | `k5_build_tools` | 🟡 x86_64 🟢 48m, aarch64 in flight |
-| K6 source intelligence | `k6_source_intelligence` | 🟡 in flight |
-| K7 debug/watch | `k7_debug_watch` | 🟢 aarch64 1h46m, x86_64 in flight |
-| K9 git extras | `k9_git_extras` | 🟢 both arches (`52819680152`) |
-| K10 languages/JVM | `k10_languages_jvm` | 🟡 retry in flight (`lua51` `guile` `golang`) |
-| " | `k10_jvm_heavy` | 🔴 blocked on pulseaudio → sndfile (see PART_108_10) |
-| " | `k10_shellcheck` | 🔴 needs the libandroid-* stub family (two rounds) |
-| K12 Go/Rust CLIs | `k12_go_rust_clis` | 🟢 both arches (`52858003882`) |
-| K16 additions | `k16_additions` | 🟢 both arches (`52775270569`) |
-| K16 heavy | `k16_heavy` | 🔴 never finished (`imagemagick` closure) |
-| K4, K8, K11, K13, K14, K15 | — | ⏳ carded, not yet dispatched |
+| K3 network/ssh | `k3_network_ssh` | 🟡 retry in flight — first attempt died on a host timeout, not a recipe |
+| K4 editors | `k4_editors` | 🟡 dispatched 03:11 |
+| K5 build tools | `k5_build_tools` | 🟢 both arches, **49m / 72m** (`52878348720`) |
+| K6 source intelligence | `k6_source_intelligence` | 🟢 both arches, **57m / 48m** (`52880434874`) |
+| K7 debug/watch | `k7_debug_watch` | 🟢 both arches, **105m / 106m** (`52853390474`) |
+| K8 archives/disks | `k8_archives_disks` | 🟡 dispatched 03:11 |
+| K9 git extras | `k9_git_extras` | 🟢 both arches, **37m / 51m** (`52819680152`) |
+| K10 languages | `k10_languages_jvm` | 🟡 retry in flight (`lua51` `guile` `golang`) |
+| " | `k10_jvm_heavy` | 🔴 pulseaudio's meson cannot find `sndfile` although `libsndfile` leads its DEPENDS — the new `built:` annotation is what will answer it |
+| " | `k10_shellcheck` | 🔴 needs the `libandroid-*` stub family (two rounds, one stub each time) |
+| K11 rust | `k11_rust` | 🟡 dispatched 03:11 |
+| K12 Go/Rust CLIs | `k12_go_rust_clis` | 🟢 both arches, **21m / 19m** (`52858003882`) |
+| K13 python/gui | `k13_python_gui` | 🟡 dispatched 03:12 |
+| K14 media | `k14_media` | 🟡 dispatched 03:12 |
+| K15 docs/web | `k15_docs_web` | 🟡 dispatched 03:12 |
+| K16 additions | `k16_additions` | 🟢 both arches, 34m / 29m (`52775270569`) |
+| K16 heavy | `k16_heavy` | 🔴 never finished a leg (`imagemagick` closure, 36 deep) |
+
+**Eight of sixteen chunks are green on both architectures**: K1, K2 (12 of 14 roots),
+K5, K6, K7, K9, K12 and K16's additions. Five more are building right now.
 
 **Catalog:** 152 cards, 20 `noCard` reasons, 153 snapshot rows — all 136 census roots plus the two
 infrastructure roots are covered.
