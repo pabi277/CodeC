@@ -1185,6 +1185,20 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertIn("termux_step_create_debscripts() { :; }", body)
         self.assertIn("did not land last", body)
 
+    def test_lua51_alternatives_are_removed_not_stubbed(self) -> None:
+        """lua51 gets scripts from its .alternatives file, not from the recipe.
+
+        Stubbing the recipe function would not help: termux generates the
+        postinst/prerm pair from the declaration, and the repository allows
+        generated alternatives only for the five reviewed packages (run
+        52878348720 refused lua51 after golang had already built).
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("# lua51 needs no debscripts stub", 1)[1].split("stub_recipe_debscripts() {", 1)[0]
+        self.assertIn("packages/lua51/lua51.alternatives", section)
+        self.assertIn("rm -f", section)
+        self.assertIn("lua5.1", section)
+
     def test_the_stub_does_not_hide_why(self) -> None:
         text = self.SCRIPT.read_text()
         section = text.split("# Every recipe that defines its OWN", 1)[1].split("stub_recipe_debscripts() {", 1)[0]

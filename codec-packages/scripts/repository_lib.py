@@ -74,7 +74,7 @@ def control(path: Path) -> Dict[str, str]:
 
 
 def _payload_line(line: str) -> Tuple[str, str | None]:
-    """Split one `dpkg-deb --contents` line into (member, symlink target).
+    r"""Split one `dpkg-deb --contents` line into (member, symlink target).
 
     The metadata before the path is five whitespace-separated fields (mode,
     owner/group, size, date, time); everything from the first ` ./` on is the

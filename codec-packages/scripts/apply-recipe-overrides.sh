@@ -513,6 +513,20 @@ else
   echo "recipe-overrides: mandoc recipe not found; skipping debscripts stub" >&2
 fi
 
+# lua51 needs no debscripts stub: it needs its `.alternatives` file gone. Termux
+# turns that file into a generated postinst/prerm pair, and repository policy
+# allows generated alternatives for the five reviewed packages only, so the gate
+# refused lua51_5.1.5-10 (run 52878348720) after golang had already built. Rather
+# than widen the allowlist to a second alternatives group shape at speed, the
+# declaration is removed: the package still ships `lua5.1` and `luac5.1` under
+# their own names (which is what the card probes), and no unversioned `lua`
+# symlink is created.
+LUA51_ALTERNATIVES="$TREE/packages/lua51/lua51.alternatives"
+if [[ -f "$LUA51_ALTERNATIVES" ]]; then
+  rm -f "$LUA51_ALTERNATIVES"
+  echo "recipe-overrides: lua51 alternatives declaration removed (no maintainer scripts)"
+fi
+
 # Every recipe that defines its OWN termux_step_create_debscripts needs the same
 # per-recipe stub, for the same reason as mandoc: the recipe is sourced last, so
 # it beats the shared stub, and `repository_lib.validate_control_scripts` allows
