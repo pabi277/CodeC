@@ -64,7 +64,7 @@ which refuses to publish a repository smaller than the one already served.
 | K6 `k6_source_intelligence` | 8 | `53093122476` | `52977891167` |
 | K10 `k10_languages_jvm` | 3 | `53093122476` | `52977891167` |
 | K7 `k7_debug_watch` | 7 | `53093922486` | `52990869505` |
-| K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` |
+| K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` | <!-- that group name is not in properties.codec.sh today: the chunk was published from an earlier split, and the served index (unreachable from the sandbox) is the only record of which six roots it carried. Its successor group `k5_build_tools` (8 roots) is still to build. -->
 | K8 `k8_archives_disks` | 6 | `53127846928` | `53106266542` |
 | K3 `k3_network_ssh` | 14 | `53148734377` | `53130586338` |
 | K13 `k13_python_gui` | 3 | `53152421631` | `53145682810` |
