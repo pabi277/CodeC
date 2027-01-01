@@ -269,6 +269,25 @@ class FailureAnnotationTest(unittest.TestCase):
         for needle in ("Killed", "out of memory", "No space left"):
             self.assertIn(needle, fatal)
 
+    def test_a_retried_leg_starts_from_the_pin_not_a_patched_tree(self) -> None:
+        """Patches apply ONCE; a retry runs in the same workspace.
+
+        Run 53095693391: attempt 1 stopped for an unrelated reason, attempt 2 then
+        died with 'recipe-overrides: failed to rewrite apt sources.list block
+        (matches=0)' because that block had already been rewritten, and the leg
+        failed with neither a recipe error nor a build. The tree is restored to
+        its pin before patching again — tracked files only, so this workspace's
+        own output survives — and the marker is written after the patches land.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        block = script.split('CODEC_PATCH_MARKER="$WORK/.tree-patched-once"', 1)[1].split("touch \"$CODEC_PATCH_MARKER\"", 1)[0]
+        self.assertIn('git -C "$SRC" checkout -- .', block)
+        self.assertIn("refusing to patch twice", block, "a failed restore must not continue")
+        self.assertLess(block.index("checkout -- ."), block.index("apply-prefix.sh"),
+                        "the restore has to happen before the patches")
+        self.assertLess(block.index("apply-recipe-overrides.sh"), script.index("touch \"$CODEC_PATCH_MARKER\""),
+                        "the marker may only be written once the patches landed")
+
     def test_the_prefix_is_listed_when_a_root_fails_too(self) -> None:
         """The listing after a finished root cannot explain a root that dies.
 
