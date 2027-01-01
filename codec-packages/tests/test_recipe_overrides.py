@@ -1251,6 +1251,41 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertEqual(len(collapse_lines(after_ok)), 1,
                          "the collapse must come after the last failure, not before it")
 
+    def test_every_patch_survives_being_run_twice(self) -> None:
+        """A retried leg re-runs this script against a tree it already patched.
+
+        k15's x86_64 leg died at startup on 'download-patch: pinned dowloader no
+        longer matches: --retry 5 ...' (run 52990869505) because its first attempt
+        had already widened the downloader: the guard looked for the bytes the
+        patch replaces and they were gone. Every patch here is therefore either
+        keyed on its own output or refuses to re-apply silently.
+        """
+        text = self.SCRIPT.read_text()
+        patience = text.split("TERMUX_DOWNLOAD=", 1)[1].split("\nPY_PATCH\n", 1)[0]
+        self.assertIn("if all(new in text for _, new in subs):", patience,
+                      "the patience patch must recognise its own output")
+        self.assertIn("sys.exit(0)", patience)
+        mirrors = text.split("TERMUX_GET_SOURCE=", 1)[1].split("\nPY_PATCH\n", 1)[0]
+        self.assertIn('if "CodeC: mirrors mode" not in text', mirrors,
+                      "the mirrors patch must not insert itself twice")
+
+    def test_a_recipe_alternatives_file_generates_scripts_too(self) -> None:
+        """The policy has to be enforced where the scripts actually come from.
+
+        w3m's postinst/prerm are not in its recipe: termux_step_create_alternatives
+        .sh generates them from `w3m.alternatives`, so the debscripts sweep cannot
+        see them. Both K15 legs built all nine roots and the gate then refused the
+        pool over w3m (run 52990869505, aarch64 4h16m). Any `.alternatives`
+        declaration outside the five reviewed packages is removed, and named in the
+        log — the binary keeps its own name, only the symlink goes.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("codec_reviewed_alternatives=", 1)[1].split("fi\n", 1)[0]
+        self.assertIn("coreutils less nano bat util-linux", section)
+        self.assertIn("x11-packages", section)
+        self.assertIn('rm -f "$codec_alternatives"', section)
+        self.assertIn("codec_alternatives_removed", section, "every removal must be named")
+
     def test_libpcap_comes_from_its_origin_not_the_expiring_mirror(self) -> None:
         """A 410 is not a timeout, so the retry loop never fires.
 
