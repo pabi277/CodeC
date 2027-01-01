@@ -99,6 +99,17 @@ run `52798898826`).
 13. **fossies.org expires its releases** — `libpcap-1.10.5.tar.xz` answers `410 Gone`, and a 410
     is not a timeout, so the retry loop never fired; both k3 legs ended mid-closure
     (`52943647472`). tcpdump.org is the release's origin, same pinned hash, tried first.
+14. **a resume is not a retry** — k15's aarch64 leg died without saying anything inside
+    poppler, and `-c` resumed from the step termux had recorded, which was the install: so the
+    install was skipped and the massage found an empty tree, `ERROR: No files in package.`, twice,
+    on two consecutive resumes (`53100578658`). Only a pass that ended inside a download resumes
+    now; a silent death restarts the root it died on, and the script's own per-root marker still
+    skips the roots that already finished.
+15. **an empty subpackage is not a channel hole** — `tree-sitter-parsers_0.26_all.deb` installs
+    nothing (it is architecture-independent and its payload held only directories), and our own
+    generator refused the whole k4 pool for it after seven roots had built (`53100578658`).
+    Empty debs are skipped and named; an empty **root** is still fatal, because that is a package
+    silently disappearing from the channel.
 
 ### What is still red, and what each needs
 
