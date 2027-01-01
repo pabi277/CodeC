@@ -67,8 +67,10 @@ which refuses to publish a repository smaller than the one already served.
 | K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` |
 | K8 `k8_archives_disks` | 6 | `53127846928` | `53106266542` |
 | K3 `k3_network_ssh` | 14 | `53148734377` | `53130586338` |
+| K13 `k13_python_gui` | 3 | `53152421631` | `53145682810` |
+| K4 `k4_editors` | 8 | `53155301182` | `53136586178` |
 
-**96 of the 140 roots are on the channel** — the sum of the rows above, which is the only
+**107 of the 140 roots are on the channel** — the sum of the rows above, which is the only
 number that can be checked without the served index (the sandbox cannot reach
 `pabi277.github.io`, so the deploy is taken on the count gate's word: it refuses to publish a
 repository smaller than the one already served). The earlier "78" and "84" were running
