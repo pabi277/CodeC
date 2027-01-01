@@ -87,6 +87,24 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_an_out_of_memory_death_halves_the_compiler_jobs(self) -> None:
+        """A silent death is a memory death until the exit status says otherwise.
+
+        The container's exit status is now the last line our script prints, so a
+        137 is readable: k4's x86_64 stopped inside mc twice with no error and no
+        OOM line from dmesg (run 53112560869), and k14's both arches stopped
+        inside libwebp (53106266542). The retry narrows the build instead of
+        repeating it at the same width, which is the only thing a killed compiler
+        responds to.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
+        self.assertIn("exited 137", retry)
+        self.assertIn("TERMUX_PKG_MAKE_PROCESSES=2", retry)
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('echo "CodeC: $package for $ARCH exited $status"', script)
+        self.assertIn('[[ "$status" == 137 ]]', script)
+
     def test_only_a_download_death_is_resumed(self) -> None:
         """`-c` after a silent death massages an empty tree.
 
@@ -508,10 +526,12 @@ class PackageGroupSplitTest(unittest.TestCase):
         # part of the census' 136 user-facing roots.
         self.assertEqual(len(roots), 140, f"census is 136 roots + 4 infrastructure roots, groups hold {len(roots)}")
         self.assertEqual(len(set(roots)), 140, "a root is registered in two chunks")
-        # 16 census chunks dispatched as 18 groups: K16 splits into additions and
-        # heavy (recipe evidence), and K2 splits into archives and text/search
-        # after five identical red legs that carried three toolchains at once.
-        self.assertEqual(len(chunks), 21, f"16 chunks as 21 dispatch groups, found {len(chunks)}")
+        # 16 census chunks dispatched as 22 groups: K16 splits into additions and
+        # heavy (recipe evidence), K2 splits into archives and text/search after
+        # five identical red legs that carried three toolchains at once, and K13
+        # splits into its toolkit half and its X11-server half because the whole
+        # chunk was cancelled at the six-hour ceiling (run 53106266542).
+        self.assertEqual(len(chunks), 22, f"16 chunks as 22 dispatch groups, found {len(chunks)}")
 
     def test_dependencies_are_built_here_not_downloaded(self) -> None:
         """-F, never -f: a downloaded dependency lands at the wrong prefix.

@@ -110,6 +110,18 @@ run `52798898826`).
     generator refused the whole k4 pool for it after seven roots had built (`53100578658`).
     Empty debs are skipped and named; an empty **root** is still fatal, because that is a package
     silently disappearing from the channel.
+16. **a silent death has an exit status** — four legs stopped with no error at all (k15's
+    x86_64 inside the symbol check, k4's x86_64 twice inside mc, k14's both arches inside
+    libwebp; runs `52941671786`, `53112560869`, `53106266542`) and every post-mortem line
+    we print describes the machine *after* the fact. `build_one` now captures the
+    container's status and prints `CodeC: <pkg> for <arch> exited <status>` as its last
+    line; 137 is spelled out as an OOM kill, and a retry that sees one halves the
+    compiler's jobs instead of repeating the build at the same width.
+17. **K13 does not fit in one leg** — aarch64/k13_python_gui was cancelled at the
+    six-hour ceiling having built tcl and tk (`53106266542`). The chunk is unchanged, its
+    dispatch unit is not: `k13_python_gui` is the toolkit half and `k13_desktop_servers`
+    the X11 half (tigervnc, xorg-server, xorg-xauth), which makes the census 16 chunks as
+    22 groups.
 
 ### What is still red, and what each needs
 
