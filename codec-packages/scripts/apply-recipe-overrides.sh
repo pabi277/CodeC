@@ -198,6 +198,81 @@ else
   echo "recipe-overrides: libpcap recipe not found; skipping" >&2
 fi
 
+# k14's two ends (runs 53106266542, 53130586338, 53155358148): ffmpeg is the FIRST
+# root of the chunk and libwebp the LAST, and both stopped on a download rather
+# than on a recipe — ffmpeg from www.ffmpeg.org, libwebp from a GitHub archive
+# redirect that codeload serves. Neither URL is wrong, so neither version nor hash
+# moves; both recipes list a second endpoint that serves the same bytes, and
+# mirror mode makes the first one that verifies win.
+LIBWEBP_RECIPE="$TREE/packages/libwebp/build.sh"
+if [[ -f "$LIBWEBP_RECIPE" ]] && grep -q 'codeload\.github\.com/webmproject/libwebp' "$LIBWEBP_RECIPE"; then
+  echo "recipe-overrides: libwebp already carries its mirrors"
+elif [[ -f "$LIBWEBP_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL=https://github\.com/webmproject/libwebp/archive/refs/tags/v\$TERMUX_PKG_VERSION\.tar\.gz$' "$LIBWEBP_RECIPE"; then
+    echo "recipe-overrides: libwebp SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  if ! grep -q '^TERMUX_PKG_SHA256=93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136$' "$LIBWEBP_RECIPE"; then
+    echo "recipe-overrides: libwebp hash changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$LIBWEBP_RECIPE" <<'LIBWEBP_MIRRORS'
+
+# CodeC: github.com answers with a redirect to codeload, and the redirect is what
+# timed out on both arches. codeload is asked directly as the second endpoint; the
+# bytes and the pinned SHA-256 are the same, so a mismatch fails loudly. The file
+# has no ".tar.gz" suffix when codeload serves it, which is fine: the extractor
+# asks tar, not the file name.
+TERMUX_PKG_SRCURL=(
+	https://github.com/webmproject/libwebp/archive/refs/tags/v${TERMUX_PKG_VERSION}.tar.gz
+	https://codeload.github.com/webmproject/libwebp/tar.gz/refs/tags/v${TERMUX_PKG_VERSION}
+)
+TERMUX_PKG_SHA256=(
+	93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136
+	93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136
+)
+CODEC_SRCURL_MIRRORS=true
+LIBWEBP_MIRRORS
+  echo "recipe-overrides: libwebp has codeload behind its pinned hash"
+else
+  echo "recipe-overrides: libwebp recipe not found; skipping" >&2
+fi
+
+FFMPEG_RECIPE="$TREE/packages/ffmpeg/build.sh"
+if [[ -f "$FFMPEG_RECIPE" ]] && grep -q 'fossies\.org/linux/misc/ffmpeg-' "$FFMPEG_RECIPE"; then
+  echo "recipe-overrides: ffmpeg already carries its mirrors"
+elif [[ -f "$FFMPEG_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL="https://www\.ffmpeg\.org/releases/ffmpeg-\${TERMUX_PKG_VERSION}\.tar\.xz"$' "$FFMPEG_RECIPE"; then
+    echo "recipe-overrides: ffmpeg SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  if ! grep -q '^TERMUX_PKG_SHA256=464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c$' "$FFMPEG_RECIPE"; then
+    echo "recipe-overrides: ffmpeg hash changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$FFMPEG_RECIPE" <<'FFMPEG_MIRRORS'
+
+# CodeC: www.ffmpeg.org stopped answering mid-closure twice (aarch64 and x86_64,
+# runs 53130586338 and 53155358148). The release is served from the same tree
+# without the www prefix and mirrored by fossies while it is current; both carry
+# the pinned hash, so only the host changes.
+TERMUX_PKG_SRCURL=(
+	https://www.ffmpeg.org/releases/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz
+	https://ffmpeg.org/releases/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz
+	https://fossies.org/linux/misc/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz
+)
+TERMUX_PKG_SHA256=(
+	464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
+	464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
+	464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
+)
+CODEC_SRCURL_MIRRORS=true
+FFMPEG_MIRRORS
+  echo "recipe-overrides: ffmpeg tries three hosts behind its pinned hash"
+else
+  echo "recipe-overrides: ffmpeg recipe not found; skipping" >&2
+fi
+
 # Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
 # nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
 # were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,
