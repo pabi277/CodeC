@@ -161,6 +161,42 @@ else
   echo "recipe-overrides: libmd recipe not found; skipping" >&2
 fi
 
+# fossies.org deletes old releases: libpcap-1.10.5.tar.xz answers 410 Gone now, and
+# a 410 is not a timeout, so the retry loop does not even fire — the leg just ends
+# mid-closure (run 52943647472, both arches of k3_network_ssh, 'Problem (22) The
+# requested URL returned error: 410' while whois was being built). The canonical
+# release lives at tcpdump.org and fossies mirrors it byte for byte, so the pinned
+# hash stays and mirror mode tries the origin first.
+LIBPCAP_RECIPE="$TREE/packages/libpcap/build.sh"
+if [[ -f "$LIBPCAP_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL=https://fossies\.org/linux/misc/libpcap-${TERMUX_PKG_VERSION}\.tar\.xz$' "$LIBPCAP_RECIPE"; then
+    echo "recipe-overrides: libpcap SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  if ! grep -q '^TERMUX_PKG_SHA256=84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925$' "$LIBPCAP_RECIPE"; then
+    echo "recipe-overrides: libpcap hash changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$LIBPCAP_RECIPE" <<'LIBPCAP_MIRRORS'
+
+# CodeC: tcpdump.org first — it is the release's origin and it does not expire its
+# old versions. fossies stays as the fallback it used to be the only copy of, and
+# both URLs carry the pinned hash, so a repacked tarball fails loudly.
+TERMUX_PKG_SRCURL=(
+	https://www.tcpdump.org/release/libpcap-${TERMUX_PKG_VERSION}.tar.xz
+	https://fossies.org/linux/misc/libpcap-${TERMUX_PKG_VERSION}.tar.xz
+)
+TERMUX_PKG_SHA256=(
+	84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925
+	84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925
+)
+CODEC_SRCURL_MIRRORS=true
+LIBPCAP_MIRRORS
+  echo "recipe-overrides: libpcap comes from tcpdump.org, fossies as fallback"
+else
+  echo "recipe-overrides: libpcap recipe not found; skipping" >&2
+fi
+
 # Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
 # nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
 # were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,

@@ -240,6 +240,22 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("::error::", say)
         self.assertIn("publish-merge.log", say)
 
+    def test_a_silent_death_asks_the_kernel(self) -> None:
+        """Legs that stop in the last stage saying nothing need a witness.
+
+        k15's x86_64 inside termux-elf-cleaner's symbol check, k4's x86_64 inside
+        the shebang-fix loop, k15's aarch64 inside pixman's install (runs
+        52941671786, 52945315709, 52950173589) — every one post-mortem with 13-14
+        GB free, which says nothing about the moment it died. The failure channel
+        asks the kernel, and stays silent when there is nothing to say so it never
+        spends an annotation slot it does not need.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn('emit "kernel:"', workflow)
+        kernel = workflow.split('emit "kernel:"', 1)[1].split("\n", 1)[0]
+        self.assertIn("dmesg", kernel)
+        self.assertIn("out of memory", kernel)
+
     def test_the_fatal_line_names_a_runner_death(self) -> None:
         """A leg can stop without saying anything: OOM kill, full disk.
 

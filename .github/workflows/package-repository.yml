@@ -366,6 +366,15 @@ jobs:
           # from the upstream repository or built here from the pinned recipe.
           # termux downloads dependency debs when it can (termux_step_get_
           # dependencies.sh), and those debs are built for a different prefix.
+          # Three legs stopped at a random point in the very last stage with no
+          # error at all: k15's x86_64 inside termux-elf-cleaner's symbol check,
+          # k4's x86_64 inside the shebang-fix loop, k15's aarch64 inside pixman's
+          # install (runs 52941671786, 52945315709, 52950173589). A post-mortem
+          # free-memory line says nothing about the moment that has passed, so ask
+          # the kernel what it killed — and say nothing when it killed nothing, so
+          # the slot stays free for the channels that always matter.
+          emit "kernel:" bash -c "(sudo -n dmesg 2>/dev/null || dmesg 2>/dev/null) | grep -aiE 'killed process|out of memory|oom-kill' | tail -n 4"
+
           emit "sources:" bash -c "grep -aE 'Downloading |Download of .* failed, building instead|Skipping already built dependency|Force building dependency' '$log' | tail -n 24"
           # 2c. Every package this leg started, in order. A leg that dies deep in
           # a dependency chain has to show whether the library it could not find

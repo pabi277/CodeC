@@ -1251,6 +1251,25 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertEqual(len(collapse_lines(after_ok)), 1,
                          "the collapse must come after the last failure, not before it")
 
+    def test_libpcap_comes_from_its_origin_not_the_expiring_mirror(self) -> None:
+        """A 410 is not a timeout, so the retry loop never fires.
+
+        The pinned fossies.org URL had its release deleted, and both k3 legs ended
+        mid-closure on 'Problem (22) The requested URL returned error: 410' while
+        whois was building (run 52943647472). tcpdump.org is the release's origin
+        and fossies mirrors it byte for byte, so the pinned hash is unchanged and
+        mirror mode tries the origin first.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("LIBPCAP_RECIPE=", 1)[1]
+        self.assertIn("fossies\\.org/linux/misc/libpcap-", section, "the guard names the pinned host")
+        self.assertIn("84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925", section)
+        self.assertLess(section.index("www.tcpdump.org/release/libpcap-"),
+                        section.index("fossies.org/linux/misc/libpcap-"))
+        self.assertEqual(section.count("84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925"), 3,
+                         "guard, plus both URLs carry the one hash")
+        self.assertIn("CODEC_SRCURL_MIRRORS=true", section)
+
     def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
         """kerberos.org is an alias; web.mit.edu is the tree behind it.
 
