@@ -87,6 +87,25 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_the_failure_annotation_reads_the_root_not_the_retry(self) -> None:
+        """The leg log's tail is the last attempt's startup, not the build.
+
+        k14's libwebp died on both arches with 325k-327k log lines and an
+        annotation that showed the override stage of the last retry — the wrong
+        end of the file (runs 53106266542, 53130586338, 53155358148). The script
+        now keeps the last 200 lines of the failing root's own output in
+        .work/repository-<arch>/build-last-root.txt, and the failure step emits it
+        before anything else that could be crowded out.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('local root_tail="$WORK/build-last-root.txt"', script)
+        self.assertIn('tee >(tail -n 200 > "$root_tail")', script)
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        step = workflow.split("- name: Name the build failure", 1)[1]
+        self.assertIn("build-last-root.txt", step)
+        self.assertLess(step.index("root tail:"), step.index("raw tail:"),
+                        "the root's own last lines must come before the leg tail")
+
     def test_an_out_of_memory_death_halves_the_compiler_jobs(self) -> None:
         """A silent death is a memory death until the exit status says otherwise.
 
