@@ -460,14 +460,19 @@ rclone
 restic
 dust
 tokei"
-# K13 · Python GUI (X11) — 6 roots (Phase 108 census).
+# K13 · Python GUI (X11) — 6 roots (Phase 108 census), dispatched as two groups.
+# The whole chunk ran past the job ceiling on aarch64: tcl and tk build, then the
+# two X servers and the VNC server take the leg over six hours and it is
+# cancelled with no failure to read (run 53106266542, 13:22Z). The toolkit half
+# and the server half are separate dispatches now, exactly like K2's split.
 CODEC_REPOSITORY_GROUP_K13_PYTHON_GUI="
 tcl
 tk
+xkeyboard-config"
+CODEC_REPOSITORY_GROUP_K13_DESKTOP_SERVERS="
 tigervnc
 xorg-server
-xorg-xauth
-xkeyboard-config"
+xorg-xauth"
 # K14 · media — 6 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K14_MEDIA="
 ffmpeg

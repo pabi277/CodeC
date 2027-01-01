@@ -526,10 +526,12 @@ class PackageGroupSplitTest(unittest.TestCase):
         # part of the census' 136 user-facing roots.
         self.assertEqual(len(roots), 140, f"census is 136 roots + 4 infrastructure roots, groups hold {len(roots)}")
         self.assertEqual(len(set(roots)), 140, "a root is registered in two chunks")
-        # 16 census chunks dispatched as 18 groups: K16 splits into additions and
-        # heavy (recipe evidence), and K2 splits into archives and text/search
-        # after five identical red legs that carried three toolchains at once.
-        self.assertEqual(len(chunks), 21, f"16 chunks as 21 dispatch groups, found {len(chunks)}")
+        # 16 census chunks dispatched as 22 groups: K16 splits into additions and
+        # heavy (recipe evidence), K2 splits into archives and text/search after
+        # five identical red legs that carried three toolchains at once, and K13
+        # splits into its toolkit half and its X11-server half because the whole
+        # chunk was cancelled at the six-hour ceiling (run 53106266542).
+        self.assertEqual(len(chunks), 22, f"16 chunks as 22 dispatch groups, found {len(chunks)}")
 
     def test_dependencies_are_built_here_not_downloaded(self) -> None:
         """-F, never -f: a downloaded dependency lands at the wrong prefix.
