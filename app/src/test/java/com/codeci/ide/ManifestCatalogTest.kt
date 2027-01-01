@@ -51,9 +51,16 @@ class ManifestCatalogTest {
     }
 
     @Test
-    fun `the packages that were offered without being published are gone`() {
+    fun `an alternatives name is not a card of its own`() {
+        // This guard used to name binutils, cmake, gdb, gh and vim as "offered
+        // without being published". Phase 108 put the whole 140-root ladder in
+        // front of the UI — every one of those five is a chunk root with its own
+        // card now — so the invariant that survives is the one about the
+        // *alternatives* name: lua54 ships bin/lua, which makes "lua" a command
+        // and never a package. A card named after a command that no package
+        // provides is what the original assertion was really protecting.
         val ids = PackageCatalog.ALL_PACKAGES.map { it.id }
-        for (name in listOf("binutils", "cmake", "gdb", "gh", "vim", "lua")) assertFalse(name, name in ids)
+        assertFalse("lua", "lua" in ids)
         assertTrue("lua54" in ids)
     }
 
