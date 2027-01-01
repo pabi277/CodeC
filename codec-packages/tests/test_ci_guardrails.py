@@ -87,6 +87,21 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_a_refused_pool_is_not_retried(self) -> None:
+        """The gate's verdict on a fully built pool costs hours to reproduce.
+
+        k14's x86_64 leg built and installed all five roots, and the pool was then
+        refused for texinfo's update-info-dir subpackage — a leg filed as a silent
+        death, because the last line of its log was the post-mortem listing (run
+        53174571226). A refusal is deterministic: it breaks out of the retry loop
+        instead of rebuilding three hours of roots to be told the same thing.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
+        self.assertIn("generate-repository: ERROR:", retry)
+        refusal = retry.split("generate-repository: ERROR:", 1)[1].split("fi", 1)[0]
+        self.assertIn("break", refusal)
+
     def test_the_failure_annotation_reads_the_root_not_the_retry(self) -> None:
         """The leg log's tail is the last attempt's startup, not the build.
 

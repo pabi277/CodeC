@@ -896,6 +896,42 @@ SH
   echo "recipe-overrides: $label debscripts stubbed (no maintainer scripts)"
 }
 
+# A SUBPACKAGE carries its own hook, and it has a different name:
+# `termux_step_create_subpkg_debscripts`, defined in `<pkg>/<sub>.subpackage.sh`.
+# texinfo's update-info-dir subpackage uses it for a dpkg trigger plus postinst and
+# prerm, and our own gate refused the pool for it after all five k14 roots had
+# built and installed cleanly:
+#   generate-repository: ERROR: update-info-dir_7.3_all.deb:
+#   maintainer scripts are not allowed: postinst, prerm
+# (run 53174571226, x86_64 leg 3h05m — and the leg was filed as a silent death,
+# because the last line of the log was the post-mortem pkg-config listing, not the
+# refusal). Nineteen recipes in the pinned tree define this hook, so the policy is a
+# sweep, not a list: the consequence is that no subpackage runs anything at
+# install time — the info index is not rebuilt (the subpackage still ships
+# update-info-dir, so a user can run it), and no trigger is registered.
+codec_subpkg_stubbed=()
+for codec_subpkg in "$TREE"/packages/*/*.subpackage.sh "$TREE"/x11-packages/*/*.subpackage.sh; do
+  [[ -f "$codec_subpkg" ]] || continue
+  grep -q '^termux_step_create_subpkg_debscripts()' "$codec_subpkg" || continue
+  if ! grep -q 'CodeC: subpackage maintainer scripts forbidden' "$codec_subpkg"; then
+    cat >> "$codec_subpkg" <<'SH'
+
+# CodeC: subpackage maintainer scripts forbidden (repository policy — no postinst,
+# no prerm, no triggers; the subpackage ships its files and nothing else).
+termux_step_create_subpkg_debscripts() { :; }
+SH
+  fi
+  if ! tail -n 1 "$codec_subpkg" | grep -qF 'termux_step_create_subpkg_debscripts() { :; }'; then
+    echo "recipe-overrides: $(basename "$codec_subpkg") stub did not land last — refusing to continue" >&2
+    exit 1
+  fi
+  codec_subpkg_stubbed+=("$(basename "$codec_subpkg" .subpackage.sh)")
+done
+if (( ${#codec_subpkg_stubbed[@]} )); then
+  echo "recipe-overrides: subpackage debscripts stubbed (no maintainer scripts): ${codec_subpkg_stubbed[*]}"
+else
+  echo "recipe-overrides: no subpackage debscripts to stub"
+fi
 for codec_stub_recipe in gh pandoc ffmpeg openjdk-17 openjdk-21 openssh glib gdk-pixbuf gdk-pixbuf-x11; do
   stub_recipe_debscripts "$TREE/packages/$codec_stub_recipe/build.sh" "$codec_stub_recipe"
 done

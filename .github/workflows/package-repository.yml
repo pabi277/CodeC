@@ -291,6 +291,15 @@ jobs:
             # from the root's beginning instead; our own resume marker still skips
             # every root that finished.
             resume=""
+            # A pool refusal is OUR gate's verdict on a pool that built: retrying
+            # rebuilds several hours of roots to reach the same refusal. k14's
+            # x86_64 leg was filed as a silent death for exactly this reason — the
+            # last line was the post-mortem listing and the refusal was 300,000
+            # lines earlier (run 53174571226).
+            if grep -aqE '^generate-repository: ERROR:' build-package-repository.log; then
+              echo "::warning::leg ${ARCH}/${GROUP}: our own repository gate refused the pool; not retrying (the fatal annotation names the package)"
+              break
+            fi
             # 137 says out of memory, and a build that was killed for memory is
             # not a build that needed another two attempts at the same width: the
             # retry halves the compiler's jobs first (k4's x86_64 died inside mc
