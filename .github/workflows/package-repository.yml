@@ -282,18 +282,28 @@ jobs:
           # previous pass finished, so a retry costs minutes, not an hour.
           attempt=0
           while (( status != 0 )) && (( attempt < 2 )); do
+            # `-c` (continue) is only safe when the pass ended inside a download:
+            # termux resumes from the step it recorded, and that is a fetch. After
+            # a SILENT death the recorded step can be the install, so resuming
+            # skips the install and massages an empty tree — k15's aarch64 leg did
+            # exactly that and then reported "No files in package." for poppler on
+            # two consecutive resumes (run 53100578658). A silent death is retried
+            # from the root's beginning instead; our own resume marker still skips
+            # every root that finished.
+            resume=""
             if grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; then
               why="a source host timed out"
+              resume=continue
             elif silent_death; then
               why="the log ended without a recipe error"
             else
               break
             fi
             attempt=$(( attempt + 1 ))
-            echo "::warning::leg ${ARCH}/${GROUP}: ${why}; retry ${attempt}/2 in 120s (resuming)"
+            echo "::warning::leg ${ARCH}/${GROUP}: ${why}; retry ${attempt}/2 in 120s (${resume:-from the root, not resuming})"
             echo "===== retry ${attempt} after ${why} ====="
             sleep 120
-            build_leg continue || status=$?
+            build_leg ${resume} || status=$?
           done
           kill "$sampler" 2>/dev/null || true
           exit "$status"
@@ -366,6 +376,15 @@ jobs:
           # from the upstream repository or built here from the pinned recipe.
           # termux downloads dependency debs when it can (termux_step_get_
           # dependencies.sh), and those debs are built for a different prefix.
+          # Three legs stopped at a random point in the very last stage with no
+          # error at all: k15's x86_64 inside termux-elf-cleaner's symbol check,
+          # k4's x86_64 inside the shebang-fix loop, k15's aarch64 inside pixman's
+          # install (runs 52941671786, 52945315709, 52950173589). A post-mortem
+          # free-memory line says nothing about the moment that has passed, so ask
+          # the kernel what it killed — and say nothing when it killed nothing, so
+          # the slot stays free for the channels that always matter.
+          emit "kernel:" bash -c "(sudo -n dmesg 2>/dev/null || dmesg 2>/dev/null) | grep -aiE 'killed process|out of memory|oom-kill' | tail -n 4"
+
           emit "sources:" bash -c "grep -aE 'Downloading |Download of .* failed, building instead|Skipping already built dependency|Force building dependency' '$log' | tail -n 24"
           # 2c. Every package this leg started, in order. A leg that dies deep in
           # a dependency chain has to show whether the library it could not find

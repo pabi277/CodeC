@@ -87,6 +87,22 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_only_a_download_death_is_resumed(self) -> None:
+        """`-c` after a silent death massages an empty tree.
+
+        k15's aarch64 leg resumed twice into poppler and reported "No files in
+        package." both times (run 53100578658): termux resumes from the step it
+        recorded, and after a silent death that step can be the install — so the
+        install is skipped and the massage finds nothing. Only the download case
+        keeps `-c`; a silent death restarts the root, and the script's own resume
+        marker still skips the roots that finished.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        retry = workflow.split('why="a source host timed out"', 1)[1].split("done", 1)[0]
+        self.assertIn("resume=continue", retry.split("elif silent_death", 1)[0])
+        self.assertNotIn("resume=continue", retry.split("elif silent_death", 1)[1].split("else", 1)[0])
+        self.assertIn("build_leg ${resume}", workflow)
+
     def test_a_download_timeout_earns_one_retry(self) -> None:
         """A source host timing out is not a recipe failure.
 
@@ -102,7 +118,8 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("retry ${attempt}/2", build)
         self.assertIn("sleep 120", build)
         self.assertEqual(build.count("build_leg || status=$?"), 1, "the first pass")
-        self.assertEqual(build.count("build_leg continue || status=$?"), 1, "and one resuming retry call site")
+        self.assertEqual(build.count("build_leg ${resume} || status=$?"), 1,
+                         "one retry call site, resuming only when the pass died in a download")
 
     def test_a_retried_leg_resumes_instead_of_rebuilding(self) -> None:
         """A retry must cost minutes, not another hour.
@@ -189,8 +206,8 @@ class FailureAnnotationTest(unittest.TestCase):
         and both arrived as a bare exit code. The old loop only retried when the
         log mentioned a download failure, so those legs were simply lost.
 
-        The retry resumes (termux -c plus the script's per-root marker) — that is
-        what keeps a deterministic failure from costing a second full build.
+        The retry stays cheap through the script's own per-root marker, and only a
+        pass that died inside a download gets termux's -c.
         """
         workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
         self.assertIn("silent_death()", workflow)
@@ -199,7 +216,12 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("error|fail|cannot|not found", silent)
         retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
         self.assertIn("silent_death", retry)
-        self.assertIn("build_leg continue", retry)
+        # The retry path is shared, but `-c` is NOT: resuming after a silent death
+        # skips the install step and massages an empty tree (k15 aarch64, run
+        # 53100578658: "No files in package." for poppler, twice).
+        self.assertIn("build_leg ${resume}", retry)
+        self.assertIn("resume=continue", retry.split("elif silent_death", 1)[0])
+        self.assertNotIn("resume=continue", retry.split("elif silent_death", 1)[1])
         script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
         self.assertIn("CODEC_CONTINUE_BUILD", script)
         self.assertIn('CONTINUE_ARGS+=("-c")', script,
@@ -240,6 +262,22 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("::error::", say)
         self.assertIn("publish-merge.log", say)
 
+    def test_a_silent_death_asks_the_kernel(self) -> None:
+        """Legs that stop in the last stage saying nothing need a witness.
+
+        k15's x86_64 inside termux-elf-cleaner's symbol check, k4's x86_64 inside
+        the shebang-fix loop, k15's aarch64 inside pixman's install (runs
+        52941671786, 52945315709, 52950173589) — every one post-mortem with 13-14
+        GB free, which says nothing about the moment it died. The failure channel
+        asks the kernel, and stays silent when there is nothing to say so it never
+        spends an annotation slot it does not need.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        self.assertIn('emit "kernel:"', workflow)
+        kernel = workflow.split('emit "kernel:"', 1)[1].split("\n", 1)[0]
+        self.assertIn("dmesg", kernel)
+        self.assertIn("out of memory", kernel)
+
     def test_the_fatal_line_names_a_runner_death(self) -> None:
         """A leg can stop without saying anything: OOM kill, full disk.
 
@@ -252,6 +290,25 @@ class FailureAnnotationTest(unittest.TestCase):
         fatal = workflow.split('emit "fatal:"', 1)[1].split("\n", 1)[0]
         for needle in ("Killed", "out of memory", "No space left"):
             self.assertIn(needle, fatal)
+
+    def test_a_retried_leg_starts_from_the_pin_not_a_patched_tree(self) -> None:
+        """Patches apply ONCE; a retry runs in the same workspace.
+
+        Run 53095693391: attempt 1 stopped for an unrelated reason, attempt 2 then
+        died with 'recipe-overrides: failed to rewrite apt sources.list block
+        (matches=0)' because that block had already been rewritten, and the leg
+        failed with neither a recipe error nor a build. The tree is restored to
+        its pin before patching again — tracked files only, so this workspace's
+        own output survives — and the marker is written after the patches land.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        block = script.split('CODEC_PATCH_MARKER="$WORK/.tree-patched-once"', 1)[1].split("touch \"$CODEC_PATCH_MARKER\"", 1)[0]
+        self.assertIn('git -C "$SRC" checkout -- .', block)
+        self.assertIn("refusing to patch twice", block, "a failed restore must not continue")
+        self.assertLess(block.index("checkout -- ."), block.index("apply-prefix.sh"),
+                        "the restore has to happen before the patches")
+        self.assertLess(block.index("apply-recipe-overrides.sh"), script.index("touch \"$CODEC_PATCH_MARKER\""),
+                        "the marker may only be written once the patches landed")
 
     def test_the_prefix_is_listed_when_a_root_fails_too(self) -> None:
         """The listing after a finished root cannot explain a root that dies.

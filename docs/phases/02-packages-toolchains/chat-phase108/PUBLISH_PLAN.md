@@ -50,6 +50,45 @@ the re-run is also the proof that the closure is complete:
 They can be dispatched in parallel waves; the clause that keeps this honest is the count gate,
 which refuses to publish a repository smaller than the one already served.
 
+## Published to the development channel
+
+| Chunk | Roots | Published by | Build run |
+|---|---|---|---|
+| K1 `k1_shell_core` | 14 | `52962523680` | `52927496460` |
+| K9 `k9_git_extras` | 6 | `52964048407` | `52927496460` |
+| K10 `k10_shellcheck` | 4 | `52965651765` | `52896401745` |
+| K2 `k2_files_compression` | 5 | `52967101170` | `52895901984` |
+| K12 `k12_go_rust_clis` | 10 | `52974754275` | `52967329305` |
+| K2 `k2_text_search` | 7 | `52976302918` | `52967329305` |
+| K16 `k16_additions` | 6 | `52981702778` | `52971771361` |
+| K6 `k6_source_intelligence` | 8 | `53093122476` | `52977891167` |
+| K10 `k10_languages_jvm` | 3 | `53093122476` | `52977891167` |
+| K7 `k7_debug_watch` | 7 | `53093922486` | `52990869505` |
+
+| K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` |
+
+**78 of the 140 roots are on the channel**, every one of them built inside this prefix under
+`-F`. The deploy is the proof: the count gate refuses to publish a repository smaller than the
+one already served, so a green publish is a grown channel.
+
+Three things stood between the merge and the first byte of the channel, and all three
+were ours, not the chunk's:
+
+* the website check pinned the packages page to the build union with `len(roots)==33` —
+  true when the union *was* the channel, false the moment Phase 108 split it into groups
+  (`633bed73`);
+* a refused publish arrived as a bare `Process completed with exit code 1`, because the
+  merge/sign/validate step wrote only to the job log (`b0ed7f98`);
+* the chunk coverage gate demanded a per-arch deb for every root, so no chunk that
+  contains an architecture-independent root could publish at all — `bash-completion` is
+  one, and it refused K1 with *"root 'bash-completion' has no aarch64 package"* even
+  though the leg was complete and `generate-repository.py` had already indexed the deb
+  through `binary-all` (`3caa79a8`).
+
+A push to any branch also cancels a *queued* publish: both workflows share the
+`codec-pages` concurrency group and GitHub keeps only the newest waiting run. Dispatch the
+publish, confirm it is `in_progress`, and only then push.
+
 ## Chunks that are green and have a run to point at
 
 | Chunk | Group | `source_run_id` | Leg durations |
@@ -88,7 +127,7 @@ K5 → K6 → K7**, then the chunks below as they turn green.
 |---|---|
 | K3 network/ssh | `libmd` — the pinned URL list was `hadrons.org` → `cdn.netbsd.org`, and both timed out inside one leg (`52916364532`: nine roots built, then `curl: (28)` at `netcat-openbsd`, retries exhausted). The list is now `deb.debian.org` first (`52934818906`); the Debian pool carries `libmd_1.1.0.orig.tar.xz` behind the same SHA-256, so a mirror that has never failed is tried first and the two slow ones are fallbacks. |
 | K4 editors | a `libmd` consumer too (`mg` → `libbsd`), so the Debian-first run `52934817365` is the test of that reorder for both chunks at once. |
-| K10 JVM heavy | all six roots built and the leg still died, so `-F` was not the fault: `pulseaudio`'s meson says `Run-time dependency sndfile found: NO (tried pkg-config)` while `libsndfile` is in the closure AND in `built:` (`52923489347`, both arches, same prefix). Making `libsndfile` an explicit root changed nothing — the hypothesis that the closure served it from the upstream repo is disproved. Callers now list `$PREFIX/lib/pkgconfig/*.pc` after every root, so the next leg says whether `sndfile.pc` exists at all instead of leaving it to be guessed. |
+| K10 JVM heavy | **a dependency cycle, not a missing file.** `libmpg123` has `TERMUX_PKG_BUILD_DEPENDS="pulseaudio"`, `libsndfile` DEPENDS `libmpg123`, and `pulseaudio` DEPENDS `libsndfile` — so the closure of `libsndfile` contains `pulseaudio` (verified offline with the pinned tree: `python3 scripts/buildorder.py packages/libsndfile` lists 92 packages, `pulseaudio` among them). On a cycle termux **downloads a prebuilt deb** instead of building the link (`termux_step_get_dependencies.sh`, "A circular dependency was found"), and those debs carry the `com.termux` prefix, so the only `libsndfile` pulseaudio ever sees is one extracted where nothing looks for it. `-F` cannot fix a cycle. The container proves the rest: after that step the prefix holds `opus.pc`, `vorbis.pc`, `ogg.pc`, `soxr.pc`, `speexdsp.pc`, `flac.pc`, `lame.pc`, `dbus-1.pc`, `glib-2.0.pc` — 313 `.pc` files — and **no `sndfile.pc`**, because `libsndfile` is the ROOT and builds last. Making `pulseaudio` a root ordered before it would put a real `sndfile.pc` in the prefix, but mpg123's own build dependency on pulseaudio then has nothing installed to build against, and `openjdk`'s closure (cups, libtiff, littlecms, libx11…) makes each attempt a multi-hour leg. Deferred on the record: five roots are not worth the runner hours the other 119 need. |
 | K15 docs/web | **all nine roots built** and our own gate refused the pool: `generate-repository: ERROR: gdk-pixbuf_2.44.8_aarch64.deb: maintainer scripts are not allowed: postinst, prerm` (`52908251752`). The policy is absolute, so `gdk-pixbuf` is now stubbed with its consequence recorded, and a sweep catches every other recipe in `packages/` and `x11-packages/` that generates maintainer scripts — this class has now cost ten built roots (gh), a K5 leg (glib) and all of K15. Re-dispatched as `52941671786`. |
 | K11 rust | x86_64: `ld.lld: error: undefined reference: LLVMInitializeM68kTarget` (`52896383680`). `rustc` asks its LLVM which backends it has and emits an init call per backend; the `llvm-config` it consults is the **host** build's, which upstream leaves at LLVM's default target set, while our `libllvm` trim builds only `AArch64;X86` on the target side (D10). The fix is to trim the host build's target list the same way — one line — but it invalidates the `llvm` group and `rust` in one go. Deferred deliberately: one root is not worth two of the longest legs in the tree while the channel still has greens to collect. |
 | K16 heavy | never finished a leg — the `imagemagick` closure is 36 deep |

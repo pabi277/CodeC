@@ -85,8 +85,29 @@ if [[ "${CODEC_USE_DOCKER:-1}" == "1" && "${CODEC_BUILD_BUILDER_IMAGE:-1}" == "1
   echo "build-package-repository: builder image: $TERMUX_BUILDER_IMAGE_NAME"
 fi
 
+# A retried leg re-runs this script in the SAME workspace, against a tree the
+# earlier attempt already patched — and every patch here is written to apply
+# exactly once, several of them failing loudly when their input has already been
+# rewritten. Run 53095693391 proved the cost: attempt 1 stopped for an unrelated
+# reason, attempt 2 then died in the override stage with
+#   recipe-overrides: failed to rewrite apt sources.list block (matches=0)
+# and the leg failed with neither a recipe error nor a build. So the tree is put
+# back on its pin before patching again: `git checkout -- .` restores tracked
+# files, which includes the `.alternatives` declarations the policy sweep removes
+# and every sed/python edit. Untracked files (this workspace's own output) are
+# left alone on purpose.
+CODEC_PATCH_MARKER="$WORK/.tree-patched-once"
+if [[ -f "$CODEC_PATCH_MARKER" ]]; then
+  echo "build-package-repository: this tree was patched by an earlier attempt — restoring the pin first"
+  if ! git -C "$SRC" checkout -- .; then
+    echo "build-package-repository: could not restore the pinned tree; refusing to patch twice" >&2
+    exit 1
+  fi
+fi
+
 "$ROOT/scripts/apply-prefix.sh" "$SRC"
 "$ROOT/scripts/apply-recipe-overrides.sh" "$SRC"
+touch "$CODEC_PATCH_MARKER"
 
 # Keep the build output limited to this architecture. The package builder will
 # still place the complete source-built dependency closure in output/.
@@ -222,5 +243,8 @@ DEB_DIR="$SRC/output"
   exit 1
 }
 
-"$ROOT/scripts/generate-repository.sh" "$DEB_DIR" "$DIST" "$ARCH"
+# The generator has to know which packages are ROOTS: an empty root is a channel
+# hole and must fail, while an empty subpackage is simply not published.
+CODEC_REPO_ROOTS="$PACKAGES" \
+  "$ROOT/scripts/generate-repository.sh" "$DEB_DIR" "$DIST" "$ARCH"
 echo "build-package-repository: wrote $DIST"

@@ -32,6 +32,33 @@ PENDING_RELEASE_WORKFLOW = (
 TEST_PASSPHRASE = "codec-test-signing-passphrase"
 
 
+def make_empty_deb(root: Path, output: Path, *, name: str = "codec-demo", arch: str = "all") -> Path:
+    """A deb with an empty data.tar.
+
+    tree-sitter-parsers_0.26_all.deb came out exactly like this and failed the
+    whole k4 pool after seven roots had built (run 53100578658).
+    """
+    package_root = root / f"{name}-empty-{arch}"
+    # No payload at all: dpkg-deb builds an empty data.tar, which is what termux
+    # produced for tree-sitter-parsers_0.26_all.deb.
+    empty_data = package_root / "data/data/com.codeci.ide/files/usr"
+    empty_data.mkdir(parents=True)
+    control = package_root / "DEBIAN"
+    control.mkdir()
+    (control / "control").write_text(
+        "Package: %s\nVersion: 0.26\nArchitecture: %s\n"
+        "Description: test CodeC subpackage\n" % (name, arch)
+    )
+    result = subprocess.run(
+        ["dpkg-deb", "--build", str(package_root), str(output)],
+        text=True,
+        capture_output=True,
+    )
+    if result.returncode:
+        raise AssertionError(result.stderr)
+    return output
+
+
 def make_deb(root: Path, output: Path, *, name: str = "codec-demo", arch: str = "aarch64", script: bool = False) -> Path:
     package_root = root / f"{name}-{arch}"
     data = package_root / "data/data/com.codeci.ide/files/usr/bin"
@@ -397,6 +424,45 @@ class RepositoryTest(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Release SHA256 mismatch", result.stderr)
+
+    def test_an_empty_subpackage_is_skipped_but_an_empty_root_is_refused(self) -> None:
+        """One empty arch-independent subpackage cost the whole k4 pool.
+
+        Run 53100578658: 'tree-sitter-parsers_0.26_all.deb: package has no payload
+        members', after all seven roots had built. An empty deb carries nothing, so
+        the generator skips it — but if that name is one of the requested roots the
+        channel would silently lose a package, so that fails instead.
+        """
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            debs = root / "debs"
+            debs.mkdir()
+            make_deb(root, debs / "codec-demo_1.0_aarch64.deb")
+            empty = make_empty_deb(root, debs / "tree-sitter-parsers_0.26_all.deb",
+                                   name="tree-sitter-parsers")
+            script = GENERATE
+            env = {"PYTHONPATH": str(SCRIPTS),
+                   "PATH": "/usr/bin:/bin"}
+            out = root / "repo-sub"
+            result = subprocess.run(
+                ["python3", str(script), str(debs), str(out), "--architectures", "aarch64"],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("skipping empty subpackage", result.stdout)
+            self.assertFalse(any("tree-sitter-parsers" in item.name for item in out.rglob("*.deb")),
+                             "the empty deb must not be published")
+            self.assertTrue(empty.exists())
+            env_roots = dict(env, CODEC_REPO_ROOTS="tree-sitter-parsers")
+            out2 = root / "repo-root"
+            result = subprocess.run(
+                ["python3", str(script), str(debs), str(out2), "--architectures", "aarch64"],
+                env=env_roots, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0, "an empty ROOT must fail")
+            self.assertIn("requested ROOT with no payload members", result.stderr)
 
     def test_rejects_maintainer_scripts(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -121,8 +121,9 @@ mirrors = (
     "\t\treturn 0\n"
     "\tfi\n"
 )
-text = text.replace(marker, mirrors + marker, 1)
-path.write_text(text)
+if "CodeC: mirrors mode" not in text:  # idempotent: a retry re-runs this
+    text = text.replace(marker, mirrors + marker, 1)
+    path.write_text(text)
 PY_PATCH
   if [[ $? != 0 ]]; then
     echo "recipe-overrides: failed to teach the downloader about mirrors" >&2
@@ -161,6 +162,42 @@ else
   echo "recipe-overrides: libmd recipe not found; skipping" >&2
 fi
 
+# fossies.org deletes old releases: libpcap-1.10.5.tar.xz answers 410 Gone now, and
+# a 410 is not a timeout, so the retry loop does not even fire — the leg just ends
+# mid-closure (run 52943647472, both arches of k3_network_ssh, 'Problem (22) The
+# requested URL returned error: 410' while whois was being built). The canonical
+# release lives at tcpdump.org and fossies mirrors it byte for byte, so the pinned
+# hash stays and mirror mode tries the origin first.
+LIBPCAP_RECIPE="$TREE/packages/libpcap/build.sh"
+if [[ -f "$LIBPCAP_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL=https://fossies\.org/linux/misc/libpcap-${TERMUX_PKG_VERSION}\.tar\.xz$' "$LIBPCAP_RECIPE"; then
+    echo "recipe-overrides: libpcap SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  if ! grep -q '^TERMUX_PKG_SHA256=84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925$' "$LIBPCAP_RECIPE"; then
+    echo "recipe-overrides: libpcap hash changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$LIBPCAP_RECIPE" <<'LIBPCAP_MIRRORS'
+
+# CodeC: tcpdump.org first — it is the release's origin and it does not expire its
+# old versions. fossies stays as the fallback it used to be the only copy of, and
+# both URLs carry the pinned hash, so a repacked tarball fails loudly.
+TERMUX_PKG_SRCURL=(
+	https://www.tcpdump.org/release/libpcap-${TERMUX_PKG_VERSION}.tar.xz
+	https://fossies.org/linux/misc/libpcap-${TERMUX_PKG_VERSION}.tar.xz
+)
+TERMUX_PKG_SHA256=(
+	84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925
+	84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925
+)
+CODEC_SRCURL_MIRRORS=true
+LIBPCAP_MIRRORS
+  echo "recipe-overrides: libpcap comes from tcpdump.org, fossies as fallback"
+else
+  echo "recipe-overrides: libpcap recipe not found; skipping" >&2
+fi
+
 # Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
 # nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
 # were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,
@@ -188,12 +225,24 @@ subs = [
     ("local retry=2", "local retry=5"),
     ("local delay=60", "local delay=180"),
 ]
+# Idempotent on purpose. This script runs once per attempt, and a leg that is
+# RETRIED re-runs it against the SAME tree — so a patch that is not idempotent is
+# a patch that makes every retry fatal. Not a theory: k15's x86_64 leg died at
+# startup with "download-patch: pinned dowloader no longer matches: --retry 5 ..."
+# (run 52990869505), because its first attempt had already widened the downloader
+# and the retry could not find the bytes it had replaced.
+widen = "\t\t--retry-all-errors # 28/7/6 included (CodeC)\n\t\t--retry-delay 20"
+if all(new in text for _, new in subs):
+    if "--retry-all-errors" not in text:
+        path.write_text(text.replace("\t\t--retry-delay 20", widen, 1))
+    sys.exit(0)
 missing = [old for old, _ in subs if old not in text]
 if missing:
     sys.exit("download-patch: pinned dowloader no longer matches: " + missing[0])
 for old, new in subs:
     text = text.replace(old, new)
-text = text.replace("		--retry-delay 20", "		--retry-all-errors # 28/7/6 included (CodeC)\n\t\t--retry-delay 20", 1)
+if "--retry-all-errors" not in text:
+    text = text.replace("\t\t--retry-delay 20", widen, 1)
 path.write_text(text)
 PY_PATCH
   if [[ $? != 0 ]]; then
@@ -683,6 +732,44 @@ LUA51_ALTERNATIVES="$TREE/packages/lua51/lua51.alternatives"
 if [[ -f "$LUA51_ALTERNATIVES" ]]; then
   rm -f "$LUA51_ALTERNATIVES"
   echo "recipe-overrides: lua51 alternatives declaration removed (no maintainer scripts)"
+fi
+
+# ... and w3m is the same shape, which the debscripts sweep above cannot see: its
+# postinst/prerm do not come from the recipe at all, they are generated from
+# `w3m.alternatives` by termux_step_create_alternatives.sh. K15 proved the cost —
+# both arches built all nine roots and the gate refused the pool on
+#   generate-repository: ERROR: w3m_0.5.6-2_aarch64.deb:
+#   maintainer scripts are not allowed: postinst, prerm
+# (run 52990869505, aarch64 leg 4h16m). So the rule is the policy, applied to the
+# file that actually generates the scripts: any `.alternatives` declaration outside
+# the five reviewed packages (coreutils, less, nano, bat, util-linux — whose
+# generated pairs the gate accepts) is removed, and every removal is named.
+# Removing it costs the alternatives symlink, never the binary: w3m still ships
+# `w3m` and `w3mimgdisplay` under their own names, which is what the card probes.
+codec_reviewed_alternatives=" coreutils less nano bat util-linux "
+codec_alternatives_removed=()
+for codec_alternatives in "$TREE"/packages/*/*.alternatives "$TREE"/x11-packages/*/*.alternatives; do
+  [[ -f "$codec_alternatives" ]] || continue
+  codec_alternatives_pkg="$(basename "$codec_alternatives" .alternatives)"
+  case "$codec_reviewed_alternatives" in
+    *" $codec_alternatives_pkg "*) continue ;;
+  esac
+  # lua51 and lua54 have their own patches, above and below this sweep: each
+  # removes its .alternatives file AND ships plain relative symlinks, and each
+  # fails loudly if the file it removes is already gone (pinned-revision drift).
+  # Removing them here first made that guard fire on our own work — the sweep
+  # deleted lua54.alternatives and the lua54 block twenty screens later refused to
+  # continue on the first run of a pristine tree.
+  case " lua51 lua54 " in
+    *" $codec_alternatives_pkg "*) continue ;;
+  esac
+  rm -f "$codec_alternatives"
+  codec_alternatives_removed+=("$codec_alternatives_pkg")
+done
+if (( ${#codec_alternatives_removed[@]} )); then
+  echo "recipe-overrides: alternatives declarations removed (no maintainer scripts): ${codec_alternatives_removed[*]}"
+else
+  echo "recipe-overrides: no additional alternatives declarations needed removing"
 fi
 
 # Every recipe that defines its OWN termux_step_create_debscripts needs the same

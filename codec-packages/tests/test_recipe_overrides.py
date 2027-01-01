@@ -1251,6 +1251,74 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertEqual(len(collapse_lines(after_ok)), 1,
                          "the collapse must come after the last failure, not before it")
 
+    def test_every_patch_survives_being_run_twice(self) -> None:
+        """A retried leg re-runs this script against a tree it already patched.
+
+        k15's x86_64 leg died at startup on 'download-patch: pinned dowloader no
+        longer matches: --retry 5 ...' (run 52990869505) because its first attempt
+        had already widened the downloader: the guard looked for the bytes the
+        patch replaces and they were gone. Every patch here is therefore either
+        keyed on its own output or refuses to re-apply silently.
+        """
+        text = self.SCRIPT.read_text()
+        patience = text.split("TERMUX_DOWNLOAD=", 1)[1].split("\nPY_PATCH\n", 1)[0]
+        self.assertIn("if all(new in text for _, new in subs):", patience,
+                      "the patience patch must recognise its own output")
+        self.assertIn("sys.exit(0)", patience)
+        mirrors = text.split("TERMUX_GET_SOURCE=", 1)[1].split("\nPY_PATCH\n", 1)[0]
+        self.assertIn('if "CodeC: mirrors mode" not in text', mirrors,
+                      "the mirrors patch must not insert itself twice")
+
+    def test_the_alternatives_sweep_leaves_the_lua_cases_alone(self) -> None:
+        """lua51 and lua54 have dedicated patches, and both fail loudly if the file
+        they remove is already gone.
+
+        The sweep ran between them and deleted lua54.alternatives first, so the
+        lua54 block — twenty screens later — refused to continue on a pristine
+        tree. Caught by running the real override stage against the pinned tree
+        locally: rc=1 on the first run, rc=0 once the sweep skipped those two.
+        """
+        text = self.SCRIPT.read_text()
+        sweep = text.split('codec_reviewed_alternatives="', 1)[1].split("fi\n", 1)[0]
+        self.assertIn('case " lua51 lua54 " in', sweep)
+        self.assertIn("*\" $codec_alternatives_pkg \"*) continue ;;", sweep)
+
+    def test_a_recipe_alternatives_file_generates_scripts_too(self) -> None:
+        """The policy has to be enforced where the scripts actually come from.
+
+        w3m's postinst/prerm are not in its recipe: termux_step_create_alternatives
+        .sh generates them from `w3m.alternatives`, so the debscripts sweep cannot
+        see them. Both K15 legs built all nine roots and the gate then refused the
+        pool over w3m (run 52990869505, aarch64 4h16m). Any `.alternatives`
+        declaration outside the five reviewed packages is removed, and named in the
+        log — the binary keeps its own name, only the symlink goes.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("codec_reviewed_alternatives=", 1)[1].split("fi\n", 1)[0]
+        self.assertIn("coreutils less nano bat util-linux", section)
+        self.assertIn("x11-packages", section)
+        self.assertIn('rm -f "$codec_alternatives"', section)
+        self.assertIn("codec_alternatives_removed", section, "every removal must be named")
+
+    def test_libpcap_comes_from_its_origin_not_the_expiring_mirror(self) -> None:
+        """A 410 is not a timeout, so the retry loop never fires.
+
+        The pinned fossies.org URL had its release deleted, and both k3 legs ended
+        mid-closure on 'Problem (22) The requested URL returned error: 410' while
+        whois was building (run 52943647472). tcpdump.org is the release's origin
+        and fossies mirrors it byte for byte, so the pinned hash is unchanged and
+        mirror mode tries the origin first.
+        """
+        text = self.SCRIPT.read_text()
+        section = text.split("LIBPCAP_RECIPE=", 1)[1]
+        self.assertIn("fossies\\.org/linux/misc/libpcap-", section, "the guard names the pinned host")
+        self.assertIn("84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925", section)
+        self.assertLess(section.index("www.tcpdump.org/release/libpcap-"),
+                        section.index("fossies.org/linux/misc/libpcap-"))
+        self.assertEqual(section.count("84fa89ac6d303028c1c5b754abff77224f45eca0a94eb1a34ff0aa9ceece3925"), 3,
+                         "guard, plus both URLs carry the one hash")
+        self.assertIn("CODEC_SRCURL_MIRRORS=true", section)
+
     def test_krb5_moves_to_the_canonical_mit_site(self) -> None:
         """kerberos.org is an alias; web.mit.edu is the tree behind it.
 
