@@ -754,6 +754,15 @@ for codec_alternatives in "$TREE"/packages/*/*.alternatives "$TREE"/x11-packages
   case "$codec_reviewed_alternatives" in
     *" $codec_alternatives_pkg "*) continue ;;
   esac
+  # lua51 and lua54 have their own patches, above and below this sweep: each
+  # removes its .alternatives file AND ships plain relative symlinks, and each
+  # fails loudly if the file it removes is already gone (pinned-revision drift).
+  # Removing them here first made that guard fire on our own work — the sweep
+  # deleted lua54.alternatives and the lua54 block twenty screens later refused to
+  # continue on the first run of a pristine tree.
+  case " lua51 lua54 " in
+    *" $codec_alternatives_pkg "*) continue ;;
+  esac
   rm -f "$codec_alternatives"
   codec_alternatives_removed+=("$codec_alternatives_pkg")
 done

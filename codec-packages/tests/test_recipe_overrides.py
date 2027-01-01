@@ -1269,6 +1269,20 @@ class RecipeDebscriptsStubTest(unittest.TestCase):
         self.assertIn('if "CodeC: mirrors mode" not in text', mirrors,
                       "the mirrors patch must not insert itself twice")
 
+    def test_the_alternatives_sweep_leaves_the_lua_cases_alone(self) -> None:
+        """lua51 and lua54 have dedicated patches, and both fail loudly if the file
+        they remove is already gone.
+
+        The sweep ran between them and deleted lua54.alternatives first, so the
+        lua54 block — twenty screens later — refused to continue on a pristine
+        tree. Caught by running the real override stage against the pinned tree
+        locally: rc=1 on the first run, rc=0 once the sweep skipped those two.
+        """
+        text = self.SCRIPT.read_text()
+        sweep = text.split('codec_reviewed_alternatives="', 1)[1].split("fi\n", 1)[0]
+        self.assertIn('case " lua51 lua54 " in', sweep)
+        self.assertIn("*\" $codec_alternatives_pkg \"*) continue ;;", sweep)
+
     def test_a_recipe_alternatives_file_generates_scripts_too(self) -> None:
         """The policy has to be enforced where the scripts actually come from.
 
