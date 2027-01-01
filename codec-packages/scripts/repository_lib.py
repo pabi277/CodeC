@@ -106,12 +106,20 @@ def _safe_relative(path: str, *, package: Path) -> str:
     return posixpath.normpath(raw)
 
 
-def validate_payload(path: Path) -> List[str]:
+def validate_payload(
+    path: Path, allow_empty: bool = False, name: str = ""
+) -> List[str]:
     members: List[str] = []
+    # Directories are not payload: a deb that carries only empty directories
+    # installs nothing, which is exactly the case tree-sitter-parsers_0.26_all.deb
+    # hit (run 53100578658).
+    entries = 0
     output = run("dpkg-deb", "--contents", str(path))
     prefix = CODEC_PREFIX
     for line in output.splitlines():
         member, target = _payload_line(line)
+        if not line.lstrip().startswith("d"):
+            entries += 1
         if member in {"./", "."}:
             continue
         relative = _safe_relative(member, package=path)
@@ -135,8 +143,16 @@ def validate_payload(path: Path) -> List[str]:
                     f"{path.name}: symlink escapes CodeC prefix: {member} -> {target}"
                 )
         members.append(relative)
-    if not members:
-        raise PackageError(f"{path.name}: package has no payload members")
+    if not members or entries == 0:
+        # An arch-independent SUBPACKAGE can legitimately be empty: tree-sitter-
+        # parsers_0.26_all.deb was, and it failed the whole k4 pool after seven
+        # roots had built (run 53100578658). An empty deb carries nothing, so it
+        # is skipped by the generator — but an empty ROOT would silently drop a
+        # package from the channel, so the generator refuses that one and this
+        # function only lifts the check for callers that pass allow_empty.
+        if not allow_empty:
+            raise PackageError(f"{path.name}: package has no payload members")
+        return []
     return members
 
 
@@ -251,7 +267,11 @@ def validate_control_scripts(path: Path, package_name: str) -> None:
         for script_name in scripts:
             _validate_alternatives_script(control_dir / script_name, package_name, script_name)
 
-def inspect_package(path: Path, allowed_arches: Iterable[str] = SUPPORTED_ARCHES) -> Dict:
+def inspect_package(
+    path: Path,
+    allowed_arches: Iterable[str] = SUPPORTED_ARCHES,
+    allow_empty: bool = False,
+) -> Dict:
     if not path.is_file() or path.suffix != ".deb":
         raise PackageError(f"not a .deb file: {path}")
     blob = path.read_bytes()
@@ -269,9 +289,10 @@ def inspect_package(path: Path, allowed_arches: Iterable[str] = SUPPORTED_ARCHES
         raise PackageError(
             f"{path.name}: architecture {architecture!r} is not one of {sorted(allowed)}"
         )
-    validate_payload(path)
+    members = validate_payload(path, allow_empty=allow_empty, name=fields["Package"].strip())
     validate_control_scripts(path, fields["Package"].strip())
     return {
+        "empty": not members,
         "name": fields["Package"].strip(),
         "version": fields["Version"].strip(),
         "architecture": architecture,

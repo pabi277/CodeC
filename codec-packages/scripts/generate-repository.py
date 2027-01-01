@@ -68,10 +68,24 @@ def build(args: argparse.Namespace) -> None:
     if not debs:
         raise PackageError(f"no .deb files found under {args.input}")
 
+    # Roots are the packages this repository promises. An empty SUBPACKAGE deb is
+    # skipped (it carries nothing: tree-sitter-parsers_0.26_all.deb, run
+    # 53100578658), but an empty ROOT means a package silently missing from the
+    # channel, which the coverage gate would then have to catch — so it is refused
+    # here, by name, where the reason is obvious.
+    roots = {token for token in os.environ.get("CODEC_REPO_ROOTS", "").split() if token}
     records = []
     seen = set()
     for deb in debs:
-        record = inspect_package(deb, SUPPORTED_ARCHES)
+        record = inspect_package(deb, SUPPORTED_ARCHES, allow_empty=True)
+        if record["empty"]:
+            if record["name"] in roots:
+                raise PackageError(
+                    f"{deb.name}: this is a requested ROOT with no payload members — "
+                    "an empty root would disappear from the channel"
+                )
+            print(f"generate-repository: skipping empty subpackage {deb.name}")
+            continue
         key = (record["name"], record["architecture"])
         if key in seen:
             raise PackageError(f"duplicate package/architecture: {key[0]} {key[1]}")

@@ -87,6 +87,22 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_only_a_download_death_is_resumed(self) -> None:
+        """`-c` after a silent death massages an empty tree.
+
+        k15's aarch64 leg resumed twice into poppler and reported "No files in
+        package." both times (run 53100578658): termux resumes from the step it
+        recorded, and after a silent death that step can be the install — so the
+        install is skipped and the massage finds nothing. Only the download case
+        keeps `-c`; a silent death restarts the root, and the script's own resume
+        marker still skips the roots that finished.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        retry = workflow.split('why="a source host timed out"', 1)[1].split("done", 1)[0]
+        self.assertIn("resume=continue", retry.split("elif silent_death", 1)[0])
+        self.assertNotIn("resume=continue", retry.split("elif silent_death", 1)[1].split("else", 1)[0])
+        self.assertIn("build_leg ${resume}", workflow)
+
     def test_a_download_timeout_earns_one_retry(self) -> None:
         """A source host timing out is not a recipe failure.
 
@@ -102,7 +118,8 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("retry ${attempt}/2", build)
         self.assertIn("sleep 120", build)
         self.assertEqual(build.count("build_leg || status=$?"), 1, "the first pass")
-        self.assertEqual(build.count("build_leg continue || status=$?"), 1, "and one resuming retry call site")
+        self.assertEqual(build.count("build_leg ${resume} || status=$?"), 1,
+                         "one retry call site, resuming only when the pass died in a download")
 
     def test_a_retried_leg_resumes_instead_of_rebuilding(self) -> None:
         """A retry must cost minutes, not another hour.
@@ -189,8 +206,8 @@ class FailureAnnotationTest(unittest.TestCase):
         and both arrived as a bare exit code. The old loop only retried when the
         log mentioned a download failure, so those legs were simply lost.
 
-        The retry resumes (termux -c plus the script's per-root marker) — that is
-        what keeps a deterministic failure from costing a second full build.
+        The retry stays cheap through the script's own per-root marker, and only a
+        pass that died inside a download gets termux's -c.
         """
         workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
         self.assertIn("silent_death()", workflow)
@@ -199,7 +216,12 @@ class FailureAnnotationTest(unittest.TestCase):
         self.assertIn("error|fail|cannot|not found", silent)
         retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
         self.assertIn("silent_death", retry)
-        self.assertIn("build_leg continue", retry)
+        # The retry path is shared, but `-c` is NOT: resuming after a silent death
+        # skips the install step and massages an empty tree (k15 aarch64, run
+        # 53100578658: "No files in package." for poppler, twice).
+        self.assertIn("build_leg ${resume}", retry)
+        self.assertIn("resume=continue", retry.split("elif silent_death", 1)[0])
+        self.assertNotIn("resume=continue", retry.split("elif silent_death", 1)[1])
         script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
         self.assertIn("CODEC_CONTINUE_BUILD", script)
         self.assertIn('CONTINUE_ARGS+=("-c")', script,

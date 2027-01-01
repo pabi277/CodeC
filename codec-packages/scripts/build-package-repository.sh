@@ -243,5 +243,8 @@ DEB_DIR="$SRC/output"
   exit 1
 }
 
-"$ROOT/scripts/generate-repository.sh" "$DEB_DIR" "$DIST" "$ARCH"
+# The generator has to know which packages are ROOTS: an empty root is a channel
+# hole and must fail, while an empty subpackage is simply not published.
+CODEC_REPO_ROOTS="$PACKAGES" \
+  "$ROOT/scripts/generate-repository.sh" "$DEB_DIR" "$DIST" "$ARCH"
 echo "build-package-repository: wrote $DIST"
