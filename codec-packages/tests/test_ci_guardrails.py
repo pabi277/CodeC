@@ -87,6 +87,24 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_an_out_of_memory_death_halves_the_compiler_jobs(self) -> None:
+        """A silent death is a memory death until the exit status says otherwise.
+
+        The container's exit status is now the last line our script prints, so a
+        137 is readable: k4's x86_64 stopped inside mc twice with no error and no
+        OOM line from dmesg (run 53112560869), and k14's both arches stopped
+        inside libwebp (53106266542). The retry narrows the build instead of
+        repeating it at the same width, which is the only thing a killed compiler
+        responds to.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
+        self.assertIn("exited 137", retry)
+        self.assertIn("TERMUX_PKG_MAKE_PROCESSES=2", retry)
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('echo "CodeC: $package for $ARCH exited $status"', script)
+        self.assertIn('[[ "$status" == 137 ]]', script)
+
     def test_only_a_download_death_is_resumed(self) -> None:
         """`-c` after a silent death massages an empty tree.
 

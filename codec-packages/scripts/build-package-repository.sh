@@ -207,6 +207,7 @@ fi
 
 build_one() {
   local package="$1"
+  local status=0
   CODEC_CURRENT_ROOT="$package"
   # The banner is what makes a failed leg name the package it died on: the tail
   # of the build log is otherwise an anonymous wall of compiler output, and the
@@ -219,12 +220,29 @@ build_one() {
     fi
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
-        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package")
-    list_pkgconfig "$package"
+        ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package") \
+      || status=$?
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
-    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package")
+    (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package") \
+      || status=$?
   fi
+  # A leg that stops without printing anything is a leg we cannot explain, and
+  # four of them have now cost hours: k15's x86_64 inside the symbol check, k4's
+  # x86_64 twice inside mc, k14's both arches inside libwebp (runs 52941671786,
+  # 53112560869, 53106266542). The container's exit status is the one fact the
+  # build log cannot lose, so it is printed as a line of its own — 137 means the
+  # kernel's OOM killer took it, 143 SIGTERM, anything else a real recipe error
+  # that the log will also have shown.
+  if [[ "$status" != 0 ]]; then
+    echo "CodeC: $package for $ARCH exited $status"
+    if [[ "$status" == 137 ]]; then
+      echo "CodeC: 137 is SIGKILL — the container was killed (out of memory), not a recipe error"
+      free -m | sed 's/^/CodeC: memory /' || true
+    fi
+    return "$status"
+  fi
+  list_pkgconfig "$package"
 }
 
 for package in $PACKAGES; do

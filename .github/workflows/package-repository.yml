@@ -291,7 +291,14 @@ jobs:
             # from the root's beginning instead; our own resume marker still skips
             # every root that finished.
             resume=""
-            if grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; then
+            # 137 says out of memory, and a build that was killed for memory is
+            # not a build that needed another two attempts at the same width: the
+            # retry halves the compiler's jobs first (k4's x86_64 died inside mc
+            # twice with no error, k14's both arches inside libwebp).
+            if grep -aqE '^CodeC: .* exited 137' build-package-repository.log; then
+              why="the container was killed for memory (exit 137)"
+              export TERMUX_DOCKER_EXEC_EXTRA_ARGS="${TERMUX_DOCKER_EXEC_EXTRA_ARGS:-} -e TERMUX_PKG_MAKE_PROCESSES=2"
+            elif grep -aqE 'Failed to download|curl: \(28\)' build-package-repository.log; then
               why="a source host timed out"
               resume=continue
             elif silent_death; then
