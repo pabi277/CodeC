@@ -80,6 +80,26 @@ run `52798898826`).
     now `-F`: the closure is built here, from the pinned recipes, into this prefix — slower, and
     the only way a published chunk can hold a complete dependency graph.
 
+11. **A retried leg re-patched a patched tree** — every patch in the override stage is written to
+    apply exactly once, and several fail loudly when their input has already been rewritten. A
+    retry re-runs the script in the same workspace, so attempt 2 died with
+    `failed to rewrite apt sources.list block (matches=0)` and the leg failed with neither a
+    recipe error nor a build (`53095693391`, every aarch64 leg). The tree is now put back on its
+    pin with `git checkout -- .` before patching again — tracked files only, so the workspace's
+    own output survives — and each patch that must stay keyed on its own output is
+    (`53097714813`).
+12. **w3m's maintainer scripts are not in its recipe** — they are generated from
+    `w3m.alternatives` by `termux_step_create_alternatives.sh`, which the debscripts sweep cannot
+    see. K15 built all nine roots twice and the gate refused the pool over
+    `postinst, prerm` (`52990869505`, aarch64 leg 4h16m). Any `.alternatives` declaration outside
+    the five reviewed packages is removed and named — except `lua51`/`lua54`, which have
+    dedicated patches that remove the file *and* ship plain symlinks and fail loudly if it is
+    already gone; the sweep deleted lua54's and the lua54 block refused to continue, which only
+    showed up by running the override stage against the pinned tree locally.
+13. **fossies.org expires its releases** — `libpcap-1.10.5.tar.xz` answers `410 Gone`, and a 410
+    is not a timeout, so the retry loop never fired; both k3 legs ended mid-closure
+    (`52943647472`). tcpdump.org is the release's origin, same pinned hash, tried first.
+
 ### What is still red, and what each needs
 
 * **`k10_jvm_heavy`** (`openjdk-17`, `openjdk-21`, `kotlin`, `plantuml`) — pulseaudio's meson
