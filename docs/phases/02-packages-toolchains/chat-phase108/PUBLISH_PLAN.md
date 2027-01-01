@@ -64,11 +64,15 @@ which refuses to publish a repository smaller than the one already served.
 | K6 `k6_source_intelligence` | 8 | `53093122476` | `52977891167` |
 | K10 `k10_languages_jvm` | 3 | `53093122476` | `52977891167` |
 | K7 `k7_debug_watch` | 7 | `53093922486` | `52990869505` |
-
 | K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` |
 | K8 `k8_archives_disks` | 6 | `53127846928` | `53106266542` |
 
-**84 of the 140 roots are on the channel**, every one of them built inside this prefix under
+**82 of the 140 roots are on the channel** — the sum of the rows above, which is the only
+number that can be checked without the served index (the sandbox cannot reach
+`pabi277.github.io`, so the deploy is taken on the count gate's word: it refuses to publish a
+repository smaller than the one already served). The earlier "78" and "84" were running
+totals written from memory between publishes; this table is the record, so the total is its
+sum., every one of them built inside this prefix under
 `-F`. The deploy is the proof: the count gate refuses to publish a repository smaller than the
 one already served, so a green publish is a grown channel.
 
