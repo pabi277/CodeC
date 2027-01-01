@@ -61,8 +61,11 @@ which refuses to publish a repository smaller than the one already served.
 | K12 `k12_go_rust_clis` | 10 | `52974754275` | `52967329305` |
 | K2 `k2_text_search` | 7 | `52976302918` | `52967329305` |
 | K16 `k16_additions` | 6 | `52981702778` | `52971771361` |
+| K6 `k6_source_intelligence` | 8 | `53093122476` | `52977891167` |
+| K10 `k10_languages_jvm` | 3 | `53093122476` | `52977891167` |
+| K7 `k7_debug_watch` | 7 | `53093922486` | `52990869505` |
 
-**52 of the 140 roots are on the channel**, every one of them built inside this prefix under
+**70 of the 140 roots are on the channel**, every one of them built inside this prefix under
 `-F`. The deploy is the proof: the count gate refuses to publish a repository smaller than the
 one already served, so a green publish is a grown channel.
 
