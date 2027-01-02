@@ -32,6 +32,10 @@ def get_pkg_script() -> str:
     script = script.replace("${PACKAGE_REPOSITORY_BASE_URL}", "https://packages.codec.dev/apt")
     script = script.replace("${PACKAGE_REPOSITORY_LEGACY_URL}", "https://pabi277.github.io/CodeC/dev")
     script = script.replace(
+        "${PACKAGE_REPOSITORY_RELEASES_URL}", "https://github.com/pabi277/CodeC/releases/download"
+    )
+    script = script.replace("${PACKAGE_REPOSITORY_RELEASES_TAG_PREFIX}", "apt")
+    script = script.replace(
         '${PACKAGE_REPOSITORY_FAMILIES.joinToString(" ")}',
         "core tools net langs text gui media docs",
     )

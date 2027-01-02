@@ -40,8 +40,20 @@ object ShellEnvironment {
      */
     const val PACKAGE_REPOSITORY_BASE_URL = "https://packages.codec.dev/apt"
     const val PACKAGE_REPOSITORY_CORE_URL = "$PACKAGE_REPOSITORY_BASE_URL/core"
+    /**
+     * The card-free channel: one GitHub release per family, a flat tree inside it.
+     *
+     * An object store needs a payment method before it will switch on, and this
+     * project does not have one, so the same signed families are also published as
+     * releases — `<this>/apt-core`, `<this>/apt-tools`, … — where release assets
+     * live in one flat name space and apt reads them as `deb <url> ./`.
+     */
+    const val PACKAGE_REPOSITORY_RELEASES_URL = "https://github.com/pabi277/CodeC/releases/download"
+    const val PACKAGE_REPOSITORY_RELEASES_TAG_PREFIX = "apt"
     /** The pre-split tree, still served while a device has not migrated yet. */
     const val PACKAGE_REPOSITORY_LEGACY_URL = "https://pabi277.github.io/CodeC/dev"
+    /** Transports, in the order they are tried: store, then releases, then legacy. */
+    val PACKAGE_REPOSITORY_TRANSPORTS = listOf("store", "releases", "legacy")
     /**
      * The old single-tree URL. Kept as the name the rest of the app and the trust
      * screen already use, because a device that has never reached the store still
@@ -81,6 +93,26 @@ object ShellEnvironment {
         if (layoutFile(prefix).let { it.isFile && it.readText().trim() == "legacy" }) "legacy" else "families"
 
     /**
+     * Where this device actually reached the channel last time: `store`, `releases`
+     * or `legacy`. The pkg frontend probes them in that order and records the one
+     * that answered, which is why switching the channel to an object store later
+     * needs no app release — the next `pkg update` simply finds it first.
+     */
+    fun repositoryTransport(prefix: File): String {
+        val stored = layoutFile(prefix).let { if (it.isFile) it.readText().trim() else "" }
+        // `families` is what the first build of this code wrote; treat it as store.
+        val normalized = if (stored == "families") "store" else stored
+        return if (normalized in PACKAGE_REPOSITORY_TRANSPORTS) normalized else "store"
+    }
+
+    /** The URL of one family on the transport this device is on. */
+    fun familyUrl(prefix: File, family: String): String = when (repositoryTransport(prefix)) {
+        "releases" -> "$PACKAGE_REPOSITORY_RELEASES_URL/$PACKAGE_REPOSITORY_RELEASES_TAG_PREFIX-$family"
+        "legacy" -> PACKAGE_REPOSITORY_LEGACY_URL
+        else -> "$PACKAGE_REPOSITORY_BASE_URL/$family"
+    }
+
+    /**
      * Families this device installs from. `core` until the user adds another one
      * with `pkg family add <name>`; unknown names are ignored rather than sent
      * to a 404.
@@ -97,9 +129,22 @@ object ShellEnvironment {
     }
 
     /** Every `deb` URL the device would install from right now, in order. */
-    fun repositoryUrls(prefix: File): List<String> = when (repositoryLayout(prefix)) {
+    fun repositoryUrls(prefix: File): List<String> = when (repositoryTransport(prefix)) {
         "legacy" -> listOf(PACKAGE_REPOSITORY_LEGACY_URL)
-        else -> enabledFamilies(prefix).map { "$PACKAGE_REPOSITORY_BASE_URL/$it" }
+        else -> enabledFamilies(prefix).map { familyUrl(prefix, it) }
+    }
+
+    /** The `deb` line apt is given for one URL on the current transport. */
+    fun sourcesLine(prefix: File, url: String): String {
+        val options = "[signed-by=${prefix.absolutePath}/etc/apt/keyrings/$PACKAGE_REPOSITORY_KEYRING]"
+        // A flat repository (a GitHub release) has no suite and no component: apt
+        // selects it with `./`, which is what tells it to look for Packages, Release
+        // and InRelease in the same directory as the debs.
+        return if (repositoryTransport(prefix) == "releases") {
+            "deb $options $url ./"
+        } else {
+            "deb $options $url $PACKAGE_REPOSITORY_SUITE $PACKAGE_REPOSITORY_COMPONENT"
+        }
     }
 
     private fun packageStateDir(prefix: File): File = File(prefix, "var/lib/codec-pkg")
@@ -112,7 +157,7 @@ object ShellEnvironment {
         val isUserland = hasRealUserland(prefix)
         val arch = UserlandManifest.archNameForAbis(Build.SUPPORTED_ABIS ?: emptyArray())
         val urls = repositoryUrls(prefix)
-        val families = if (repositoryLayout(prefix) == "legacy") emptyList() else enabledFamilies(prefix)
+        val families = if (repositoryTransport(prefix) == "legacy") emptyList() else enabledFamilies(prefix)
         return RepositoryTrustInfo(
             channelName = "Development ($PACKAGE_REPOSITORY_SUITE/$PACKAGE_REPOSITORY_COMPONENT" +
                 (if (families.isEmpty()) "" else ", ${families.joinToString("+")}") + ")",
@@ -292,6 +337,8 @@ object ShellEnvironment {
         # A device that has not migrated yet still updates from the old single
         # tree, so the layout is remembered in ${'$'}STATE/layout.
         REPOSITORY_BASE="${PACKAGE_REPOSITORY_BASE_URL}"
+        RELEASES_BASE="${PACKAGE_REPOSITORY_RELEASES_URL}"
+        RELEASE_TAG_PREFIX="${PACKAGE_REPOSITORY_RELEASES_TAG_PREFIX}"
         LEGACY_REPOSITORY="${PACKAGE_REPOSITORY_LEGACY_URL}"
         ALL_FAMILIES="${PACKAGE_REPOSITORY_FAMILIES.joinToString(" ")}"
         SUITE="${PACKAGE_REPOSITORY_SUITE}"
@@ -310,11 +357,34 @@ object ShellEnvironment {
           exit 1
         }
 
+        # Three ways the same signed channel is served, in the order they are
+        # tried: an object store (families under /apt), a GitHub release per family
+        # (flat trees, no payment method needed), and the old single tree. The one
+        # that answered last time is remembered, but the order above decides: when
+        # a store appears, the next update finds it first and moves the device.
         layout() {
           _layout="${'$'}(cat "${'$'}LAYOUT_FILE" 2>/dev/null || true)"
           case "${'$'}_layout" in
-            legacy) printf '%s\n' legacy ;;
-            *) printf '%s\n' families ;;
+            releases|legacy) printf '%s\n' "${'$'}_layout" ;;
+            families|store) printf '%s\n' store ;;
+            *) printf '%s\n' store ;;
+          esac
+        }
+
+        # The URL of one family on a named transport.
+        url_on() {
+          case "${'$'}1" in
+            releases) printf '%s\n' "${'$'}RELEASES_BASE/${'$'}{RELEASE_TAG_PREFIX}-${'$'}2" ;;
+            legacy) printf '%s\n' "${'$'}LEGACY_REPOSITORY" ;;
+            *) printf '%s\n' "${'$'}REPOSITORY_BASE/${'$'}2" ;;
+          esac
+        }
+
+        # Where that transport keeps its signed index.
+        index_url() {
+          case "${'$'}1" in
+            releases) printf '%s\n' "${'$'}2/InRelease" ;;
+            *) printf '%s\n' "${'$'}2/dists/${'$'}SUITE/InRelease" ;;
           esac
         }
 
@@ -352,7 +422,7 @@ object ShellEnvironment {
             return 0
           fi
           for _family in ${'$'}(enabled_families); do
-            printf '%s\n' "${'$'}REPOSITORY_BASE/${'$'}_family"
+            url_on "${'$'}(layout)" "${'$'}_family"
           done
         }
 
@@ -360,8 +430,18 @@ object ShellEnvironment {
           # Only this file is supplied to apt. sourceparts=- prevents a stale
           # sources.list.d from mixing another repository into the transaction.
           : > "${'$'}SOURCES" || error "cannot write ${'$'}SOURCES"
+          _options="[signed-by=${'$'}CANON_PREFIX/etc/apt/keyrings/${PACKAGE_REPOSITORY_KEYRING}]"
           for _url in ${'$'}(repository_urls); do
-            printf '%s\n' "deb [signed-by=${'$'}CANON_PREFIX/etc/apt/keyrings/${PACKAGE_REPOSITORY_KEYRING}] ${'$'}_url ${'$'}SUITE ${'$'}COMPONENT" >> "${'$'}SOURCES"
+            case "${'$'}(layout)" in
+              releases)
+                # A flat repository (a release asset has no directories) is
+                # selected with './': apt finds Packages and Release beside the debs.
+                printf '%s\n' "deb ${'$'}_options ${'$'}_url ./" >> "${'$'}SOURCES"
+                ;;
+              *)
+                printf '%s\n' "deb ${'$'}_options ${'$'}_url ${'$'}SUITE ${'$'}COMPONENT" >> "${'$'}SOURCES"
+                ;;
+            esac
           done
           [ -s "${'$'}SOURCES" ] || error "no CodeC repository is enabled"
         }
@@ -371,12 +451,13 @@ object ShellEnvironment {
         fetch_metadata() {
           dest="${'$'}1"
           url="${'$'}2"
+          _limit="${'$'}{3:-120}"
           if [ -x "${'$'}PREFIX/bin/curl" ]; then
-            "${'$'}PREFIX/bin/curl" -fsSL --max-time 120 -o "${'$'}dest" "${'$'}url"
+            "${'$'}PREFIX/bin/curl" -fsSL --max-time "${'$'}_limit" -o "${'$'}dest" "${'$'}url"
           elif [ -x "${'$'}PREFIX/bin/python3" ]; then
             "${'$'}PREFIX/bin/python3" -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' "${'$'}url" "${'$'}dest"
           elif [ -x "${'$'}PREFIX/bin/wget" ]; then
-            "${'$'}PREFIX/bin/wget" -q -O "${'$'}dest" "${'$'}url"
+            "${'$'}PREFIX/bin/wget" -q -T "${'$'}_limit" -O "${'$'}dest" "${'$'}url"
           else
             return 1
           fi
@@ -568,16 +649,20 @@ object ShellEnvironment {
           #
           # Every enabled family is verified: a user who adds `net` trusts a
           # second signed tree, and "it worked for core" is not a check of it.
-          _probe=""
-          for _probe in ${'$'}(repository_urls); do break; done
-          if [ -z "${'$'}_probe" ] || ! fetch_metadata /dev/null "${'$'}_probe/dists/${'$'}SUITE/InRelease" 2>/dev/null; then
-            # The channel has not moved to the store yet, or has just moved off
-            # the old tree: try the other layout once and remember what answered.
-            if [ "${'$'}(layout)" = legacy ]; then
-              set_layout families
-            else
-              set_layout legacy
+          # Which transport answers? Store first, then the release, then the old
+          # single tree: that order is what moves a device to the object store by
+          # itself the day one exists, with no app release and no user action.
+          _chosen=""
+          for _candidate in store releases legacy; do
+            _probe="${'$'}(url_on "${'$'}_candidate" core)"
+            if fetch_metadata /dev/null "${'$'}(index_url "${'$'}_candidate" "${'$'}_probe")" 20 2>/dev/null; then
+              _chosen="${'$'}_candidate"
+              break
             fi
+          done
+          if [ -n "${'$'}_chosen" ] && [ "${'$'}_chosen" != "${'$'}(layout)" ]; then
+            echo "pkg: the channel answered on the ${'$'}_chosen transport"
+            set_layout "${'$'}_chosen"
             write_sources
           fi
           _first=1
@@ -1089,16 +1174,21 @@ HELP
                   esac
                 done
                 printf '%s\n' "${'$'}_current" > "${'$'}FAMILIES_FILE" || error "cannot write ${'$'}FAMILIES_FILE"
-                set_layout families
+                # Switching a family on is a deliberate move to the family layout:
+                # the old single tree has all of them already.
+                set_layout store
                 write_sources
                 printf 'pkg: enabled families:%s\n' "${'$'}_current"
                 # Fetch the new family's index now: otherwise apt answers the very
                 # next install with "Unable to locate package" although the family
                 # is enabled, which looks like a broken channel.
-                if verify_release_signature && friendly_apt apt_get update; then
+                # A subshell, because the signature preflight fails with exit 1: without it
+                # an offline device would "fail" a command that has already enabled the
+                # family it asked for.
+                if ( verify_release_signature && friendly_apt apt_get update ); then
                   printf 'pkg: index refreshed\n'
                 else
-                  printf 'pkg: index not refreshed (offline?); run "pkg update" when the network is back\n' >&2
+                  printf 'pkg: index not refreshed (offline?); run: pkg update\n' >&2
                 fi
                 ;;
               remove|disable)

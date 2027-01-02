@@ -152,7 +152,10 @@ class WorkflowSwitchTest(unittest.TestCase):
         publish = self.WORKFLOWS["publish"].read_text()
         store_step = publish.split("id: store")[1].split("- name:")[0]
         self.assertIn("CODEC_APT_PUBLIC_URL", store_step, "the switch must require the public URL, not just the secrets")
-        self.assertIn('echo "split=false"', store_step, "a partial store must fall back to the Pages tree")
+        self.assertIn('echo "channel=pages"', store_step, "a partial store must fall back to the Pages tree")
+        self.assertIn('echo "channel=store"', store_step, "a complete store selects the pool tree")
+        self.assertIn('echo "channel=releases"', store_step, "one GitHub release per family selects the flat tree")
+        self.assertIn('echo "flat=true"', store_step, "a release asset has no subdirectories, so the tree is flat")
 
     def test_the_pages_artifact_never_gets_a_split_tree_back(self) -> None:
         """`--external` refuses dev/ and keys/, so the publish job must remove both."""
@@ -165,8 +168,13 @@ class WorkflowSwitchTest(unittest.TestCase):
         """An unconfigured store must not upload anything — not even the single tree."""
         publish = self.WORKFLOWS["publish"].read_text()
         step = publish.split("- name: Publish the apt tree to the object store")[1].split("env:")[0]
-        self.assertIn("if: steps.store.outputs.split == 'true'", step,
+        self.assertIn("if: steps.store.outputs.channel == 'store'", step,
                       "the upload step must be gated on the switch, not merely check the secrets again")
+        self.assertIn("- name: Publish the family trees to GitHub Releases", publish,
+                      "the card-free host is the one that runs today, so its step must exist")
+        self.assertIn("if: steps.store.outputs.channel == 'releases'",
+                      publish.split("- name: Publish the family trees to GitHub Releases")[1].split("env:")[0],
+                      "the release publisher must not run on the Pages tree")
         self.assertIn("CODEC_APT_S3_PREFIX", publish, "each family is uploaded under its own prefix")
         self.assertIn('for family_dir in packages/apt/*/; do', publish, "one tree per family goes up")
 

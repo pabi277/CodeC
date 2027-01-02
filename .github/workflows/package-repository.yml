@@ -579,7 +579,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
-      contents: read
+      # contents: write is what lets this job publish the family trees to GitHub
+      # Releases (CODEC_APT_GITHUB_RELEASES=true). It is the repository's own
+      # token, so the card-free channel needs no new secret.
+      contents: write
       pages: write
       id-token: write
 
@@ -665,9 +668,10 @@ jobs:
       # the channel is split into family repositories (Termux's model, and the
       # only way a 258-package pool stops being one 1 GB tree); without one, the
       # single Pages tree is published exactly as before.
-      - name: Is an object store configured?
+      - name: Which host serves the channel?
         id: store
         env:
+          GH_RELEASES: ${{ vars.CODEC_APT_GITHUB_RELEASES }}
           ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
           BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
           ACCESS: ${{ secrets.CODEC_APT_S3_ACCESS_KEY }}
@@ -675,11 +679,21 @@ jobs:
           PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
         run: |
           set -euo pipefail
-          # All five are needed, and the public URL is not decoration: it is the
-          # base every client and the next carry-forward read the channel from.
-          # A store without it would split the channel and leave both the
-          # carry-forward and the website looking at Pages for a tree that is no
-          # longer there, so a half-configured store means "not configured".
+          # Three hosts, one switch each, and the first one that is configured
+          # wins. Nothing configured means the old single Pages tree, exactly as
+          # before this migration — that is what keeps a red setting from being a
+          # red publish.
+          #
+          #   releases  a GitHub release per family, no payment method, flat tree
+          #             (release assets have no subdirectories)
+          #   store     any S3-compatible object store, pool tree
+          #   pages     one tree on GitHub Pages, the behaviour before Phase 109
+          if [[ "${GH_RELEASES,,}" == "true" ]]; then
+            echo "channel=releases" >> "$GITHUB_OUTPUT"
+            echo "flat=true" >> "$GITHUB_OUTPUT"
+            echo "the channel is published as one GitHub release per family (flat tree)"
+            exit 0
+          fi
           missing=()
           for pair in "CODEC_APT_S3_ENDPOINT:$ENDPOINT" "CODEC_APT_S3_BUCKET:$BUCKET" \
                       "CODEC_APT_S3_ACCESS_KEY:$ACCESS" "CODEC_APT_S3_SECRET_KEY:$SECRET" \
@@ -687,57 +701,78 @@ jobs:
             [[ -n "${pair#*:}" ]] || missing+=("${pair%%:*}")
           done
           if (( ${#missing[@]} )); then
-            echo "split=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::the channel stays on GitHub Pages: the object store is not configured (missing ${missing[*]})"
+            echo "channel=pages" >> "$GITHUB_OUTPUT"
+            echo "flat=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::the channel stays on GitHub Pages: no object store (missing ${missing[*]}) and CODEC_APT_GITHUB_RELEASES is not 'true'"
             exit 0
           fi
-          echo "split=true" >> "$GITHUB_OUTPUT"
+          echo "channel=store" >> "$GITHUB_OUTPUT"
+          echo "flat=false" >> "$GITHUB_OUTPUT"
           echo "an object store is configured: the channel is published as family repositories"
 
       - name: Where the published pool is served from
         id: base
         env:
+          CHANNEL: ${{ steps.store.outputs.channel }}
           CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
           CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
           source codec-packages/properties.codec.sh
-          base="${CODEC_PACKAGE_REPOSITORY_URL%/}"
-          if [[ -n "${CODEC_APT_PUBLIC_URL:-}" ]]; then
-            prefix="${CODEC_APT_S3_PREFIX:-apt}"
-            prefix="${prefix#/}"; prefix="${prefix%/}"
-            base="${CODEC_APT_PUBLIC_URL%/}/${prefix}"
-            echo "the published pool is served from the object store: $base"
-          else
-            echo "the published pool is served from GitHub Pages: $base"
-          fi
+          prefix="${CODEC_APT_S3_PREFIX:-apt}"
+          prefix="${prefix#/}"; prefix="${prefix%/}"
+          case "$CHANNEL" in
+            releases)
+              # One release per family: <this>/apt-core, <this>/apt-tools, ...
+              base="https://github.com/${REPOSITORY}/releases/download"
+              ;;
+            store)
+              base="${CODEC_APT_PUBLIC_URL%/}/${prefix}"
+              ;;
+            *)
+              base="${CODEC_PACKAGE_REPOSITORY_URL%/}"
+              ;;
+          esac
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
           echo "url=$base" >> "$GITHUB_OUTPUT"
+          echo "the published pool is served from ${CHANNEL}: $base"
 
       - name: Carry the published pool forward
         if: ${{ inputs.carry_forward == true }}
         env:
-          SPLIT: ${{ steps.store.outputs.split }}
+          CHANNEL: ${{ steps.store.outputs.channel }}
+          PREFIX: ${{ steps.base.outputs.prefix }}
         run: |
           set -euo pipefail
           base="${{ steps.base.outputs.url }}"
-          if [[ "$SPLIT" != "true" ]]; then
+          if [[ "$CHANNEL" == "pages" ]]; then
             python3 codec-packages/scripts/carry-forward-pool.py --base "$base" --output input/debs
             exit 0
           fi
-          # Split channel: every family repository is carried forward separately,
-          # each against its own signed index, and their debs merge into one pool.
-          # A family that has never been published yet (404 on its InRelease) is
-          # simply not carried — a first publish of a family is not an error.
+          # Every family repository is carried forward separately, each against its
+          # own signed index, and their debs merge into one pool. A family that has
+          # never been published yet (404 on its InRelease) is simply not carried —
+          # a first publish of a family is not an error, and an empty channel means
+          # the next one publishes the full set.
           families="core tools net langs text gui media docs"
           for family in $families; do
-            if ! curl -fsSI --retry 3 --retry-delay 5 "$base/$family/dists/stable/InRelease" >/dev/null; then
+            if [[ "$CHANNEL" == "releases" ]]; then
+              family_base="$base/${PREFIX}-${family}"
+              layout=flat
+            else
+              family_base="$base/${family}"
+              layout=pool
+            fi
+            if ! curl -fsSI --retry 3 --retry-delay 5 "$family_base/InRelease" >/dev/null 2>&1 \
+               && ! curl -fsSI --retry 3 --retry-delay 5 "$family_base/dists/stable/InRelease" >/dev/null 2>&1; then
               echo "carry-forward: family '$family' is not published yet; nothing to carry"
               continue
             fi
-            echo "carry-forward: family '$family'"
+            echo "carry-forward: family '$family' ($layout) from $family_base"
             python3 codec-packages/scripts/carry-forward-pool.py \
-              --base "$base/$family" --output "input/debs-$family"
+              --layout "$layout" --base "$family_base" --output "input/debs-$family"
             find "input/debs-$family" -name '*.deb' -exec cp -n {} input/debs/ \;
             rm -rf "input/debs-$family"
           done
@@ -856,6 +891,17 @@ jobs:
           # One tree, or one per family — the same three steps either way, so a
           # split repository is signed and validated exactly like the single one
           # was, and a validation failure still stops the publish before upload.
+          # A GitHub release can only serve a flat name space, so that channel
+          # generates the flat shape (Packages beside the debs). Everything else
+          # about the tree — marker, manifest, signature, validation — is the same.
+          channel="${{ steps.store.outputs.channel }}"
+          if [[ "$channel" == "releases" ]]; then
+            export CODEC_REPOSITORY_LAYOUT=flat
+            index_dir=""
+          else
+            index_dir="/dists/stable"
+          fi
+
           publish_tree() {
             local debs="$1" tree="$2"
             codec-packages/scripts/generate-repository.sh "$debs" "$tree" aarch64 x86_64
@@ -865,11 +911,11 @@ jobs:
               --keyring packages/keys/codec-archive-keyring-v1.gpg \
               --signing-fingerprint "$fingerprint"
             test -f "$tree/CODEC-REPOSITORY"
-            test -s "$tree/dists/stable/InRelease"
-            test -s "$tree/dists/stable/Release.gpg"
+            test -s "$tree${index_dir}/InRelease"
+            test -s "$tree${index_dir}/Release.gpg"
           }
 
-          if [[ "${{ steps.store.outputs.split }}" == "true" ]]; then
+          if [[ "$channel" != "pages" ]]; then
             python3 codec-packages/scripts/split-channel.py \
               --pool input/debs --out packages/apt \
               --families codec-packages/catalog/channel-families.txt \
@@ -917,8 +963,28 @@ jobs:
       #
       # Exit 3 means "no store configured": the run then keeps publishing to Pages
       # exactly as before, so this change cannot brick a publish that was working.
+      - name: Publish the family trees to GitHub Releases
+        if: steps.store.outputs.channel == 'releases'
+        env:
+          CODEC_APT_RELEASE_REPO: ${{ github.repository }}
+          CODEC_APT_PUBLIC_URL: ${{ steps.base.outputs.url }}
+          PREFIX: ${{ steps.base.outputs.prefix }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for family_dir in packages/apt/*/; do
+            family="$(basename "$family_dir")"
+            echo "publishing family ${family} -> release ${PREFIX}-${family}"
+            CODEC_APT_RELEASE_TAG="${PREFIX}-${family}" \
+              codec-packages/scripts/publish-apt-release.sh "$family_dir"
+          done
+          # The trees are on the release now, so they must not ride along in the
+          # Pages artifact. The keyring copies are inside each tree; `packages/keys`
+          # has no reader left, and compose_site.py --external refuses both.
+          rm -rf packages/apt packages/keys
+
       - name: Publish the apt tree to the object store
-        if: steps.store.outputs.split == 'true'
+        if: steps.store.outputs.channel == 'store'
         env:
           CODEC_APT_S3_ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
           CODEC_APT_S3_BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
@@ -926,25 +992,22 @@ jobs:
           CODEC_APT_S3_SECRET_KEY: ${{ secrets.CODEC_APT_S3_SECRET_KEY }}
           CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
           CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          PREFIX: ${{ steps.base.outputs.prefix }}
         run: |
           set -euo pipefail
-          base_prefix="${CODEC_APT_S3_PREFIX:-apt}"
-          base_prefix="${base_prefix#/}"; base_prefix="${base_prefix%/}"
           for family_dir in packages/apt/*/; do
             family="$(basename "$family_dir")"
-            echo "publishing family ${family} -> ${base_prefix}/${family}"
-            CODEC_APT_S3_PREFIX="${base_prefix}/${family}" \
+            echo "publishing family ${family} -> ${PREFIX}/${family}"
+            CODEC_APT_S3_PREFIX="${PREFIX}/${family}" \
               codec-packages/scripts/publish-apt-tree.sh "$family_dir"
           done
-          # The trees are now in the store, so they must not ride along in the
-          # Pages artifact: that is the whole point of moving them. The keyring
-          # copies went up inside each family tree, so `packages/keys` has no
-          # reader left either — and compose_site.py --external refuses both.
+          # Same reason as the release path: the packages are served elsewhere now,
+          # and compose_site.py --external refuses dev/ and keys/ in the artifact.
           rm -rf packages/apt packages/keys
 
       - name: Keep the product website in the package Pages artifact
         run: |
-          if [[ "${{ steps.store.outputs.split }}" == "true" ]]; then
+          if [[ "${{ steps.store.outputs.channel }}" != "pages" ]]; then
             python3 web_docs/deploy/compose_site.py website packages --external
           else
             python3 web_docs/deploy/compose_site.py website packages
