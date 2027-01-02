@@ -616,6 +616,14 @@ object ShellEnvironment {
           status="${'$'}?"
           if [ "${'$'}status" -ne 0 ]; then
             echo "pkg: apt failed; check the streamed output above and retry." >&2
+            # The channel is split: "Unable to locate package" usually means the
+            # package lives in a family this device has not enabled, not that the
+            # package is missing.
+            case "${'$'}COMMAND" in
+              install|i|upgrade)
+                echo "pkg: a package apt cannot locate may be in a family you have not enabled (try: pkg family list)" >&2
+                ;;
+            esac
           fi
           return "${'$'}status"
         }
