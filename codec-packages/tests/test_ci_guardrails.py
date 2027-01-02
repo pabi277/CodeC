@@ -87,6 +87,20 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_a_refused_preservation_says_why(self) -> None:
+        """A step that answers "exit code 1" for four runs is not diagnosable.
+
+        website-pages has failed on main and on the branch since the K8 publish
+        (runs 53127845027, 53152419009) with nothing in the annotations while the
+        script's reason sat in stderr. The step now folds that stderr into
+        annotations before it fails.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "website-pages.yml").read_text()
+        step = workflow.split("Preserve the live signed repository", 1)[1].split("- name:", 1)[0]
+        self.assertIn("preserve.err", step)
+        self.assertIn("::error::preserve:", step)
+        self.assertIn('exit "$rc"', step, "the step must still fail")
+
     def test_the_leg_annotation_carries_the_exit_status(self) -> None:
         """The one annotation that always survives must say how the leg ended.
 

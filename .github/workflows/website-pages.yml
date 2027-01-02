@@ -36,8 +36,23 @@ jobs:
         run: python3 web_docs/chat-web9/checks/check_site.py
       - name: Preserve the live signed repository without rebuilding or re-signing
         run: |
+          # This step has been failing on main and on the branch since the K8
+          # publish (runs 53127845027, 53152419009) and reports only "Process
+          # completed with exit code 1": the script writes its reason to stderr,
+          # which never becomes an annotation. Surface the tail of it, then fail.
+          set +e
           python3 web_docs/deploy/preserve_packages.py "$RUNNER_TEMP/codec-pages" \
-            --report "$RUNNER_TEMP/package-preservation.json"
+            --report "$RUNNER_TEMP/package-preservation.json" 2> "$RUNNER_TEMP/preserve.err"
+          rc=$?
+          if (( rc != 0 )); then
+            echo "::error::preserve: the live repository could not be preserved (exit ${rc})"
+            if [[ -s "$RUNNER_TEMP/preserve.err" ]]; then
+              while IFS= read -r line; do
+                echo "::error::preserve: ${line}"
+              done < <(tail -n 12 "$RUNNER_TEMP/preserve.err")
+            fi
+          fi
+          exit "$rc"
       - name: Compose the website without changing any package or key bytes
         run: python3 web_docs/deploy/compose_site.py website "$RUNNER_TEMP/codec-pages"
 
