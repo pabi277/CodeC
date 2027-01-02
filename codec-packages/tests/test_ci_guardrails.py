@@ -87,6 +87,70 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_a_refused_preservation_says_why(self) -> None:
+        """A step that answers "exit code 1" for four runs is not diagnosable.
+
+        website-pages has failed on main and on the branch since the K8 publish
+        (runs 53127845027, 53152419009) with nothing in the annotations while the
+        script's reason sat in stderr. The step now folds that stderr into
+        annotations before it fails.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "website-pages.yml").read_text()
+        step = workflow.split("Preserve the live signed repository", 1)[1].split("- name:", 1)[0]
+        self.assertIn("preserve.err", step)
+        self.assertIn("::error::preserve:", step)
+        self.assertIn('exit "$rc"', step, "the step must still fail")
+
+    def test_the_leg_annotation_carries_the_exit_status(self) -> None:
+        """The one annotation that always survives must say how the leg ended.
+
+        GitHub keeps about a dozen annotations per check run and drops the rest, and
+        a silent death is exactly the case where the container's exit status is the
+        only evidence (k14's ffmpeg link on aarch64, run 53244938319 — 180k log
+        lines and no status in any annotation that survived).
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('> "$WORK/last-exit.txt"', script)
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        leg_line = [line for line in workflow.splitlines() if "::error::leg ${ARCH}/${GROUP}" in line]
+        self.assertTrue(leg_line, "the leg annotation exists")
+        self.assertIn("${exit_note}", leg_line[0])
+        self.assertIn("last-exit.txt", workflow)
+
+    def test_a_refused_pool_is_not_retried(self) -> None:
+        """The gate's verdict on a fully built pool costs hours to reproduce.
+
+        k14's x86_64 leg built and installed all five roots, and the pool was then
+        refused for texinfo's update-info-dir subpackage — a leg filed as a silent
+        death, because the last line of its log was the post-mortem listing (run
+        53174571226). A refusal is deterministic: it breaks out of the retry loop
+        instead of rebuilding three hours of roots to be told the same thing.
+        """
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        retry = workflow.split("while (( status != 0 )) && (( attempt < 2 )); do", 1)[1].split("done", 1)[0]
+        self.assertIn("generate-repository: ERROR:", retry)
+        refusal = retry.split("generate-repository: ERROR:", 1)[1].split("fi", 1)[0]
+        self.assertIn("break", refusal)
+
+    def test_the_failure_annotation_reads_the_root_not_the_retry(self) -> None:
+        """The leg log's tail is the last attempt's startup, not the build.
+
+        k14's libwebp died on both arches with 325k-327k log lines and an
+        annotation that showed the override stage of the last retry — the wrong
+        end of the file (runs 53106266542, 53130586338, 53155358148). The script
+        now keeps the last 200 lines of the failing root's own output in
+        .work/repository-<arch>/build-last-root.txt, and the failure step emits it
+        before anything else that could be crowded out.
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('local root_tail="$WORK/build-last-root.txt"', script)
+        self.assertIn('tee >(tail -n 200 > "$root_tail")', script)
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        step = workflow.split("- name: Name the build failure", 1)[1]
+        self.assertIn("build-last-root.txt", step)
+        self.assertLess(step.index("root tail:"), step.index("raw tail:"),
+                        "the root's own last lines must come before the leg tail")
+
     def test_an_out_of_memory_death_halves_the_compiler_jobs(self) -> None:
         """A silent death is a memory death until the exit status says otherwise.
 
@@ -526,12 +590,13 @@ class PackageGroupSplitTest(unittest.TestCase):
         # part of the census' 136 user-facing roots.
         self.assertEqual(len(roots), 140, f"census is 136 roots + 4 infrastructure roots, groups hold {len(roots)}")
         self.assertEqual(len(set(roots)), 140, "a root is registered in two chunks")
-        # 16 census chunks dispatched as 22 groups: K16 splits into additions and
+        # 16 census chunks dispatched as 23 groups: K16 splits into additions and
         # heavy (recipe evidence), K2 splits into archives and text/search after
         # five identical red legs that carried three toolchains at once, and K13
-        # splits into its toolkit half and its X11-server half because the whole
-        # chunk was cancelled at the six-hour ceiling (run 53106266542).
-        self.assertEqual(len(chunks), 22, f"16 chunks as 22 dispatch groups, found {len(chunks)}")
+        # splits three ways — toolkit, desktop servers, and xorg-server alone —
+        # because every wider grouping was cancelled at the six-hour ceiling
+        # (aarch64 fit in 5h34m; x86_64 did not: runs 53106266542, 53145682810).
+        self.assertEqual(len(chunks), 23, f"16 chunks as 23 dispatch groups, found {len(chunks)}")
 
     def test_dependencies_are_built_here_not_downloaded(self) -> None:
         """-F, never -f: a downloaded dependency lands at the wrong prefix.
@@ -568,7 +633,10 @@ class PackageGroupSplitTest(unittest.TestCase):
         self.assertIn("codec-packages/scripts/carry-forward-pool.py", workflow)
         carry_step = workflow.split("Carry the published pool forward")[1].split("- name:")[0]
         self.assertIn("--output input/debs", carry_step, "carry-forward must seed the pool the merge step reads")
-        self.assertIn("CODEC_PACKAGE_REPOSITORY_URL", carry_step, "the channel URL must come from properties.codec.sh")
+        base_step = workflow.split("id: base")[1].split("- name:")[0]
+        self.assertIn("CODEC_PACKAGE_REPOSITORY_URL", base_step, "the channel URL must come from properties.codec.sh")
+        self.assertIn("steps.base.outputs.url", carry_step,
+                      "one step resolves the channel URL; the carry-forward must read it, not restate it")
 
     def test_the_carry_forward_dry_run_can_run_from_any_branch(self) -> None:
         """Publishing is main-only; exercising the fetch must not be.

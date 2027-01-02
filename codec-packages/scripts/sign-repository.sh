@@ -42,8 +42,13 @@ print(value)
 PY
 )"
 RELEASE="$REPOSITORY/dists/$SUITE/Release"
+if [[ ! -s "$RELEASE" ]]; then
+  # A flat repository (what a GitHub release can serve) keeps Release beside the
+  # debs instead of under dists/<suite>/. Same file, same signature, one level up.
+  RELEASE="$REPOSITORY/Release"
+fi
 [[ -s "$RELEASE" ]] || {
-  echo "sign-repository: missing Release file: $RELEASE" >&2
+  echo "sign-repository: missing Release file: $REPOSITORY/dists/$SUITE/Release or $REPOSITORY/Release" >&2
   exit 2
 }
 command -v "$GPG_BIN" >/dev/null 2>&1 || {

@@ -29,7 +29,16 @@ def get_pkg_script() -> str:
     min_indent = min(len(line) - len(line.lstrip()) for line in lines if line.strip())
     script = "\n".join(line[min_indent:] if len(line) >= min_indent else line for line in lines)
     # Replace Kotlin template variables
-    script = script.replace("${PACKAGE_REPOSITORY_URL}", "https://pabi277.github.io/CodeC/dev")
+    script = script.replace("${PACKAGE_REPOSITORY_BASE_URL}", "https://packages.codec.dev/apt")
+    script = script.replace("${PACKAGE_REPOSITORY_LEGACY_URL}", "https://pabi277.github.io/CodeC/dev")
+    script = script.replace(
+        "${PACKAGE_REPOSITORY_RELEASES_URL}", "https://github.com/pabi277/CodeC/releases/download"
+    )
+    script = script.replace("${PACKAGE_REPOSITORY_RELEASES_TAG_PREFIX}", "apt")
+    script = script.replace(
+        '${PACKAGE_REPOSITORY_FAMILIES.joinToString(" ")}',
+        "core tools net langs text gui media docs",
+    )
     script = script.replace("${PACKAGE_REPOSITORY_SUITE}", "stable")
     script = script.replace("${PACKAGE_REPOSITORY_COMPONENT}", "main")
     script = script.replace("${PACKAGE_REPOSITORY_KEYRING}", "codec-archive-keyring-v1.gpg")
@@ -556,7 +565,11 @@ exit 0
         res_status = self._run_pkg("status")
         self.assertEqual(res_status.returncode, 0, f"pkg status failed: {res_status.stderr}")
         self.assertIn("CodeC Package Repository & Trust Status:", res_status.stdout)
-        self.assertIn("https://pabi277.github.io/CodeC/dev", res_status.stdout)
+        # Phase 109: the channel is family repositories on an object store; the
+        # status line names the family the device installs from, not the tree the
+        # channel used to be.
+        self.assertIn("https://packages.codec.dev/apt/core", res_status.stdout)
+        self.assertIn("Enabled Families:", res_status.stdout)
         self.assertIn("stable/main", res_status.stdout)
         self.assertIn("328500868CE9B0F74B62CEFC1D7D52F6F8135015", res_status.stdout)
         self.assertIn("3185B4D219C5EF30B263F5E50A458891ED0FB8D3", res_status.stdout)

@@ -1157,6 +1157,41 @@ class RecipeOverrideTest(unittest.TestCase):
             self.assertIn("re-review the trim", result.stderr)
 
 
+class K14MirrorTest(unittest.TestCase):
+    """The two ends of k14 both stopped on a download, not on a recipe.
+
+    ffmpeg is the chunk's first root and libwebp its last, and each stopped in a
+    different run on a different host (53106266542, 53130586338, 53155358148).
+    Neither URL is wrong, so neither version nor hash moves: each recipe gains a
+    second endpoint that serves the same bytes, mirror mode picks whichever
+    verifies, and the pinned SHA-256 stays the single arbiter.
+    """
+
+    SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "apply-recipe-overrides.sh"
+    HF = "93a852c2b3efafee3723efd4636de855b46f9fe1efddd607e1f42f60fc8f2136"
+    FF = "464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c"
+
+    def test_libwebp_asks_codeload_directly(self) -> None:
+        text = self.SCRIPT.read_text()
+        self.assertIn("https://codeload.github.com/webmproject/libwebp/tar.gz/refs/tags/v${TERMUX_PKG_VERSION}", text)
+        self.assertIn("webmproject/libwebp/archive/refs/tags/v${TERMUX_PKG_VERSION}", text)
+        block = text.split("<<'LIBWEBP_MIRRORS'", 1)[1].split("LIBWEBP_MIRRORS", 1)[0]
+        self.assertEqual(block.count(self.HF), 2, "both endpoints carry the pinned hash")
+        self.assertIn("libwebp already carries its mirrors", text)
+
+    def test_ffmpeg_lists_three_hosts_behind_one_hash(self) -> None:
+        text = self.SCRIPT.read_text()
+        for url in (
+            "https://www.ffmpeg.org/releases/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz",
+            "https://ffmpeg.org/releases/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz",
+            "https://fossies.org/linux/misc/ffmpeg-${TERMUX_PKG_VERSION}.tar.xz",
+        ):
+            self.assertIn(url, text)
+        block = text.split("<<'FFMPEG_MIRRORS'", 1)[1].split("FFMPEG_MIRRORS", 1)[0]
+        self.assertEqual(block.count(self.FF), 3, "every endpoint carries the pinned hash")
+        self.assertIn("ffmpeg already carries its mirrors", text)
+
+
 if __name__ == "__main__":
     unittest.main()
 

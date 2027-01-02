@@ -79,6 +79,24 @@ object RepositoryManifestParser {
     fun parseDisplay(text: String): List<CardDisplay> =
         readCards(SnippetJson.parse(text) as? JsonValue.Obj, mutableListOf())
 
+    /**
+     * One manifest from the family repositories.
+     *
+     * The channel is split, so each family publishes the `repository.json` for the
+     * debs it carries — `core` has the dependency closure, `tools`/`net`/... have
+     * roots. The screen shows one list, so the parts are joined here: a package
+     * published in two families (it should not be, see split-channel.py) appears
+     * once, first family wins.
+     */
+    fun merge(manifests: List<RepositoryManifest>): RepositoryManifest? {
+        if (manifests.isEmpty()) return null
+        val packages = manifests.flatMap { it.packages }.distinctBy { it.name to it.architecture }
+        val display = manifests.flatMap { it.display }.distinctBy { it.packageName }
+        val skipped = manifests.flatMap { it.skipped }
+        if (packages.isEmpty()) return null
+        return RepositoryManifest(packages, display, skipped)
+    }
+
     private fun readPackage(node: JsonValue): ManifestPackage? {
         val obj = node as? JsonValue.Obj ?: return null
         val name = obj.text("name")?.takeIf(PACKAGE::matches) ?: return null

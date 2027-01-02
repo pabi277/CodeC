@@ -213,6 +213,15 @@ build_one() {
   # of the build log is otherwise an anonymous wall of compiler output, and the
   # workflow's failure step greps exactly this line.
   echo "===== building $package for $ARCH ====="
+  # The last 200 lines of THIS root's own output, kept apart from the leg log.
+  # The failure annotation can only carry 3900 bytes, and it was spending them on
+  # the override stage — the whole file's tail was the last retry's startup, not
+  # the build that died. k14's libwebp stopped twice on both arches with nothing
+  # readable (525k, 327k, 325k log lines and no error in any of them; runs
+  # 53106266542, 53130586338, 53155358148) precisely because the annotation was
+  # looking at the wrong end of the file.
+  local root_tail="$WORK/build-last-root.txt"
+  : > "$root_tail"
   if [[ "${CODEC_USE_DOCKER:-1}" == "1" ]]; then
     if [[ ! -x "$SRC/scripts/run-docker.sh" ]]; then
       echo "build-package-repository: official run-docker.sh is missing" >&2
@@ -221,11 +230,11 @@ build_one() {
     (cd "$SRC" && \
       CONTAINER_NAME="${CODEC_CONTAINER_NAME:-codec-package-repository-${ARCH}}" \
         ./scripts/run-docker.sh ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package") \
-      || status=$?
+      2>&1 | tee >(tail -n 200 > "$root_tail") || status=$?
   else
     echo "build-package-repository: CODEC_USE_DOCKER=0 (host build)" >&2
     (cd "$SRC" && ./build-package.sh -a "$ARCH" -F -C ${CONTINUE_ARGS[@]+"${CONTINUE_ARGS[@]}"} "$package") \
-      || status=$?
+      2>&1 | tee >(tail -n 200 > "$root_tail") || status=$?
   fi
   # A leg that stops without printing anything is a leg we cannot explain, and
   # four of them have now cost hours: k15's x86_64 inside the symbol check, k4's
@@ -235,6 +244,12 @@ build_one() {
   # kernel's OOM killer took it, 143 SIGTERM, anything else a real recipe error
   # that the log will also have shown.
   if [[ "$status" != 0 ]]; then
+    # Give the tail writer a moment to flush before the annotation step reads it.
+    sleep 1
+    # A file as well as a line: GitHub keeps only a dozen annotations per check run
+    # and drops the rest silently, so the exit status must ride in the one
+    # annotation that is always emitted first.
+    printf '%s %s %s\n' "$package" "$ARCH" "$status" > "$WORK/last-exit.txt"
     echo "CodeC: $package for $ARCH exited $status"
     if [[ "$status" == 137 ]]; then
       echo "CodeC: 137 is SIGKILL — the container was killed (out of memory), not a recipe error"

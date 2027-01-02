@@ -22,11 +22,26 @@ def manifest(root: Path, prefixes=('dev', 'keys')) -> dict:
     return result
 
 
-def compose(site: Path, output: Path) -> None:
-    before = manifest(output)
-    for required in ('dev/CODEC-REPOSITORY', 'dev/dists/stable/InRelease', 'dev/dists/stable/Release.gpg', 'keys/codec-archive-keyring-v1.gpg'):
-        if not (output / required).is_file() or not (output / required).stat().st_size:
-            raise ValueError(f'Missing required package file: {required}')
+def compose(site: Path, output: Path, external: bool = False) -> None:
+    """Add the website to a package artifact — or, with ``external``, compose the
+    website alone because the apt tree is served from an object store.
+
+    The channel outgrew GitHub Pages (a 1,092,662,725-byte artifact at run
+    53155301182, against a 1 GB soft limit), so the tree moved to a host sized for
+    packages and Pages keeps the website. In that mode there is no ``dev/`` to
+    protect and nothing package-shaped may ride along — the checks below invert:
+    a ``dev/`` or ``keys/`` directory in the artifact is now the error.
+    """
+    if external:
+        for prefix in ('dev', 'keys'):
+            if (output / prefix).exists():
+                raise ValueError(f'{prefix}/ must not be in a website-only artifact: the apt tree is served elsewhere')
+        before: dict = {}
+    else:
+        before = manifest(output)
+        for required in ('dev/CODEC-REPOSITORY', 'dev/dists/stable/InRelease', 'dev/dists/stable/Release.gpg', 'keys/codec-archive-keyring-v1.gpg'):
+            if not (output / required).is_file() or not (output / required).stat().st_size:
+                raise ValueError(f'Missing required package file: {required}')
     if not (site / 'index.html').is_file() or site.is_symlink():
         raise ValueError('Website entry point missing')
     files = sorted(site.rglob('*'))
@@ -44,14 +59,19 @@ def compose(site: Path, output: Path) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(p, target)
     (output / '.nojekyll').write_text('')
-    if manifest(output) != before:
+    if not external and manifest(output) != before:
         raise ValueError('Package tree changed during website composition')
-    print(f'Composed website with {len(before)} byte-identical protected package/key files')
+    if external:
+        print('Composed a website-only artifact: the apt tree is served from the object store')
+    else:
+        print(f'Composed website with {len(before)} byte-identical protected package/key files')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('website', type=Path)
     parser.add_argument('artifact', type=Path)
+    parser.add_argument('--external', action='store_true',
+                        help='the apt tree is served from an object store; compose the website alone')
     args = parser.parse_args()
-    compose(args.website, args.artifact)
+    compose(args.website, args.artifact, external=args.external)

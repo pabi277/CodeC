@@ -575,6 +575,10 @@ fun SettingsScreen(
                     Text(
                         text = "• Channel: ${trustInfo.channelName}\n" +
                             "• Repository: ${trustInfo.repositoryUrl}\n" +
+                            (if (trustInfo.repositoryUrls.size > 1) {
+                                "• Also: ${trustInfo.repositoryUrls.drop(1).joinToString(", ")}\n"
+                            } else "") +
+                            "• Families: ${if (trustInfo.families.isEmpty()) "single tree (migrating)" else trustInfo.families.joinToString(", ")}\n" +
                             "• Trust Model: OpenPGP gpgv (Fail-Closed)\n" +
                             "• Keyring: ${trustInfo.keyringName} (${if (trustInfo.keyringInstalled) "${trustInfo.keyringSize} bytes" else "missing"})\n" +
                             "• Signing Subkey: ${trustInfo.signingFingerprint.take(8)}...${trustInfo.signingFingerprint.takeLast(8)}\n" +

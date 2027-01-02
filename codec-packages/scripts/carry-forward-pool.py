@@ -47,6 +47,16 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True, help="repository root URL, e.g. https://pabi277.github.io/CodeC/dev")
     parser.add_argument("--output", required=True, type=Path, help="pool directory the merge step reads (input/debs)")
+    parser.add_argument(
+        "--layout",
+        choices=["pool", "flat"],
+        default="pool",
+        help=(
+            "pool = dists/<suite>/main/binary-<arch>/Packages (Pages, object store); "
+            "flat = Packages at the base URL (a GitHub release, where assets have no "
+            "subdirectories)"
+        ),
+    )
     parser.add_argument("--timeout", type=int, default=120, help="per-request timeout in seconds")
     parser.add_argument("--retries", type=int, default=4, help="attempts per file before giving up")
     return parser.parse_args(argv)
@@ -69,8 +79,40 @@ def fetch(url: str, timeout: int, retries: int) -> bytes:
     raise CarryForwardError(f"{url}: {last}")
 
 
-def read_index(base: str, timeout: int, retries: int) -> dict[str, str]:
+def read_flat_index(base: str, timeout: int, retries: int) -> dict[str, str]:
+    """Return {filename: sha256} from a flat repository's single Packages file."""
+    url = f"{base}/Packages"
+    body = fetch(url, timeout, retries).decode("utf-8")
+    wanted: dict[str, str] = {}
+    for stanza in body.split("\n\n"):
+        fields: dict[str, str] = {}
+        for line in stanza.splitlines():
+            if not line or line[0].isspace() or ":" not in line:
+                continue
+            key, value = line.split(":", 1)
+            fields[key.strip()] = value.strip()
+        filename = fields.get("Filename")
+        if not filename:
+            continue
+        digest = fields.get("SHA256", "")
+        if not digest:
+            raise CarryForwardError(
+                f"{url}: package {fields.get('Package', '?')} has no SHA256 field — "
+                "the published index cannot be verified, refusing to carry it forward"
+            )
+        wanted[filename] = digest.lower()
+    if not wanted:
+        raise CarryForwardError(
+            "the published index lists no packages — nothing to carry forward "
+            "(dispatch the full set without carry_forward)"
+        )
+    return wanted
+
+
+def read_index(base: str, timeout: int, retries: int, layout: str = "pool") -> dict[str, str]:
     """Return {filename: sha256} for every package the published index lists."""
+    if layout == "flat":
+        return read_flat_index(base, timeout, retries)
     wanted: dict[str, str] = {}
     seen_arches = 0
     for arch in SUPPORTED_INDEX_ARCHES:
@@ -108,8 +150,8 @@ def read_index(base: str, timeout: int, retries: int) -> dict[str, str]:
     return wanted
 
 
-def carry(base: str, output: Path, timeout: int, retries: int) -> tuple[int, int, int]:
-    wanted = read_index(base.rstrip("/"), timeout, retries)
+def carry(base: str, output: Path, timeout: int, retries: int, layout: str = "pool") -> tuple[int, int, int]:
+    wanted = read_index(base.rstrip("/"), timeout, retries, layout)
     output.mkdir(parents=True, exist_ok=True)
     fetched = kept = 0
     for filename, digest in sorted(wanted.items()):
@@ -139,7 +181,7 @@ def carry(base: str, output: Path, timeout: int, retries: int) -> tuple[int, int
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        fetched, kept, total = carry(args.base, args.output, args.timeout, args.retries)
+        fetched, kept, total = carry(args.base, args.output, args.timeout, args.retries, args.layout)
     except CarryForwardError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1

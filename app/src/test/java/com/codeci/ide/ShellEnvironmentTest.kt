@@ -7,6 +7,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -129,7 +130,12 @@ class ShellEnvironmentTest {
         assertTrue(script.contains("pkg update"))
         assertTrue(script.contains("pkg install"))
         assertTrue(script.contains("pkg uninstall"))
+        // Phase 109: the channel is eight family repositories on an object store.
+        // The old single tree is still named, because a device that has not
+        // migrated yet keeps updating from it.
+        assertTrue(script.contains("https://packages.codec.dev/apt"))
         assertTrue(script.contains("https://pabi277.github.io/CodeC/dev"))
+        assertTrue(script.contains("pkg family"))
         assertTrue(script.contains("sourceparts=-"))
         assertTrue(script.contains("com.codeci.ide/files/usr"))
         assertTrue(script.contains("maintainer script"))
@@ -1052,7 +1058,8 @@ class ShellEnvironmentTest {
             assertEquals(outStatus, 0, procStatus.exitValue())
             assertTrue(outStatus.contains("CodeC Package Repository & Trust Status:"))
             assertTrue(outStatus.contains("328500868CE9B0F74B62CEFC1D7D52F6F8135015"))
-            assertTrue(outStatus.contains("https://pabi277.github.io/CodeC/dev"))
+            assertTrue(outStatus.contains("https://packages.codec.dev/apt/core"))
+            assertTrue(outStatus.contains("Enabled Families:"))
             assertTrue(outStatus.contains("Installed & Active"))
         } finally {
             base.deleteRecursively()
@@ -1240,13 +1247,111 @@ class ShellEnvironmentTest {
             keyFile.writeText("sample-keyring-data")
 
             val info = ShellEnvironment.getRepositoryTrustInfo(base)
-            assertEquals("https://pabi277.github.io/CodeC/dev", info.repositoryUrl)
+            assertEquals(ShellEnvironment.PACKAGE_REPOSITORY_CORE_URL, info.repositoryUrl)
+            assertEquals(listOf("core"), info.families)
             assertEquals("stable", info.suite)
             assertEquals("main", info.component)
             assertEquals("codec-archive-keyring-v1.gpg", info.keyringName)
             assertEquals("328500868CE9B0F74B62CEFC1D7D52F6F8135015", info.signingFingerprint)
             assertTrue(info.keyringInstalled)
             assertTrue(info.keyringSize > 0)
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `only core is enabled until the user adds a family`() {
+        val base = File(System.getProperty("java.io.tmpdir"), "codec-families-${System.nanoTime()}")
+        try {
+            val prefix = File(base, "usr")
+            assertEquals(listOf("core"), ShellEnvironment.enabledFamilies(prefix))
+            assertEquals(listOf("https://packages.codec.dev/apt/core"), ShellEnvironment.repositoryUrls(prefix))
+
+            // A name nobody publishes must not become a 404 in the middle of an
+            // install: unknown families are dropped, and an empty list is core.
+            val state = File(prefix, "var/lib/codec-pkg").apply { mkdirs() }
+            File(state, "families").writeText("core, net bogus\n")
+            assertEquals(listOf("core", "net"), ShellEnvironment.enabledFamilies(prefix))
+            assertEquals(
+                listOf("https://packages.codec.dev/apt/core", "https://packages.codec.dev/apt/net"),
+                ShellEnvironment.repositoryUrls(prefix)
+            )
+
+            File(state, "families").writeText("bogus\n")
+            assertEquals(listOf("core"), ShellEnvironment.enabledFamilies(prefix))
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a device that has not migrated still reads the single tree`() {
+        // The layout file is written by the pkg frontend after it reaches a
+        // repository: the store answers or the old tree does. The app only
+        // reports it, so a half-migrated device never shows a URL it cannot use.
+        val base = File(System.getProperty("java.io.tmpdir"), "codec-layout-${System.nanoTime()}")
+        try {
+            val prefix = File(base, "usr")
+            val state = File(prefix, "var/lib/codec-pkg").apply { mkdirs() }
+            File(state, "families").writeText("core tools")
+            File(state, "layout").writeText("legacy\n")
+
+            assertEquals("legacy", ShellEnvironment.repositoryLayout(prefix))
+            assertEquals(listOf("https://pabi277.github.io/CodeC/dev"), ShellEnvironment.repositoryUrls(prefix))
+
+            File(state, "layout").writeText("families\n")
+            assertEquals("families", ShellEnvironment.repositoryLayout(prefix))
+            assertEquals(2, ShellEnvironment.repositoryUrls(prefix).size)
+            assertEquals(listOf("core", "tools"), ShellEnvironment.getRepositoryTrustInfo(base).families)
+        } finally {
+            base.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `pkg family add keeps core and refuses what does not exist`() {
+        val base = File(System.getProperty("java.io.tmpdir"), "codec-family-cli-${System.nanoTime()}")
+        try {
+            val prefix = File(base, "usr")
+            val bin = File(prefix, "bin").apply { mkdirs() }
+            for (tool in listOf("apt-get", "apt-cache", "dpkg", "gpgv")) {
+                File(bin, tool).writeText("#!/bin/sh\nexit 0\n")
+                File(bin, tool).setExecutable(true)
+            }
+            File(prefix, "etc/apt/keyrings").mkdirs()
+            File(prefix, "etc/apt/keyrings/${ShellEnvironment.PACKAGE_REPOSITORY_KEYRING}").writeText("key")
+            val pkg = File(prefix, "bin/pkg")
+            pkg.writeText(ShellEnvironment.pkgScript())
+            pkg.setExecutable(true)
+
+            fun run(vararg args: String): Pair<Int, String> {
+                val process = ProcessBuilder(listOf("/bin/sh", pkg.absolutePath) + args)
+                    .redirectErrorStream(true)
+                    .apply {
+                        environment()["PREFIX"] = prefix.absolutePath
+                        environment()["PATH"] = "${bin.absolutePath}:/bin:/usr/bin"
+                    }
+                    .start()
+                val done = process.waitFor(20, TimeUnit.SECONDS)
+                if (!done) process.destroyForcibly()
+                return process.exitValue() to process.inputStream.bufferedReader().readText()
+            }
+
+            val (addRc, addOut) = run("family", "add", "tools")
+            assertEquals(addOut, 0, addRc)
+            assertEquals(listOf("core", "tools"), ShellEnvironment.enabledFamilies(prefix))
+            val sources = File(prefix, "var/lib/codec-pkg/sources.list").readText()
+            assertTrue(sources.contains("https://packages.codec.dev/apt/tools stable main"))
+
+            // core is the closure every other family depends on.
+            val (coreRc, coreOut) = run("family", "remove", "core")
+            assertNotEquals(0, coreRc)
+            assertTrue(coreOut.contains("cannot be disabled"))
+
+            val (bogusRc, bogusOut) = run("family", "add", "bogus")
+            assertNotEquals(0, bogusRc)
+            assertTrue(bogusOut.contains("unknown family"))
         } finally {
             base.deleteRecursively()
         }

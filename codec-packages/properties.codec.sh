@@ -471,8 +471,12 @@ tk
 xkeyboard-config"
 CODEC_REPOSITORY_GROUP_K13_DESKTOP_SERVERS="
 tigervnc
-xorg-server
 xorg-xauth"
+# xorg-server takes a leg of its own: with it, the desktop half was cancelled at
+# the six-hour ceiling on x86_64 after aarch64 had only just fit (5h34m) — runs
+# 53106266542 and 53145682810.
+CODEC_REPOSITORY_GROUP_K13_XORG_SERVER="
+xorg-server"
 # K14 · media — 6 roots (Phase 108 census).
 CODEC_REPOSITORY_GROUP_K14_MEDIA="
 ffmpeg
@@ -525,6 +529,20 @@ zig"
 
 # Development channel URL. CI/release automation may override this; the app
 # never falls back to an official Termux repository.
+#
+# Phase 109: the channel outgrew GitHub Pages (1 GB soft limit, the artifact
+# reached 1,092,662,725 bytes) and moved to an object store split into family
+# repositories. A build downloads dependencies, and every dependency of every
+# root lives in `core`, so `CODEC_APT_PUBLIC_URL` — the same variable the publish
+# and website workflows read — turns this into the core family. Unset means the
+# old single tree, i.e. nothing changes until the store exists.
+if [ -n "${CODEC_APT_PUBLIC_URL:-}" ]; then
+  _codec_prefix="${CODEC_APT_S3_PREFIX:-apt}"
+  _codec_prefix="${_codec_prefix#/}"
+  _codec_prefix="${_codec_prefix%/}"
+  CODEC_PACKAGE_REPOSITORY_URL="${CODEC_PACKAGE_REPOSITORY_URL:-${CODEC_APT_PUBLIC_URL%/}/${_codec_prefix}/core}"
+  unset _codec_prefix
+fi
 CODEC_PACKAGE_REPOSITORY_URL="${CODEC_PACKAGE_REPOSITORY_URL:-https://pabi277.github.io/CodeC/dev}"
 CODEC_PACKAGE_REPOSITORY_SUITE="stable"
 CODEC_PACKAGE_REPOSITORY_COMPONENT="main"

@@ -291,6 +291,15 @@ jobs:
             # from the root's beginning instead; our own resume marker still skips
             # every root that finished.
             resume=""
+            # A pool refusal is OUR gate's verdict on a pool that built: retrying
+            # rebuilds several hours of roots to reach the same refusal. k14's
+            # x86_64 leg was filed as a silent death for exactly this reason — the
+            # last line was the post-mortem listing and the refusal was 300,000
+            # lines earlier (run 53174571226).
+            if grep -aqE '^generate-repository: ERROR:' build-package-repository.log; then
+              echo "::warning::leg ${ARCH}/${GROUP}: our own repository gate refused the pool; not retrying (the fatal annotation names the package)"
+              break
+            fi
             # 137 says out of memory, and a build that was killed for memory is
             # not a build that needed another two attempts at the same width: the
             # retry halves the compiler's jobs first (k4's x86_64 died inside mc
@@ -357,7 +366,14 @@ jobs:
           if [[ -s build-disk.log ]]; then
             disk="$(tail -n 1 build-disk.log)"
           fi
-          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; disk ${disk}; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-280)"
+          # The exit status rides here, not in its own channel: this annotation is
+          # emitted first and always survives the per-check-run cap, and a silent
+          # death is exactly the case where the status is the only evidence.
+          exit_note=""
+          if [[ -s "codec-packages/.work/repository-${ARCH}/last-exit.txt" ]]; then
+            exit_note="; exit: $(tail -n 1 "codec-packages/.work/repository-${ARCH}/last-exit.txt")"
+          fi
+          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; disk ${disk}; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-240)${exit_note}"
           # 2. The RAW last lines, unfiltered: whatever the build said just before
           # it stopped, even if a filter would call it noise. A download that
           # dies mid-transfer logs its error between curl progress lines, and
@@ -376,6 +392,13 @@ jobs:
             local label="$1"; shift
             printf '::error::%s %s\n' "$label" "$("$@" 2>/dev/null | tail -c 3900 | pack)"
           }
+          # 2a. The end of the LAST ROOT's own output, captured by the script into
+          # its own file. The leg log's tail is the last retry's startup (the
+          # override stage and a banner), which is how three libwebp deaths on two
+          # arches produced no readable line at all (runs 53106266542,
+          # 53130586338, 53155358148). This file only ever holds the 200 lines
+          # that the root itself wrote before it stopped.
+          emit_wide "root tail:" bash -c "cat 'codec-packages/.work/repository-$ARCH/build-last-root.txt' 2>/dev/null || echo '(the root wrote no output)'"
           emit_wide "raw tail:" bash -c "tail -n 400 '$log'"
           # 2b. Where every input came from: the URLs this leg fetched, and — the
           # part that explains a library that "is in DEPENDS but not in the
@@ -504,14 +527,37 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Fetch the published pool
+        env:
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
           source codec-packages/properties.codec.sh
-          echo "channel: ${CODEC_PACKAGE_REPOSITORY_URL}"
-          python3 codec-packages/scripts/carry-forward-pool.py \
-            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
-            --output carry-dry-run
+          if [ -z "${CODEC_APT_PUBLIC_URL:-}" ]; then
+            echo "channel: ${CODEC_PACKAGE_REPOSITORY_URL}"
+            python3 codec-packages/scripts/carry-forward-pool.py \
+              --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
+              --output carry-dry-run
+          else
+            # Same split as the publish job: one signed index per family, and a
+            # family that has never been published simply has nothing to carry.
+            prefix="${CODEC_APT_S3_PREFIX:-apt}"
+            prefix="${prefix#/}"; prefix="${prefix%/}"
+            base="${CODEC_APT_PUBLIC_URL%/}/${prefix}"
+            echo "channel: ${base} (families)"
+            mkdir -p carry-dry-run
+            for family in core tools net langs text gui media docs; do
+              if ! curl -fsSI --retry 3 --retry-delay 5 "$base/$family/dists/stable/InRelease" >/dev/null; then
+                echo "carry-check: family '$family' is not published yet; nothing to carry"
+                continue
+              fi
+              python3 codec-packages/scripts/carry-forward-pool.py \
+                --base "$base/$family" --output "carry-dry-run-$family"
+              find "carry-dry-run-$family" -name '*.deb' -exec cp -n {} carry-dry-run/ \;
+              rm -rf "carry-dry-run-$family"
+            done
+          fi
           count="$(find carry-dry-run -name '*.deb' | wc -l)"
           size="$(du -sh carry-dry-run | cut -f1)"
           per_arch="$(for arch in aarch64 x86_64 all; do
@@ -533,7 +579,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
-      contents: read
+      # contents: write is what lets this job publish the family trees to GitHub
+      # Releases (CODEC_APT_GITHUB_RELEASES=true). It is the repository's own
+      # token, so the card-free channel needs no new secret.
+      contents: write
       pages: write
       id-token: write
 
@@ -544,6 +593,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # rclone speaks the S3 API that every object store in the running speaks,
+      # so the publish step stays provider-neutral (see
+      # codec-packages/scripts/publish-apt-tree.sh).
+      - name: Install rclone
+        run: |
+          if ! command -v rclone >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rclone
+          fi
+          rclone version | head -n 1
 
       # Salvage path: when a run died on only some legs, dispatch again
       # with groups=<failed legs> and reuse_run_id=<that run> so its green
@@ -604,15 +664,118 @@ jobs:
       # publish it on its own. Every deb is hash-checked against the signed
       # index it came from, and the count gate below makes a short read fail
       # the run instead of publishing a repository that shrank.
-      - name: Carry the published pool forward
-        if: ${{ inputs.carry_forward == true }}
+      # One switch decides the shape of the whole publish: with an object store,
+      # the channel is split into family repositories (Termux's model, and the
+      # only way a 258-package pool stops being one 1 GB tree); without one, the
+      # single Pages tree is published exactly as before.
+      - name: Which host serves the channel?
+        id: store
+        env:
+          GH_RELEASES: ${{ vars.CODEC_APT_GITHUB_RELEASES }}
+          ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
+          BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
+          ACCESS: ${{ secrets.CODEC_APT_S3_ACCESS_KEY }}
+          SECRET: ${{ secrets.CODEC_APT_S3_SECRET_KEY }}
+          PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          # Three hosts, one switch each, and the first one that is configured
+          # wins. Nothing configured means the old single Pages tree, exactly as
+          # before this migration — that is what keeps a red setting from being a
+          # red publish.
+          #
+          #   releases  a GitHub release per family, no payment method, flat tree
+          #             (release assets have no subdirectories)
+          #   store     any S3-compatible object store, pool tree
+          #   pages     one tree on GitHub Pages, the behaviour before Phase 109
+          if [[ "${GH_RELEASES,,}" == "true" ]]; then
+            echo "channel=releases" >> "$GITHUB_OUTPUT"
+            echo "flat=true" >> "$GITHUB_OUTPUT"
+            echo "the channel is published as one GitHub release per family (flat tree)"
+            exit 0
+          fi
+          missing=()
+          for pair in "CODEC_APT_S3_ENDPOINT:$ENDPOINT" "CODEC_APT_S3_BUCKET:$BUCKET" \
+                      "CODEC_APT_S3_ACCESS_KEY:$ACCESS" "CODEC_APT_S3_SECRET_KEY:$SECRET" \
+                      "CODEC_APT_PUBLIC_URL:$PUBLIC_URL"; do
+            [[ -n "${pair#*:}" ]] || missing+=("${pair%%:*}")
+          done
+          if (( ${#missing[@]} )); then
+            echo "channel=pages" >> "$GITHUB_OUTPUT"
+            echo "flat=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::the channel stays on GitHub Pages: no object store (missing ${missing[*]}) and CODEC_APT_GITHUB_RELEASES is not 'true'"
+            exit 0
+          fi
+          echo "channel=store" >> "$GITHUB_OUTPUT"
+          echo "flat=false" >> "$GITHUB_OUTPUT"
+          echo "an object store is configured: the channel is published as family repositories"
+
+      - name: Where the published pool is served from
+        id: base
+        env:
+          CHANNEL: ${{ steps.store.outputs.channel }}
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
           source codec-packages/properties.codec.sh
-          python3 codec-packages/scripts/carry-forward-pool.py \
-            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
-            --output input/debs
+          prefix="${CODEC_APT_S3_PREFIX:-apt}"
+          prefix="${prefix#/}"; prefix="${prefix%/}"
+          case "$CHANNEL" in
+            releases)
+              # One release per family: <this>/apt-core, <this>/apt-tools, ...
+              base="https://github.com/${REPOSITORY}/releases/download"
+              ;;
+            store)
+              base="${CODEC_APT_PUBLIC_URL%/}/${prefix}"
+              ;;
+            *)
+              base="${CODEC_PACKAGE_REPOSITORY_URL%/}"
+              ;;
+          esac
+          echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+          echo "url=$base" >> "$GITHUB_OUTPUT"
+          echo "the published pool is served from ${CHANNEL}: $base"
+
+      - name: Carry the published pool forward
+        if: ${{ inputs.carry_forward == true }}
+        env:
+          CHANNEL: ${{ steps.store.outputs.channel }}
+          PREFIX: ${{ steps.base.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          base="${{ steps.base.outputs.url }}"
+          if [[ "$CHANNEL" == "pages" ]]; then
+            python3 codec-packages/scripts/carry-forward-pool.py --base "$base" --output input/debs
+            exit 0
+          fi
+          # Every family repository is carried forward separately, each against its
+          # own signed index, and their debs merge into one pool. A family that has
+          # never been published yet (404 on its InRelease) is simply not carried —
+          # a first publish of a family is not an error, and an empty channel means
+          # the next one publishes the full set.
+          families="core tools net langs text gui media docs"
+          for family in $families; do
+            if [[ "$CHANNEL" == "releases" ]]; then
+              family_base="$base/${PREFIX}-${family}"
+              layout=flat
+            else
+              family_base="$base/${family}"
+              layout=pool
+            fi
+            if ! curl -fsSI --retry 3 --retry-delay 5 "$family_base/InRelease" >/dev/null 2>&1 \
+               && ! curl -fsSI --retry 3 --retry-delay 5 "$family_base/dists/stable/InRelease" >/dev/null 2>&1; then
+              echo "carry-forward: family '$family' is not published yet; nothing to carry"
+              continue
+            fi
+            echo "carry-forward: family '$family' ($layout) from $family_base"
+            python3 codec-packages/scripts/carry-forward-pool.py \
+              --layout "$layout" --base "$family_base" --output "input/debs-$family"
+            find "input/debs-$family" -name '*.deb' -exec cp -n {} input/debs/ \;
+            rm -rf "input/debs-$family"
+          done
 
       - name: Merge, sign, and validate repository
         env:
@@ -712,13 +875,8 @@ jobs:
           done
           echo "chunk coverage: every requested group's roots are present for both architectures"
 
-          rm -rf packages/dev packages/keys
+          rm -rf packages/dev packages/apt packages/keys
           chmod +x codec-packages/scripts/*.py codec-packages/scripts/*.sh
-
-          codec-packages/scripts/generate-repository.sh \
-            input/debs packages/dev aarch64 x86_64
-          codec-packages/scripts/sign-repository.sh packages/dev "$fingerprint"
-          unset CODEC_SIGNING_KEY_PASSPHRASE
 
           install -D -m 0644 \
             codec-packages/keys/codec-archive-keyring-v1.gpg \
@@ -730,14 +888,55 @@ jobs:
             codec-packages/keys/codec-archive-keyring-v1.fingerprints \
             packages/keys/codec-archive-keyring-v1.fingerprints
 
-          python3 codec-packages/scripts/validate-repository.py \
-            packages/dev --architectures aarch64 x86_64 \
-            --keyring packages/keys/codec-archive-keyring-v1.gpg \
-            --signing-fingerprint "$fingerprint"
+          # One tree, or one per family — the same three steps either way, so a
+          # split repository is signed and validated exactly like the single one
+          # was, and a validation failure still stops the publish before upload.
+          # A GitHub release can only serve a flat name space, so that channel
+          # generates the flat shape (Packages beside the debs). Everything else
+          # about the tree — marker, manifest, signature, validation — is the same.
+          channel="${{ steps.store.outputs.channel }}"
+          if [[ "$channel" == "releases" ]]; then
+            export CODEC_REPOSITORY_LAYOUT=flat
+            index_dir=""
+          else
+            index_dir="/dists/stable"
+          fi
 
-          test -f packages/dev/CODEC-REPOSITORY
-          test -s packages/dev/dists/stable/InRelease
-          test -s packages/dev/dists/stable/Release.gpg
+          publish_tree() {
+            local debs="$1" tree="$2"
+            codec-packages/scripts/generate-repository.sh "$debs" "$tree" aarch64 x86_64
+            codec-packages/scripts/sign-repository.sh "$tree" "$fingerprint"
+            python3 codec-packages/scripts/validate-repository.py \
+              "$tree" --architectures aarch64 x86_64 \
+              --keyring packages/keys/codec-archive-keyring-v1.gpg \
+              --signing-fingerprint "$fingerprint"
+            test -f "$tree/CODEC-REPOSITORY"
+            test -s "$tree${index_dir}/InRelease"
+            test -s "$tree${index_dir}/Release.gpg"
+          }
+
+          if [[ "$channel" != "pages" ]]; then
+            python3 codec-packages/scripts/split-channel.py \
+              --pool input/debs --out packages/apt \
+              --families codec-packages/catalog/channel-families.txt \
+              --groups "${{ inputs.groups }}"
+            for family_dir in packages/apt/*/; do
+              family="$(basename "$family_dir")"
+              echo "===== family ${family} ====="
+              publish_tree "$family_dir/debs" "packages/apt/${family}"
+              # The keyring belongs next to the tree it verifies: on Pages it was
+              # a sibling directory (keys/), and an object store has no sibling
+              # relationship to rely on. Three small files per family, and
+              # `packages/keys` stays only long enough to be read here.
+              for key in codec-archive-keyring-v1.gpg codec-archive-keyring-v1.asc \
+                         codec-archive-keyring-v1.fingerprints; do
+                install -D -m 0644 "packages/keys/${key}" "$family_dir/keys/${key}"
+              done
+            done
+          else
+            publish_tree input/debs packages/dev
+          fi
+          unset CODEC_SIGNING_KEY_PASSPHRASE
 
       - name: Say why the publish was refused
         if: failure()
@@ -756,8 +955,63 @@ jobs:
             | while IFS= read -r line; do echo "::error::${line:0:1200}"; done
           tail -n 6 "$log" | cut -c1-200 | while IFS= read -r line; do echo "::error::end: ${line}"; done
 
+      # The apt tree leaves GitHub Pages here. Pages is a website host with a 1 GB
+      # soft limit, and the channel passed it (1,092,662,725 bytes at run
+      # 53155301182), which is why preserve_packages.py — correctly — refuses to
+      # compose a site from it any more. The tree goes to an object store sized for
+      # packages; Pages keeps the website, which is what it is good at.
+      #
+      # Exit 3 means "no store configured": the run then keeps publishing to Pages
+      # exactly as before, so this change cannot brick a publish that was working.
+      - name: Publish the family trees to GitHub Releases
+        if: steps.store.outputs.channel == 'releases'
+        env:
+          CODEC_APT_RELEASE_REPO: ${{ github.repository }}
+          CODEC_APT_PUBLIC_URL: ${{ steps.base.outputs.url }}
+          PREFIX: ${{ steps.base.outputs.prefix }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for family_dir in packages/apt/*/; do
+            family="$(basename "$family_dir")"
+            echo "publishing family ${family} -> release ${PREFIX}-${family}"
+            CODEC_APT_RELEASE_TAG="${PREFIX}-${family}" \
+              codec-packages/scripts/publish-apt-release.sh "$family_dir"
+          done
+          # The trees are on the release now, so they must not ride along in the
+          # Pages artifact. The keyring copies are inside each tree; `packages/keys`
+          # has no reader left, and compose_site.py --external refuses both.
+          rm -rf packages/apt packages/keys
+
+      - name: Publish the apt tree to the object store
+        if: steps.store.outputs.channel == 'store'
+        env:
+          CODEC_APT_S3_ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
+          CODEC_APT_S3_BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
+          CODEC_APT_S3_ACCESS_KEY: ${{ secrets.CODEC_APT_S3_ACCESS_KEY }}
+          CODEC_APT_S3_SECRET_KEY: ${{ secrets.CODEC_APT_S3_SECRET_KEY }}
+          CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          PREFIX: ${{ steps.base.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          for family_dir in packages/apt/*/; do
+            family="$(basename "$family_dir")"
+            echo "publishing family ${family} -> ${PREFIX}/${family}"
+            CODEC_APT_S3_PREFIX="${PREFIX}/${family}" \
+              codec-packages/scripts/publish-apt-tree.sh "$family_dir"
+          done
+          # Same reason as the release path: the packages are served elsewhere now,
+          # and compose_site.py --external refuses dev/ and keys/ in the artifact.
+          rm -rf packages/apt packages/keys
+
       - name: Keep the product website in the package Pages artifact
-        run: python3 web_docs/deploy/compose_site.py website packages
+        run: |
+          if [[ "${{ steps.store.outputs.channel }}" != "pages" ]]; then
+            python3 web_docs/deploy/compose_site.py website packages --external
+          else
+            python3 web_docs/deploy/compose_site.py website packages
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

@@ -122,6 +122,21 @@ run `52798898826`).
     dispatch unit is not: `k13_python_gui` is the toolkit half and `k13_desktop_servers`
     the X11 half (tigervnc, xorg-server, xorg-xauth), which makes the census 16 chunks as
     22 groups.
+18. **a subpackage carries its own scripts, and that was the "silent death"** — every leg
+    that stopped after building everything (k4's mc, k15's pixman, k14's libwebp; runs
+    52941671786, 53106266542, 53174571226) died in our own gate: `update-info-dir`, a
+    *subpackage of texinfo*, creates its postinst/prerm through
+    `termux_step_create_subpkg_debscripts`, which the per-recipe stub list never touched —
+    nineteen `.subpackage.sh` files define it. The sweep stubs them all and names each one,
+    the generator now names every deb before reading it, and the forbidden-identity scan
+    streams instead of loading a whole deb. A pool refusal is no longer retried: it costs
+    hours of rebuild to be told the same thing.
+19. **four hosts, four chunks, one policy** — lynx (invisible-mirror.net), poppler
+    (poppler.freedesktop.org), ffmpeg (www.ffmpeg.org) and libwebp (github.com's redirect to
+    codeload) all failed in the download with the version and hash untouched. Each recipe
+    gains a second endpoint that carries the same release, `CODEC_SRCURL_MIRRORS` takes the
+    first one that verifies against the pinned SHA-256, and no version or hash is ever
+    bumped to dodge a 404 or a timeout.
 
 ### What is still red, and what each needs
 

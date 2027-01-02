@@ -44,6 +44,17 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--suite", default="stable")
     parser.add_argument("--component", default="main")
+    parser.add_argument(
+        "--layout",
+        choices=["pool", "flat"],
+        default="pool",
+        help=(
+            "pool = dists/<suite>/<component>/binary-<arch>/ (GitHub Pages, any web "
+            "host); flat = Packages at the repository root with every deb beside it "
+            "(one directory that has no subdirectories, which is what a GitHub "
+            "release can serve: release assets are one flat name space)"
+        ),
+    )
     return parser.parse_args()
 
 
@@ -77,6 +88,10 @@ def build(args: argparse.Namespace) -> None:
     records = []
     seen = set()
     for deb in debs:
+        # Named before it is read: a leg that dies here must say which deb it was
+        # on, because the leg's own last lines are the post-mortem listing (k14,
+        # run 53197911635).
+        print(f"generate-repository: inspecting {deb.name}", flush=True)
         record = inspect_package(deb, SUPPORTED_ARCHES, allow_empty=True)
         if record["empty"]:
             if record["name"] in roots:
@@ -92,12 +107,23 @@ def build(args: argparse.Namespace) -> None:
         seen.add(key)
         records.append(record)
 
-    release_dir = args.output / "dists" / args.suite
-    component_dir = release_dir / args.component
+    flat = args.layout == "flat"
+    if flat:
+        # One directory, no subdirectories: every deb, one Packages, one Release.
+        # apt calls this a flat repository (`deb <url> ./`) and finds Packages,
+        # Release, Release.gpg and InRelease in the same place as the debs.
+        release_dir = args.output
+        component_dir = args.output
+    else:
+        release_dir = args.output / "dists" / args.suite
+        component_dir = release_dir / args.component
     published = []
     published_names = set()
     for record in sorted(records, key=lambda item: (item["architecture"], item["name"])):
-        arch_dir = component_dir / f"binary-{record['architecture']}"
+        if flat:
+            arch_dir = args.output
+        else:
+            arch_dir = component_dir / f"binary-{record['architecture']}"
         arch_dir.mkdir(parents=True, exist_ok=True)
         destination_name = safe_deb_filename(record)
         if destination_name in published_names:
@@ -110,7 +136,18 @@ def build(args: argparse.Namespace) -> None:
         published.append(record)
 
     index_arches = ["all", *args.architectures]
-    for arch in index_arches:
+    if flat:
+        # A flat index lists every architecture at once; apt filters by the
+        # Architecture field it finds in each stanza.
+        selected = sorted(published, key=lambda item: (item["name"], item["version"]))
+        body = "\n\n".join(stanza(record) for record in selected) + ("\n\n" if selected else "")
+        package_path = release_dir / "Packages"
+        write_bytes(package_path, body.encode("utf-8"))
+        write_bytes(
+            package_path.with_name("Packages.gz"),
+            gzip.compress(body.encode("utf-8"), compresslevel=9, mtime=0),
+        )
+    for arch in ([] if flat else index_arches):
         selected = [
             record
             for record in published
@@ -144,7 +181,12 @@ def build(args: argparse.Namespace) -> None:
         f"Suite: {args.suite}",
         f"Codename: {args.suite}",
         f"Version: {epoch if epoch is not None else 1}",
-        "Components: " + args.component,
+    ]
+    if not flat:
+        # A flat repository has no components: apt reads `deb <url> ./` and finds
+        # Packages beside the debs, so naming a component would only confuse.
+        release_lines.append("Components: " + args.component)
+    release_lines += [
         "Architectures: " + " ".join(index_arches),
         f"Date: {date_text}",
         "Description: CodeC packages rebuilt for com.codeci.ide",

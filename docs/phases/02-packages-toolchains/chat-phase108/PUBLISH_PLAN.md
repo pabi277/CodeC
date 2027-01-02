@@ -14,6 +14,77 @@ Two inputs make each publish cheap:
 The count gate fails the publish rather than shrink the channel, so a mistake costs a red run,
 never a lost package.
 
+## Where the channel lives: GitHub Pages, or an object store
+
+GitHub Pages is a website host with a 1 GB soft limit. The channel passed it — the Pages artifact
+was **1,092,662,725 bytes** at run `53155301182` — and `preserve_packages.py` has refused to
+compose a site from it since, which is why the website stopped deploying. Nothing about the
+packages was wrong; the host was.
+
+So the apt tree moved to an S3-compatible object store (Cloudflare R2 by default) and the channel
+was split into **family repositories**, the way Termux ships `termux-main`, `termux-x11` and
+`termux-root` instead of one giant repository. Pages keeps the website, which is what it is good
+at.
+
+**Nothing changes until the six settings below exist.** With any of them missing the publish job
+takes the old path — one signed tree, deployed to Pages — so this change cannot break a publish
+that was working.
+
+| Kind | Name | Example |
+|---|---|---|
+| secret | `CODEC_APT_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| secret | `CODEC_APT_S3_BUCKET` | `codec-apt` |
+| secret | `CODEC_APT_S3_ACCESS_KEY` | R2 API token access key id |
+| secret | `CODEC_APT_S3_SECRET_KEY` | R2 API token secret |
+| var | `CODEC_APT_PUBLIC_URL` | `https://packages.codec.dev` |
+| var | `CODEC_APT_S3_PREFIX` | `apt` (default; one directory inside the bucket) |
+
+Switching provider is these four secrets and nothing else: R2, B2, Wasabi, MinIO and a bare VPS
+all speak the same S3 API, and `publish-apt-tree.sh` names no provider. Rolling back is deleting
+the secrets — the next publish goes back to a single Pages tree.
+
+### The families
+
+`codec-packages/catalog/channel-families.txt` maps each dispatch group to one of eight families:
+`core`, `tools`, `net`, `langs`, `text`, `gui`, `media`, `docs`. `split-channel.py` then puts
+every **root** in its group's family and **every other deb in `core`**, so:
+
+* no family has to carry a dependency of its own — `core` always has the whole closure;
+* no deb is published twice;
+* a family can be republished alone.
+
+Each family is generated, signed and validated exactly like the single tree was, and the keyring
+travels inside every family tree (`<family>/keys/`), because an object store has no sibling
+directory to put it in. A client adds only the families it wants; the app's repository list is the
+client half of this change.
+
+### The client half
+
+The app ships `PACKAGE_REPOSITORY_BASE_URL = "https://packages.codec.dev/apt"` and enables
+**`core` only**; the other seven are added when the user wants them:
+
+```
+pkg family              # what is on, what is off
+pkg family add net      # then the new index is fetched immediately
+pkg family remove net
+```
+
+Every family is signature-checked before apt reads a byte of it, and `core` cannot be disabled —
+it carries the dependency closure every other family expects. The catalogue the Packages screen
+shows is the union of all eight families' `repository.json`, so a card never disappears just
+because its family is off.
+
+A device that has not migrated yet keeps working: the pkg frontend remembers which layout
+answered in `var/lib/codec-pkg/layout` and flips to the other one when the first `InRelease`
+fetch fails — old single tree now, family repositories once the store is live. Builds read the
+same switch: `properties.codec.sh` turns `CODEC_APT_PUBLIC_URL` into
+`<url>/<prefix>/core`, because every dependency a build downloads lives in `core`.
+
+The switch itself lives in two workflow steps and must stay in step: `package-repository.yml`
+("Is an object store configured?" → `split`) and `website-pages.yml` ("Is the apt tree hosted on
+Pages?" → `external`). Both check the same six settings; `codec-packages/tests/test_channel_split.py`
+fails if they drift apart.
+
 ## Before publishing a chunk built before 2026-12-31 03:50: rebuild it with `-F`
 
 Until that commit the build script passed `-f`, which forces the ROOT to rebuild but lets
@@ -64,10 +135,13 @@ which refuses to publish a repository smaller than the one already served.
 | K6 `k6_source_intelligence` | 8 | `53093122476` | `52977891167` |
 | K10 `k10_languages_jvm` | 3 | `53093122476` | `52977891167` |
 | K7 `k7_debug_watch` | 7 | `53093922486` | `52990869505` |
-| K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` |
+| K5 `k5_terminals_prompts` | 6 | `53094754941` | `52990869505` | <!-- that group name is not in properties.codec.sh today: the chunk was published from an earlier split, and the served index (unreachable from the sandbox) is the only record of which six roots it carried. Its successor group `k5_build_tools` (8 roots) is still to build. -->
 | K8 `k8_archives_disks` | 6 | `53127846928` | `53106266542` |
+| K3 `k3_network_ssh` | 14 | `53148734377` | `53130586338` |
+| K13 `k13_python_gui` | 3 | `53152421631` | `53145682810` |
+| K4 `k4_editors` | 8 | `53155301182` | `53136586178` |
 
-**82 of the 140 roots are on the channel** — the sum of the rows above, which is the only
+**107 of the 140 roots are on the channel** — the sum of the rows above, which is the only
 number that can be checked without the served index (the sandbox cannot reach
 `pabi277.github.io`, so the deploy is taken on the count gate's word: it refuses to publish a
 repository smaller than the one already served). The earlier "78" and "84" were running

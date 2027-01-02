@@ -232,6 +232,7 @@ The **19-chapter CodeC course** covers a first C program, terminal basics, the e
 | Permissions, network use and retained data | [Data and privacy](docs/guides/DATA_AND_PRIVACY.md) |
 | What changed between releases | [Release notes](docs/guides/RELEASE_NOTES.md) |
 | Project documentation and development history | [Documentation index](docs/README.md) · [Journey](docs/journal/JOURNEY.md) |
+| Where the package channel is going, and what it needs next | [Channel plan](docs/phases/02-packages-toolchains/chat-phase108/CHANNEL_FUTURE.md) |
 
 ## Troubleshooting essentials
 
