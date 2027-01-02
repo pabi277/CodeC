@@ -1,0 +1,44 @@
+# CodeC channel families — which repository a dispatch group publishes into.
+#
+# One 1 GB apt tree is how this programme reached the GitHub Pages ceiling: 107
+# roots plus their whole runtime closure is 258 packages for two architectures,
+# and the pool crossed 1 GB at the K5 publish and broke every website compose
+# after it. Termux answers the same problem the way every distribution does — a
+# small number of named repositories (termux-main, termux-x11, termux-root) that a
+# client adds only if it wants them — and this file is the same idea for our
+# chunks.
+#
+# The rule for the split is deliberately simple, because a wrong split is a
+# package a user cannot install:
+#
+#   * every deb that is NOT a requested root — the whole dependency closure —
+#     goes to `core`, which every client always has;
+#   * every root deb goes to the family its dispatch group names here.
+#
+# So a family repository never has to carry a dependency of its own, and no deb is
+# ever published twice.
+#
+# Format: <dispatch group> <family>   (blank lines and # comments ignored)
+k1_shell_core            core
+k10_shellcheck           core
+k16_additions            core
+k5_build_tools           tools
+k4_editors               tools
+k8_archives_disks        tools
+k7_debug_watch           tools
+k16_heavy                tools
+k3_network_ssh           net
+k9_git_extras            net
+k10_languages_jvm        langs
+k10_jvm_heavy            langs
+k11_rust                 langs
+k12_go_rust_clis         langs
+k2_perl_deferred         langs
+k2_files_compression     text
+k2_text_search           text
+k6_source_intelligence   text
+k13_python_gui           gui
+k13_desktop_servers      gui
+k13_xorg_server          gui
+k14_media                media
+k15_docs_web             docs

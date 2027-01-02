@@ -633,7 +633,10 @@ class PackageGroupSplitTest(unittest.TestCase):
         self.assertIn("codec-packages/scripts/carry-forward-pool.py", workflow)
         carry_step = workflow.split("Carry the published pool forward")[1].split("- name:")[0]
         self.assertIn("--output input/debs", carry_step, "carry-forward must seed the pool the merge step reads")
-        self.assertIn("CODEC_PACKAGE_REPOSITORY_URL", carry_step, "the channel URL must come from properties.codec.sh")
+        base_step = workflow.split("id: base")[1].split("- name:")[0]
+        self.assertIn("CODEC_PACKAGE_REPOSITORY_URL", base_step, "the channel URL must come from properties.codec.sh")
+        self.assertIn("steps.base.outputs.url", carry_step,
+                      "one step resolves the channel URL; the carry-forward must read it, not restate it")
 
     def test_the_carry_forward_dry_run_can_run_from_any_branch(self) -> None:
         """Publishing is main-only; exercising the fetch must not be.

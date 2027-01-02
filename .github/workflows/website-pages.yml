@@ -34,7 +34,41 @@ jobs:
         run: python3 -m unittest discover -s web_docs/deploy -p 'test_*.py' -v
       - name: Static site, links, metadata and unchanged lesson examples
         run: python3 web_docs/chat-web9/checks/check_site.py
+      # When the apt tree is served from an object store, there is nothing on
+      # Pages to preserve: the site is composed alone (see compose_site.py
+      # --external) and the 950 MB budget below stops being the site's problem.
+      - name: Is the apt tree hosted on Pages?
+        id: host
+        env:
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          CODEC_APT_S3_ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
+          CODEC_APT_S3_BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
+          CODEC_APT_S3_ACCESS_KEY: ${{ secrets.CODEC_APT_S3_ACCESS_KEY }}
+          CODEC_APT_S3_SECRET_KEY: ${{ secrets.CODEC_APT_S3_SECRET_KEY }}
+        run: |
+          # The same five settings the publish job checks, in the same order of
+          # thought: the site carries no packages only when the channel really is
+          # served from a store. A URL alone would drop the live tree from Pages
+          # while the publish job was still publishing it there.
+          complete=true
+          for value in "$CODEC_APT_PUBLIC_URL" "$CODEC_APT_S3_ENDPOINT" "$CODEC_APT_S3_BUCKET" \
+                       "$CODEC_APT_S3_ACCESS_KEY" "$CODEC_APT_S3_SECRET_KEY"; do
+            [[ -n "$value" ]] || complete=false
+          done
+          if [[ "$complete" == "true" ]]; then
+            echo "external=true" >> "$GITHUB_OUTPUT"
+            echo "the apt tree is served from ${CODEC_APT_PUBLIC_URL}; this site carries no packages"
+          else
+            echo "external=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Note that the channel lives elsewhere
+        if: steps.host.outputs.external == 'true'
+        run: |
+          echo "skipping preservation: the signed tree is not on GitHub Pages any more"
+
       - name: Preserve the live signed repository without rebuilding or re-signing
+        if: steps.host.outputs.external != 'true'
         run: |
           # This step has been failing on main and on the branch since the K8
           # publish (runs 53127845027, 53152419009) and reports only "Process
@@ -54,7 +88,13 @@ jobs:
           fi
           exit "$rc"
       - name: Compose the website without changing any package or key bytes
-        run: python3 web_docs/deploy/compose_site.py website "$RUNNER_TEMP/codec-pages"
+        run: |
+          if [[ "${{ steps.host.outputs.external }}" == "true" ]]; then
+            mkdir -p "$RUNNER_TEMP/codec-pages"
+            python3 web_docs/deploy/compose_site.py website "$RUNNER_TEMP/codec-pages" --external
+          else
+            python3 web_docs/deploy/compose_site.py website "$RUNNER_TEMP/codec-pages"
+          fi
 
       # Pandas hosting (approved 2026-12-23): fold the newest successful
       # pandas-android-wheel artifact into the site as a PEP 503 pip index.

@@ -14,6 +14,55 @@ Two inputs make each publish cheap:
 The count gate fails the publish rather than shrink the channel, so a mistake costs a red run,
 never a lost package.
 
+## Where the channel lives: GitHub Pages, or an object store
+
+GitHub Pages is a website host with a 1 GB soft limit. The channel passed it — the Pages artifact
+was **1,092,662,725 bytes** at run `53155301182` — and `preserve_packages.py` has refused to
+compose a site from it since, which is why the website stopped deploying. Nothing about the
+packages was wrong; the host was.
+
+So the apt tree moved to an S3-compatible object store (Cloudflare R2 by default) and the channel
+was split into **family repositories**, the way Termux ships `termux-main`, `termux-x11` and
+`termux-root` instead of one giant repository. Pages keeps the website, which is what it is good
+at.
+
+**Nothing changes until the six settings below exist.** With any of them missing the publish job
+takes the old path — one signed tree, deployed to Pages — so this change cannot break a publish
+that was working.
+
+| Kind | Name | Example |
+|---|---|---|
+| secret | `CODEC_APT_S3_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` |
+| secret | `CODEC_APT_S3_BUCKET` | `codec-apt` |
+| secret | `CODEC_APT_S3_ACCESS_KEY` | R2 API token access key id |
+| secret | `CODEC_APT_S3_SECRET_KEY` | R2 API token secret |
+| var | `CODEC_APT_PUBLIC_URL` | `https://packages.codec.dev` |
+| var | `CODEC_APT_S3_PREFIX` | `apt` (default; one directory inside the bucket) |
+
+Switching provider is these four secrets and nothing else: R2, B2, Wasabi, MinIO and a bare VPS
+all speak the same S3 API, and `publish-apt-tree.sh` names no provider. Rolling back is deleting
+the secrets — the next publish goes back to a single Pages tree.
+
+### The families
+
+`codec-packages/catalog/channel-families.txt` maps each dispatch group to one of eight families:
+`core`, `tools`, `net`, `langs`, `text`, `gui`, `media`, `docs`. `split-channel.py` then puts
+every **root** in its group's family and **every other deb in `core`**, so:
+
+* no family has to carry a dependency of its own — `core` always has the whole closure;
+* no deb is published twice;
+* a family can be republished alone.
+
+Each family is generated, signed and validated exactly like the single tree was, and the keyring
+travels inside every family tree (`<family>/keys/`), because an object store has no sibling
+directory to put it in. A client adds only the families it wants; the app's repository list is the
+client half of this change.
+
+The switch itself lives in two workflow steps and must stay in step: `package-repository.yml`
+("Is an object store configured?" → `split`) and `website-pages.yml` ("Is the apt tree hosted on
+Pages?" → `external`). Both check the same six settings; `codec-packages/tests/test_channel_split.py`
+fails if they drift apart.
+
 ## Before publishing a chunk built before 2026-12-31 03:50: rebuild it with `-F`
 
 Until that commit the build script passed `-f`, which forces the ROOT to rebuild but lets

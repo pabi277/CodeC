@@ -568,6 +568,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # rclone speaks the S3 API that every object store in the running speaks,
+      # so the publish step stays provider-neutral (see
+      # codec-packages/scripts/publish-apt-tree.sh).
+      - name: Install rclone
+        run: |
+          if ! command -v rclone >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq rclone
+          fi
+          rclone version | head -n 1
+
       # Salvage path: when a run died on only some legs, dispatch again
       # with groups=<failed legs> and reuse_run_id=<that run> so its green
       # legs merge in place of a full rebuild (run 33629206153 was exactly
@@ -627,15 +638,86 @@ jobs:
       # publish it on its own. Every deb is hash-checked against the signed
       # index it came from, and the count gate below makes a short read fail
       # the run instead of publishing a repository that shrank.
-      - name: Carry the published pool forward
-        if: ${{ inputs.carry_forward == true }}
+      # One switch decides the shape of the whole publish: with an object store,
+      # the channel is split into family repositories (Termux's model, and the
+      # only way a 258-package pool stops being one 1 GB tree); without one, the
+      # single Pages tree is published exactly as before.
+      - name: Is an object store configured?
+        id: store
+        env:
+          ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
+          BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
+          ACCESS: ${{ secrets.CODEC_APT_S3_ACCESS_KEY }}
+          SECRET: ${{ secrets.CODEC_APT_S3_SECRET_KEY }}
+          PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          # All five are needed, and the public URL is not decoration: it is the
+          # base every client and the next carry-forward read the channel from.
+          # A store without it would split the channel and leave both the
+          # carry-forward and the website looking at Pages for a tree that is no
+          # longer there, so a half-configured store means "not configured".
+          missing=()
+          for pair in "CODEC_APT_S3_ENDPOINT:$ENDPOINT" "CODEC_APT_S3_BUCKET:$BUCKET" \
+                      "CODEC_APT_S3_ACCESS_KEY:$ACCESS" "CODEC_APT_S3_SECRET_KEY:$SECRET" \
+                      "CODEC_APT_PUBLIC_URL:$PUBLIC_URL"; do
+            [[ -n "${pair#*:}" ]] || missing+=("${pair%%:*}")
+          done
+          if (( ${#missing[@]} )); then
+            echo "split=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::the channel stays on GitHub Pages: the object store is not configured (missing ${missing[*]})"
+            exit 0
+          fi
+          echo "split=true" >> "$GITHUB_OUTPUT"
+          echo "an object store is configured: the channel is published as family repositories"
+
+      - name: Where the published pool is served from
+        id: base
+        env:
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
           source codec-packages/properties.codec.sh
-          python3 codec-packages/scripts/carry-forward-pool.py \
-            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
-            --output input/debs
+          base="${CODEC_PACKAGE_REPOSITORY_URL%/}"
+          if [[ -n "${CODEC_APT_PUBLIC_URL:-}" ]]; then
+            prefix="${CODEC_APT_S3_PREFIX:-apt}"
+            prefix="${prefix#/}"; prefix="${prefix%/}"
+            base="${CODEC_APT_PUBLIC_URL%/}/${prefix}"
+            echo "the published pool is served from the object store: $base"
+          else
+            echo "the published pool is served from GitHub Pages: $base"
+          fi
+          echo "url=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Carry the published pool forward
+        if: ${{ inputs.carry_forward == true }}
+        env:
+          SPLIT: ${{ steps.store.outputs.split }}
+        run: |
+          set -euo pipefail
+          base="${{ steps.base.outputs.url }}"
+          if [[ "$SPLIT" != "true" ]]; then
+            python3 codec-packages/scripts/carry-forward-pool.py --base "$base" --output input/debs
+            exit 0
+          fi
+          # Split channel: every family repository is carried forward separately,
+          # each against its own signed index, and their debs merge into one pool.
+          # A family that has never been published yet (404 on its InRelease) is
+          # simply not carried — a first publish of a family is not an error.
+          families="core tools net langs text gui media docs"
+          for family in $families; do
+            if ! curl -fsSI --retry 3 --retry-delay 5 "$base/$family/dists/stable/InRelease" >/dev/null; then
+              echo "carry-forward: family '$family' is not published yet; nothing to carry"
+              continue
+            fi
+            echo "carry-forward: family '$family'"
+            python3 codec-packages/scripts/carry-forward-pool.py \
+              --base "$base/$family" --output "input/debs-$family"
+            find "input/debs-$family" -name '*.deb' -exec cp -n {} input/debs/ \;
+            rm -rf "input/debs-$family"
+          done
 
       - name: Merge, sign, and validate repository
         env:
@@ -735,13 +817,8 @@ jobs:
           done
           echo "chunk coverage: every requested group's roots are present for both architectures"
 
-          rm -rf packages/dev packages/keys
+          rm -rf packages/dev packages/apt packages/keys
           chmod +x codec-packages/scripts/*.py codec-packages/scripts/*.sh
-
-          codec-packages/scripts/generate-repository.sh \
-            input/debs packages/dev aarch64 x86_64
-          codec-packages/scripts/sign-repository.sh packages/dev "$fingerprint"
-          unset CODEC_SIGNING_KEY_PASSPHRASE
 
           install -D -m 0644 \
             codec-packages/keys/codec-archive-keyring-v1.gpg \
@@ -753,14 +830,44 @@ jobs:
             codec-packages/keys/codec-archive-keyring-v1.fingerprints \
             packages/keys/codec-archive-keyring-v1.fingerprints
 
-          python3 codec-packages/scripts/validate-repository.py \
-            packages/dev --architectures aarch64 x86_64 \
-            --keyring packages/keys/codec-archive-keyring-v1.gpg \
-            --signing-fingerprint "$fingerprint"
+          # One tree, or one per family — the same three steps either way, so a
+          # split repository is signed and validated exactly like the single one
+          # was, and a validation failure still stops the publish before upload.
+          publish_tree() {
+            local debs="$1" tree="$2"
+            codec-packages/scripts/generate-repository.sh "$debs" "$tree" aarch64 x86_64
+            codec-packages/scripts/sign-repository.sh "$tree" "$fingerprint"
+            python3 codec-packages/scripts/validate-repository.py \
+              "$tree" --architectures aarch64 x86_64 \
+              --keyring packages/keys/codec-archive-keyring-v1.gpg \
+              --signing-fingerprint "$fingerprint"
+            test -f "$tree/CODEC-REPOSITORY"
+            test -s "$tree/dists/stable/InRelease"
+            test -s "$tree/dists/stable/Release.gpg"
+          }
 
-          test -f packages/dev/CODEC-REPOSITORY
-          test -s packages/dev/dists/stable/InRelease
-          test -s packages/dev/dists/stable/Release.gpg
+          if [[ "${{ steps.store.outputs.split }}" == "true" ]]; then
+            python3 codec-packages/scripts/split-channel.py \
+              --pool input/debs --out packages/apt \
+              --families codec-packages/catalog/channel-families.txt \
+              --groups "${{ inputs.groups }}"
+            for family_dir in packages/apt/*/; do
+              family="$(basename "$family_dir")"
+              echo "===== family ${family} ====="
+              publish_tree "$family_dir/debs" "packages/apt/${family}"
+              # The keyring belongs next to the tree it verifies: on Pages it was
+              # a sibling directory (keys/), and an object store has no sibling
+              # relationship to rely on. Three small files per family, and
+              # `packages/keys` stays only long enough to be read here.
+              for key in codec-archive-keyring-v1.gpg codec-archive-keyring-v1.asc \
+                         codec-archive-keyring-v1.fingerprints; do
+                install -D -m 0644 "packages/keys/${key}" "$family_dir/keys/${key}"
+              done
+            done
+          else
+            publish_tree input/debs packages/dev
+          fi
+          unset CODEC_SIGNING_KEY_PASSPHRASE
 
       - name: Say why the publish was refused
         if: failure()
@@ -779,8 +886,46 @@ jobs:
             | while IFS= read -r line; do echo "::error::${line:0:1200}"; done
           tail -n 6 "$log" | cut -c1-200 | while IFS= read -r line; do echo "::error::end: ${line}"; done
 
+      # The apt tree leaves GitHub Pages here. Pages is a website host with a 1 GB
+      # soft limit, and the channel passed it (1,092,662,725 bytes at run
+      # 53155301182), which is why preserve_packages.py — correctly — refuses to
+      # compose a site from it any more. The tree goes to an object store sized for
+      # packages; Pages keeps the website, which is what it is good at.
+      #
+      # Exit 3 means "no store configured": the run then keeps publishing to Pages
+      # exactly as before, so this change cannot brick a publish that was working.
+      - name: Publish the apt tree to the object store
+        if: steps.store.outputs.split == 'true'
+        env:
+          CODEC_APT_S3_ENDPOINT: ${{ secrets.CODEC_APT_S3_ENDPOINT }}
+          CODEC_APT_S3_BUCKET: ${{ secrets.CODEC_APT_S3_BUCKET }}
+          CODEC_APT_S3_ACCESS_KEY: ${{ secrets.CODEC_APT_S3_ACCESS_KEY }}
+          CODEC_APT_S3_SECRET_KEY: ${{ secrets.CODEC_APT_S3_SECRET_KEY }}
+          CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+        run: |
+          set -euo pipefail
+          base_prefix="${CODEC_APT_S3_PREFIX:-apt}"
+          base_prefix="${base_prefix#/}"; base_prefix="${base_prefix%/}"
+          for family_dir in packages/apt/*/; do
+            family="$(basename "$family_dir")"
+            echo "publishing family ${family} -> ${base_prefix}/${family}"
+            CODEC_APT_S3_PREFIX="${base_prefix}/${family}" \
+              codec-packages/scripts/publish-apt-tree.sh "$family_dir"
+          done
+          # The trees are now in the store, so they must not ride along in the
+          # Pages artifact: that is the whole point of moving them. The keyring
+          # copies went up inside each family tree, so `packages/keys` has no
+          # reader left either — and compose_site.py --external refuses both.
+          rm -rf packages/apt packages/keys
+
       - name: Keep the product website in the package Pages artifact
-        run: python3 web_docs/deploy/compose_site.py website packages
+        run: |
+          if [[ "${{ steps.store.outputs.split }}" == "true" ]]; then
+            python3 web_docs/deploy/compose_site.py website packages --external
+          else
+            python3 web_docs/deploy/compose_site.py website packages
+          fi
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
