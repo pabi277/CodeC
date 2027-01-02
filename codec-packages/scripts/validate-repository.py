@@ -155,6 +155,51 @@ def verify_release_signatures(
     )
 
 
+def validate_flat_indexes(root: Path, release_hashes: dict[str, str], records: list) -> None:
+    """Check a flat repository: one Packages, hashes in Release, every deb present.
+
+    The pool layout gets this per architecture; a flat index carries every
+    architecture at once, so the check is that the index and the manifest agree
+    about each other and that no stanza points at a file that is not there.
+    """
+    package_path = root / "Packages"
+    compressed_path = root / "Packages.gz"
+    for path in (package_path, compressed_path):
+        if not path.is_file():
+            raise PackageError(f"missing flat package index: {path.name}")
+        if release_hashes.get(path.name) != sha256(path):
+            raise PackageError(f"Release SHA256 mismatch: {path.name}")
+    if gzip.decompress(compressed_path.read_bytes()) != package_path.read_bytes():
+        raise PackageError("Packages.gz does not match Packages")
+    indexed: dict[tuple[str, str], dict[str, str]] = {}
+    for entry in parse_packages(package_path.read_text()):
+        filename = entry.get("Filename")
+        if not filename:
+            raise PackageError("index entry has no Filename")
+        if "/" in filename:
+            # A release serves one flat name space; a path here is a tree that
+            # was generated the pool way and would 404 on the device.
+            raise PackageError(f"flat index points into a directory: {filename}")
+        deb = safe_manifest_path(root, filename)
+        if not deb.is_file():
+            raise PackageError(f"index package is missing: {filename}")
+        if entry.get("SHA256") != sha256(deb):
+            raise PackageError(f"index SHA256 mismatch: {filename}")
+        if int(entry.get("Size", "-1")) != deb.stat().st_size:
+            raise PackageError(f"index size mismatch: {filename}")
+        key = (entry.get("Package", ""), entry.get("Architecture", ""))
+        if key in indexed:
+            raise PackageError(f"index lists {key[0]} {key[1]} twice")
+        indexed[key] = entry
+    published = {(record["name"], record["architecture"]) for record in records}
+    missing = sorted(published - set(indexed))
+    if missing:
+        raise PackageError(f"index is missing published packages: {missing[:5]}")
+    extra = sorted(key for key in set(indexed) - published if key[0])
+    if extra:
+        raise PackageError(f"index lists packages the manifest does not: {extra[:5]}")
+
+
 def validate(
     root: Path,
     requested_arches: list[str],
@@ -181,7 +226,12 @@ def validate(
 
     suite = manifest.get("suite", "stable")
     component = manifest.get("component", "main")
-    release_dir = root / "dists" / suite
+    # Two shapes, one signature model. A flat repository — `Packages`, `Release`
+    # and every deb in one directory — is what a GitHub release can serve, because
+    # release assets have no subdirectories. Everything that matters (Origin,
+    # Suite, SHA256 of the indexes, the signature itself) is identical.
+    flat = (root / "Packages").is_file() and not (root / "dists").is_dir()
+    release_dir = root if flat else root / "dists" / suite
     release_path = release_dir / "Release"
     if not release_path.is_file():
         raise PackageError(f"missing {release_path}")
@@ -225,7 +275,9 @@ def validate(
     if "display" in manifest:
         validate_block(manifest["display"], (record["name"] for record in records))
 
-    for arch in ["all", *requested_arches]:
+    if flat:
+        validate_flat_indexes(root, release_hashes, records)
+    for arch in ([] if flat else ["all", *requested_arches]):
         package_path = release_dir / component / f"binary-{arch}" / "Packages"
         compressed_path = package_path.with_name("Packages.gz")
         if not package_path.is_file() or not compressed_path.is_file():
