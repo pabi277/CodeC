@@ -87,6 +87,22 @@ class FailureAnnotationTest(unittest.TestCase):
             if line.startswith("::error::fatal:"):
                 self.assertNotIn("Dload  Upload", line)
 
+    def test_the_leg_annotation_carries_the_exit_status(self) -> None:
+        """The one annotation that always survives must say how the leg ended.
+
+        GitHub keeps about a dozen annotations per check run and drops the rest, and
+        a silent death is exactly the case where the container's exit status is the
+        only evidence (k14's ffmpeg link on aarch64, run 53244938319 — 180k log
+        lines and no status in any annotation that survived).
+        """
+        script = (REPO_ROOT / "codec-packages" / "scripts" / "build-package-repository.sh").read_text()
+        self.assertIn('> "$WORK/last-exit.txt"', script)
+        workflow = (REPO_ROOT / ".github" / "workflows" / "package-repository.yml").read_text()
+        leg_line = [line for line in workflow.splitlines() if "::error::leg ${ARCH}/${GROUP}" in line]
+        self.assertTrue(leg_line, "the leg annotation exists")
+        self.assertIn("${exit_note}", leg_line[0])
+        self.assertIn("last-exit.txt", workflow)
+
     def test_a_refused_pool_is_not_retried(self) -> None:
         """The gate's verdict on a fully built pool costs hours to reproduce.
 

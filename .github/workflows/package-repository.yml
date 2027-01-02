@@ -366,7 +366,14 @@ jobs:
           if [[ -s build-disk.log ]]; then
             disk="$(tail -n 1 build-disk.log)"
           fi
-          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; disk ${disk}; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-280)"
+          # The exit status rides here, not in its own channel: this annotation is
+          # emitted first and always survives the per-check-run cap, and a silent
+          # death is exactly the case where the status is the only evidence.
+          exit_note=""
+          if [[ -s "codec-packages/.work/repository-${ARCH}/last-exit.txt" ]]; then
+            exit_note="; exit: $(tail -n 1 "codec-packages/.work/repository-${ARCH}/last-exit.txt")"
+          fi
+          echo "::error::leg ${ARCH}/${GROUP}: ${lines} log lines; disk ${disk}; last banner: $(grep -a '^===== building ' "$log" | tail -n 1 | cut -c1-240)${exit_note}"
           # 2. The RAW last lines, unfiltered: whatever the build said just before
           # it stopped, even if a filter would call it noise. A download that
           # dies mid-transfer logs its error between curl progress lines, and

@@ -246,6 +246,10 @@ build_one() {
   if [[ "$status" != 0 ]]; then
     # Give the tail writer a moment to flush before the annotation step reads it.
     sleep 1
+    # A file as well as a line: GitHub keeps only a dozen annotations per check run
+    # and drops the rest silently, so the exit status must ride in the one
+    # annotation that is always emitted first.
+    printf '%s %s %s\n' "$package" "$ARCH" "$status" > "$WORK/last-exit.txt"
     echo "CodeC: $package for $ARCH exited $status"
     if [[ "$status" == 137 ]]; then
       echo "CodeC: 137 is SIGKILL — the container was killed (out of memory), not a recipe error"
