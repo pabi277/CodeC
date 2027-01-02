@@ -14,6 +14,7 @@ way, and the rules below are what makes the split safe:
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -190,6 +191,50 @@ class WorkflowSwitchTest(unittest.TestCase):
         for setting in ("CODEC_APT_PUBLIC_URL", "CODEC_APT_S3_ENDPOINT", "CODEC_APT_S3_BUCKET",
                         "CODEC_APT_S3_ACCESS_KEY", "CODEC_APT_S3_SECRET_KEY"):
             self.assertIn(setting, host_step, f"the website switch must check {setting} as well")
+
+
+class ChannelUrlTest(unittest.TestCase):
+    """One URL, in three places: the build, the client, and the plan."""
+
+    PROPERTIES = PROPERTIES
+
+    def url_for(self, env_extra: dict) -> str:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("CODEC_")}
+        env.update(env_extra)
+        result = subprocess.run(
+            ["bash", "-c", f'. "{self.PROPERTIES}" && printf "%s" "$CODEC_PACKAGE_REPOSITORY_URL"'],
+            text=True, capture_output=True, env=env,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout
+
+    def test_a_configured_store_points_builds_at_the_core_family(self) -> None:
+        """A build downloads dependencies, and every one of them lives in core."""
+        self.assertEqual("https://packages.codec.dev/apt/core",
+                         self.url_for({"CODEC_APT_PUBLIC_URL": "https://packages.codec.dev"}))
+
+    def test_the_prefix_is_normalised(self) -> None:
+        self.assertEqual("https://packages.codec.dev/mirror/core",
+                         self.url_for({"CODEC_APT_PUBLIC_URL": "https://packages.codec.dev/",
+                                       "CODEC_APT_S3_PREFIX": "/mirror/"}))
+
+    def test_without_a_store_nothing_changes(self) -> None:
+        """Unset must keep the old tree: this change may not brick a working build."""
+        self.assertEqual("https://pabi277.github.io/CodeC/dev", self.url_for({}))
+
+    def test_the_app_reads_the_same_store(self) -> None:
+        """The client and the plan have to agree on the base URL.
+
+        The app ships this constant, so a mismatch is not a typo the CI notices —
+        it is an app that installs nothing until the next release.
+        """
+        app = (REPO_ROOT / "app" / "src" / "main" / "java" / "com" / "codeci" / "ide"
+               / "ui" / "terminal" / "ShellEnvironment.kt").read_text()
+        self.assertIn('const val PACKAGE_REPOSITORY_BASE_URL = "https://packages.codec.dev/apt"', app)
+        self.assertIn('const val PACKAGE_REPOSITORY_LEGACY_URL = "https://pabi277.github.io/CodeC/dev"', app)
+        plan = (REPO_ROOT / "docs" / "phases" / "02-packages-toolchains" / "chat-phase108"
+                / "PUBLISH_PLAN.md").read_text()
+        self.assertIn("https://packages.codec.dev", plan)
 
 
 class ExternalSiteTest(unittest.TestCase):

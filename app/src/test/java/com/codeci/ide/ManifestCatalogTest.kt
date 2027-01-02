@@ -183,7 +183,10 @@ class ManifestCatalogTest {
         }
     }
 
-    private fun withStore(download: () -> String?, body: (RepositoryManifestStore, File) -> Unit) {
+    private fun withStore(
+        download: () -> List<Pair<String, String>>,
+        body: (RepositoryManifestStore, File) -> Unit,
+    ) {
         val dir = File(System.getProperty("java.io.tmpdir"), "codec-manifest-${System.nanoTime()}")
         try {
             val saved = File(dir, "repository.json")
@@ -193,10 +196,12 @@ class ManifestCatalogTest {
         }
     }
 
+    private fun cacheOf(saved: File, family: String) = File(saved.parentFile, "repository.family-$family.json")
+
     @Test
     fun `offline shows the last known list and says that it is old`() {
         var answer: String? = """{"packages":[${entry("git")}]}"""
-        withStore({ answer }) { store, _ ->
+        withStore({ listOfNotNull(answer?.let { "core" to it }) }) { store, _ ->
             assertEquals(ListSource.BUNDLED, store.lastKnown().source)
             assertEquals(ListSource.LIVE, store.refresh()?.source)
             answer = null
@@ -211,13 +216,49 @@ class ManifestCatalogTest {
     @Test
     fun `a bad answer never replaces a good list`() {
         var answer = """{"packages":[${entry("git")}]}"""
-        withStore({ answer }) { store, saved ->
+        withStore({ listOf("core" to answer) }) { store, saved ->
             store.refresh()
-            val good = saved.readText()
+            val good = cacheOf(saved, "core").readText()
             answer = "<html>Sign in to this network</html>"
             assertNull(store.refresh())
-            assertEquals(good, saved.readText())
+            assertEquals(good, cacheOf(saved, "core").readText())
         }
+    }
+
+    @Test
+    fun `the split channel's families are joined into one list`() {
+        // The channel is eight repositories, so a refresh asks each family for its
+        // own manifest. The screen shows one list: git from core, openssh from net.
+        var answers = listOf(
+            "core" to """{"packages":[${entry("git")}]}""",
+            "net" to """{"packages":[${entry("openssh")}]}""",
+        )
+        withStore({ answers }) { store, saved ->
+            val live = store.refresh()
+            assertEquals(ListSource.LIVE, live?.source)
+            assertEquals(listOf("git", "openssh"), live?.manifest?.packages?.map { it.name }?.sorted())
+            assertTrue(cacheOf(saved, "core").isFile)
+            assertTrue(cacheOf(saved, "net").isFile)
+
+            // A family that stops answering must not keep its old packages on the
+            // screen: what it last said is dropped with it.
+            answers = listOf("core" to """{"packages":[${entry("git")}]}""")
+            store.refresh()
+            assertEquals(listOf("git"), store.lastKnown().manifest.packages.map { it.name })
+            assertFalse(cacheOf(saved, "net").isFile)
+        }
+    }
+
+    @Test
+    fun `one package in two families is listed once`() {
+        val merged = RepositoryManifestParser.merge(
+            listOf(
+                RepositoryManifestParser.parse("""{"packages":[${entry("git")}]}""")!!,
+                RepositoryManifestParser.parse("""{"packages":[${entry("git")},${entry("openssh")}]}""")!!,
+            )
+        )
+        assertEquals(listOf("git", "openssh"), merged?.packages?.map { it.name })
+        assertNull(RepositoryManifestParser.merge(emptyList()))
     }
 
     @Test

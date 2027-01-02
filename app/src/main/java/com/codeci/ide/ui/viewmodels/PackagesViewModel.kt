@@ -63,7 +63,16 @@ class PackagesViewModel(application: Application) : AndroidViewModel(application
     private val store = RepositoryManifestStore(
         saved = File(application.filesDir, "packages/repository.json"),
         bundled = { PackageCatalog.bundledManifest },
-        download = { downloadText("${ShellEnvironment.PACKAGE_REPOSITORY_URL}/repository.json") },
+        // The channel is split: every family publishes the manifest for the debs it
+        // carries, and the screen shows their union. The catalogue is asked of all
+        // eight so a card is never hidden just because its family is not enabled;
+        // what `pkg install` may use is decided by the enabled list, not by this.
+        download = {
+            val base = ShellEnvironment.PACKAGE_REPOSITORY_BASE_URL
+            ShellEnvironment.PACKAGE_REPOSITORY_FAMILIES.mapNotNull { family ->
+                downloadText("$base/$family/repository.json")?.let { family to it }
+            }
+        },
     )
 
     private val _state = MutableStateFlow(PackagesState())

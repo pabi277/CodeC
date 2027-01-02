@@ -527,14 +527,37 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Fetch the published pool
+        env:
+          CODEC_APT_PUBLIC_URL: ${{ vars.CODEC_APT_PUBLIC_URL }}
+          CODEC_APT_S3_PREFIX: ${{ vars.CODEC_APT_S3_PREFIX }}
         run: |
           set -euo pipefail
           # shellcheck disable=SC1091
           source codec-packages/properties.codec.sh
-          echo "channel: ${CODEC_PACKAGE_REPOSITORY_URL}"
-          python3 codec-packages/scripts/carry-forward-pool.py \
-            --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
-            --output carry-dry-run
+          if [ -z "${CODEC_APT_PUBLIC_URL:-}" ]; then
+            echo "channel: ${CODEC_PACKAGE_REPOSITORY_URL}"
+            python3 codec-packages/scripts/carry-forward-pool.py \
+              --base "${CODEC_PACKAGE_REPOSITORY_URL%/}" \
+              --output carry-dry-run
+          else
+            # Same split as the publish job: one signed index per family, and a
+            # family that has never been published simply has nothing to carry.
+            prefix="${CODEC_APT_S3_PREFIX:-apt}"
+            prefix="${prefix#/}"; prefix="${prefix%/}"
+            base="${CODEC_APT_PUBLIC_URL%/}/${prefix}"
+            echo "channel: ${base} (families)"
+            mkdir -p carry-dry-run
+            for family in core tools net langs text gui media docs; do
+              if ! curl -fsSI --retry 3 --retry-delay 5 "$base/$family/dists/stable/InRelease" >/dev/null; then
+                echo "carry-check: family '$family' is not published yet; nothing to carry"
+                continue
+              fi
+              python3 codec-packages/scripts/carry-forward-pool.py \
+                --base "$base/$family" --output "carry-dry-run-$family"
+              find "carry-dry-run-$family" -name '*.deb' -exec cp -n {} carry-dry-run/ \;
+              rm -rf "carry-dry-run-$family"
+            done
+          fi
           count="$(find carry-dry-run -name '*.deb' | wc -l)"
           size="$(du -sh carry-dry-run | cut -f1)"
           per_arch="$(for arch in aarch64 x86_64 all; do

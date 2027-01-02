@@ -58,6 +58,28 @@ travels inside every family tree (`<family>/keys/`), because an object store has
 directory to put it in. A client adds only the families it wants; the app's repository list is the
 client half of this change.
 
+### The client half
+
+The app ships `PACKAGE_REPOSITORY_BASE_URL = "https://packages.codec.dev/apt"` and enables
+**`core` only**; the other seven are added when the user wants them:
+
+```
+pkg family              # what is on, what is off
+pkg family add net      # then the new index is fetched immediately
+pkg family remove net
+```
+
+Every family is signature-checked before apt reads a byte of it, and `core` cannot be disabled —
+it carries the dependency closure every other family expects. The catalogue the Packages screen
+shows is the union of all eight families' `repository.json`, so a card never disappears just
+because its family is off.
+
+A device that has not migrated yet keeps working: the pkg frontend remembers which layout
+answered in `var/lib/codec-pkg/layout` and flips to the other one when the first `InRelease`
+fetch fails — old single tree now, family repositories once the store is live. Builds read the
+same switch: `properties.codec.sh` turns `CODEC_APT_PUBLIC_URL` into
+`<url>/<prefix>/core`, because every dependency a build downloads lives in `core`.
+
 The switch itself lives in two workflow steps and must stay in step: `package-repository.yml`
 ("Is an object store configured?" → `split`) and `website-pages.yml` ("Is the apt tree hosted on
 Pages?" → `external`). Both check the same six settings; `codec-packages/tests/test_channel_split.py`

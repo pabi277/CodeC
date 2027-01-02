@@ -38,7 +38,12 @@ class ManifestCatalogWiringTest {
     @Test
     fun `the list comes from the repository that pkg installs from`() {
         val vm = raw("viewmodels/PackagesViewModel.kt")
-        assertTrue(vm.contains("\${ShellEnvironment.PACKAGE_REPOSITORY_URL}/repository.json"))
+        // Phase 109: the channel is family repositories on an object store, so the
+        // catalogue is the union of their manifests — still the same repository
+        // `pkg` installs from, not a second source of truth.
+        assertTrue(vm.contains("ShellEnvironment.PACKAGE_REPOSITORY_FAMILIES"))
+        assertTrue(vm.contains("/repository.json"))
+        assertTrue(vm.contains("ShellEnvironment.PACKAGE_REPOSITORY_BASE_URL"))
         assertTrue(vm.contains("UserlandManifest.archName()"))
         assertTrue("what was skipped is logged", vm.contains("known.manifest.skipped.forEach { AppLogger.w("))
     }

@@ -27,7 +27,29 @@ object ShellEnvironment {
     const val BOOTSTRAP_VERSION = "27"
     const val PREFIX_NAME = "usr"
     const val HOME_NAME = "home"
-    const val PACKAGE_REPOSITORY_URL = "https://pabi277.github.io/CodeC/dev"
+    /**
+     * Phase 109 — the channel is eight small repositories, not one big tree.
+     *
+     * GitHub Pages is a website host with a 1 GB soft limit, and the single apt
+     * tree passed it (the Pages artifact reached 1,092,662,725 bytes), so the
+     * tree moved to an object store and was split into family repositories the
+     * way Termux ships termux-main / termux-x11 / termux-root. `core` carries the
+     * whole dependency closure and is the only family enabled by default; the
+     * other seven carry roots and a user adds them when they want them
+     * (`pkg family add tools`).
+     */
+    const val PACKAGE_REPOSITORY_BASE_URL = "https://packages.codec.dev/apt"
+    const val PACKAGE_REPOSITORY_CORE_URL = "$PACKAGE_REPOSITORY_BASE_URL/core"
+    /** The pre-split tree, still served while a device has not migrated yet. */
+    const val PACKAGE_REPOSITORY_LEGACY_URL = "https://pabi277.github.io/CodeC/dev"
+    /**
+     * The old single-tree URL. Kept as the name the rest of the app and the trust
+     * screen already use, because a device that has never reached the store still
+     * updates from it — see [repositoryLayout].
+     */
+    const val PACKAGE_REPOSITORY_URL = PACKAGE_REPOSITORY_LEGACY_URL
+    val PACKAGE_REPOSITORY_FAMILIES = listOf("core", "tools", "net", "langs", "text", "gui", "media", "docs")
+    val PACKAGE_REPOSITORY_DEFAULT_FAMILIES = listOf("core")
     const val PACKAGE_REPOSITORY_SUITE = "stable"
     const val PACKAGE_REPOSITORY_COMPONENT = "main"
     const val PACKAGE_REPOSITORY_KEYRING = "codec-archive-keyring-v1.gpg"
@@ -37,6 +59,8 @@ object ShellEnvironment {
     data class RepositoryTrustInfo(
         val channelName: String,
         val repositoryUrl: String,
+        val repositoryUrls: List<String> = emptyList(),
+        val families: List<String> = emptyList(),
         val suite: String,
         val component: String,
         val keyringName: String,
@@ -48,14 +72,53 @@ object ShellEnvironment {
         val arch: String?
     )
 
+    /**
+     * Which repository layout this device is on: `families` (the store) or
+     * `legacy` (the single pre-split tree). The pkg frontend records what it
+     * actually reached in `var/lib/codec-pkg/layout`, and the app only reports it.
+     */
+    fun repositoryLayout(prefix: File): String =
+        if (layoutFile(prefix).let { it.isFile && it.readText().trim() == "legacy" }) "legacy" else "families"
+
+    /**
+     * Families this device installs from. `core` until the user adds another one
+     * with `pkg family add <name>`; unknown names are ignored rather than sent
+     * to a 404.
+     */
+    fun enabledFamilies(prefix: File): List<String> {
+        val stored = File(packageStateDir(prefix), "families")
+        if (!stored.isFile) return PACKAGE_REPOSITORY_DEFAULT_FAMILIES
+        val names = stored.readText()
+            .split(',', ' ', '\n', '\t')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it in PACKAGE_REPOSITORY_FAMILIES }
+            .distinct()
+        return if (names.isEmpty()) PACKAGE_REPOSITORY_DEFAULT_FAMILIES else names
+    }
+
+    /** Every `deb` URL the device would install from right now, in order. */
+    fun repositoryUrls(prefix: File): List<String> = when (repositoryLayout(prefix)) {
+        "legacy" -> listOf(PACKAGE_REPOSITORY_LEGACY_URL)
+        else -> enabledFamilies(prefix).map { "$PACKAGE_REPOSITORY_BASE_URL/$it" }
+    }
+
+    private fun packageStateDir(prefix: File): File = File(prefix, "var/lib/codec-pkg")
+
+    private fun layoutFile(prefix: File): File = File(packageStateDir(prefix), "layout")
+
     fun getRepositoryTrustInfo(filesDir: File): RepositoryTrustInfo {
         val prefix = prefixDir(filesDir)
         val keyring = File(prefix, "etc/apt/keyrings/$PACKAGE_REPOSITORY_KEYRING")
         val isUserland = hasRealUserland(prefix)
         val arch = UserlandManifest.archNameForAbis(Build.SUPPORTED_ABIS ?: emptyArray())
+        val urls = repositoryUrls(prefix)
+        val families = if (repositoryLayout(prefix) == "legacy") emptyList() else enabledFamilies(prefix)
         return RepositoryTrustInfo(
-            channelName = "Development ($PACKAGE_REPOSITORY_SUITE/$PACKAGE_REPOSITORY_COMPONENT)",
-            repositoryUrl = PACKAGE_REPOSITORY_URL,
+            channelName = "Development ($PACKAGE_REPOSITORY_SUITE/$PACKAGE_REPOSITORY_COMPONENT" +
+                (if (families.isEmpty()) "" else ", ${families.joinToString("+")}") + ")",
+            repositoryUrl = urls.firstOrNull() ?: PACKAGE_REPOSITORY_CORE_URL,
+            repositoryUrls = urls,
+            families = families,
             suite = PACKAGE_REPOSITORY_SUITE,
             component = PACKAGE_REPOSITORY_COMPONENT,
             keyringName = PACKAGE_REPOSITORY_KEYRING,
@@ -69,7 +132,7 @@ object ShellEnvironment {
     }
 
     suspend fun checkRepositoryOnline(
-        url: String = PACKAGE_REPOSITORY_URL,
+        url: String = PACKAGE_REPOSITORY_CORE_URL,
         suite: String = PACKAGE_REPOSITORY_SUITE
     ): Boolean = withContext(Dispatchers.IO) {
         try {
@@ -222,11 +285,21 @@ object ShellEnvironment {
           /data/user/0/*) CANON_PREFIX="/data/data/${'$'}{PREFIX#/data/user/0/}" ;;
           *) CANON_PREFIX="${'$'}PREFIX" ;;
         esac
-        REPOSITORY="${PACKAGE_REPOSITORY_URL}"
+        # Phase 109 — the channel is a set of family repositories on an object
+        # store, not one 1 GB tree on a website host. `core` carries the whole
+        # dependency closure and is the only family enabled by default; the other
+        # seven carry roots and are added on request (`pkg family add tools`).
+        # A device that has not migrated yet still updates from the old single
+        # tree, so the layout is remembered in ${'$'}STATE/layout.
+        REPOSITORY_BASE="${PACKAGE_REPOSITORY_BASE_URL}"
+        LEGACY_REPOSITORY="${PACKAGE_REPOSITORY_LEGACY_URL}"
+        ALL_FAMILIES="${PACKAGE_REPOSITORY_FAMILIES.joinToString(" ")}"
         SUITE="${PACKAGE_REPOSITORY_SUITE}"
         COMPONENT="${PACKAGE_REPOSITORY_COMPONENT}"
         STATE="${'$'}PREFIX/var/lib/codec-pkg"
         SOURCES="${'$'}STATE/sources.list"
+        FAMILIES_FILE="${'$'}STATE/families"
+        LAYOUT_FILE="${'$'}STATE/layout"
         CACHE="${'$'}PREFIX/var/cache/apt/archives"
         LOCK="${'$'}STATE/lock"
         KEYRING="${'$'}PREFIX/etc/apt/keyrings/${PACKAGE_REPOSITORY_KEYRING}"
@@ -235,6 +308,78 @@ object ShellEnvironment {
         error() {
           echo "pkg: ${'$'}*" >&2
           exit 1
+        }
+
+        layout() {
+          _layout="${'$'}(cat "${'$'}LAYOUT_FILE" 2>/dev/null || true)"
+          case "${'$'}_layout" in
+            legacy) printf '%s\n' legacy ;;
+            *) printf '%s\n' families ;;
+          esac
+        }
+
+        set_layout() {
+          printf '%s\n' "${'$'}1" > "${'$'}LAYOUT_FILE" 2>/dev/null || true
+        }
+
+        enabled_families() {
+          # One or more names in ${'$'}FAMILIES_FILE, separated by spaces, commas or
+          # newlines. Anything unknown is dropped: a typo must not become a 404 in
+          # the middle of an install.
+          _names=""
+          if [ -s "${'$'}FAMILIES_FILE" ]; then
+            _names="${'$'}(tr ', ' '  ' < "${'$'}FAMILIES_FILE" 2>/dev/null | tr '\t' ' ' | tr -s ' ')"
+          fi
+          _kept=""
+          for _name in ${'$'}_names; do
+            for _known in ${'$'}ALL_FAMILIES; do
+              if [ "${'$'}_name" = "${'$'}_known" ]; then
+                case " ${'$'}_kept " in
+                  *" ${'$'}_name "*) ;;
+                  *) _kept="${'$'}{_kept}${'$'}{_kept:+ }${'$'}_name" ;;
+                esac
+                break
+              fi
+            done
+          done
+          [ -n "${'$'}_kept" ] || _kept=core
+          printf '%s\n' "${'$'}_kept"
+        }
+
+        repository_urls() {
+          if [ "${'$'}(layout)" = legacy ]; then
+            printf '%s\n' "${'$'}LEGACY_REPOSITORY"
+            return 0
+          fi
+          for _family in ${'$'}(enabled_families); do
+            printf '%s\n' "${'$'}REPOSITORY_BASE/${'$'}_family"
+          done
+        }
+
+        write_sources() {
+          # Only this file is supplied to apt. sourceparts=- prevents a stale
+          # sources.list.d from mixing another repository into the transaction.
+          : > "${'$'}SOURCES" || error "cannot write ${'$'}SOURCES"
+          for _url in ${'$'}(repository_urls); do
+            printf '%s\n' "deb [signed-by=${'$'}CANON_PREFIX/etc/apt/keyrings/${PACKAGE_REPOSITORY_KEYRING}] ${'$'}_url ${'$'}SUITE ${'$'}COMPONENT" >> "${'$'}SOURCES"
+          done
+          [ -s "${'$'}SOURCES" ] || error "no CodeC repository is enabled"
+        }
+
+        # Fetch a URL with whatever tool the userland has. Defined once, because
+        # both the signature preflight and the layout probe need it.
+        fetch_metadata() {
+          dest="${'$'}1"
+          url="${'$'}2"
+          if [ -x "${'$'}PREFIX/bin/curl" ]; then
+            "${'$'}PREFIX/bin/curl" -fsSL --max-time 120 -o "${'$'}dest" "${'$'}url"
+          elif [ -x "${'$'}PREFIX/bin/python3" ]; then
+            "${'$'}PREFIX/bin/python3" -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' "${'$'}url" "${'$'}dest"
+          elif [ -x "${'$'}PREFIX/bin/wget" ]; then
+            "${'$'}PREFIX/bin/wget" -q -O "${'$'}dest" "${'$'}url"
+          else
+            return 1
+          fi
         }
 
         # Phase 71.1 — how did the last package operation END? The app used to
@@ -303,9 +448,7 @@ object ShellEnvironment {
           # recreate them. apt still tries to read both and warns
           # "DirectoryExists"; create them so apt stays quiet.
           mkdir -p "${'$'}PREFIX/etc/apt/apt.conf.d" "${'$'}PREFIX/etc/apt/preferences.d" 2>/dev/null || true
-          # Only this file is supplied to apt. sourceparts=- prevents a stale
-          # sources.list.d from mixing another repository into the transaction.
-          printf '%s\n' "deb [signed-by=${'$'}CANON_PREFIX/etc/apt/keyrings/${PACKAGE_REPOSITORY_KEYRING}] ${'$'}REPOSITORY ${'$'}SUITE ${'$'}COMPONENT" > "${'$'}SOURCES"
+          write_sources
         }
 
         reclaim_stale_lock() {
@@ -422,33 +565,46 @@ object ShellEnvironment {
           # allowed to read any repository index. apt repeats the same check
           # through signed-by=; this preflight provides an early, clear failure
           # and prevents an unsigned downgrade from reaching package handling.
-          fetch_metadata() {
-            dest="${'$'}1"
-            url="${'$'}2"
-            if [ -x "${'$'}PREFIX/bin/curl" ]; then
-              "${'$'}PREFIX/bin/curl" -fsSL --max-time 120 -o "${'$'}dest" "${'$'}url"
-            elif [ -x "${'$'}PREFIX/bin/python3" ]; then
-              "${'$'}PREFIX/bin/python3" -c 'import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])' "${'$'}url" "${'$'}dest"
-            elif [ -x "${'$'}PREFIX/bin/wget" ]; then
-              "${'$'}PREFIX/bin/wget" -q -O "${'$'}dest" "${'$'}url"
+          #
+          # Every enabled family is verified: a user who adds `net` trusts a
+          # second signed tree, and "it worked for core" is not a check of it.
+          _probe=""
+          for _probe in ${'$'}(repository_urls); do break; done
+          if [ -z "${'$'}_probe" ] || ! fetch_metadata /dev/null "${'$'}_probe/dists/${'$'}SUITE/InRelease" 2>/dev/null; then
+            # The channel has not moved to the store yet, or has just moved off
+            # the old tree: try the other layout once and remember what answered.
+            if [ "${'$'}(layout)" = legacy ]; then
+              set_layout families
             else
-              return 1
+              set_layout legacy
             fi
-          }
-          inrelease="${'$'}STATE/InRelease.partial"
-          release="${'$'}STATE/Release.partial"
-          verify_log="${'$'}STATE/gpgv.log"
-          rm -f "${'$'}inrelease" "${'$'}release" "${'$'}verify_log"
-          fetch_metadata "${'$'}inrelease" "${'$'}REPOSITORY/dists/${'$'}SUITE/InRelease" || error "offline or signed CodeC InRelease metadata is unavailable (HTTPS required)"
-          if ! "${'$'}PREFIX/bin/gpgv" --keyring "${'$'}KEYRING" --output "${'$'}release" "${'$'}inrelease" >"${'$'}verify_log" 2>&1; then
-            cat "${'$'}verify_log" >&2 2>/dev/null || true
-            rm -f "${'$'}inrelease" "${'$'}release"
-            error "CodeC InRelease signature verification failed; no package was installed"
+            write_sources
           fi
-          grep -qx 'Origin: CodeC' "${'$'}release" || error "signed repository Origin is not CodeC"
-          grep -qx "Suite: ${'$'}SUITE" "${'$'}release" || error "signed repository suite is not ${'$'}SUITE"
-          mv "${'$'}inrelease" "${'$'}STATE/InRelease"
-          mv "${'$'}release" "${'$'}STATE/Release"
+          _first=1
+          for _url in ${'$'}(repository_urls); do
+            _family="${'$'}{_url##*/}"
+            inrelease="${'$'}STATE/InRelease.${'$'}_family.partial"
+            release="${'$'}STATE/Release.${'$'}_family.partial"
+            verify_log="${'$'}STATE/gpgv.log"
+            rm -f "${'$'}inrelease" "${'$'}release" "${'$'}verify_log"
+            fetch_metadata "${'$'}inrelease" "${'$'}_url/dists/${'$'}SUITE/InRelease" || error "offline or signed CodeC InRelease metadata is unavailable for ${'$'}_family (HTTPS required)"
+            if ! "${'$'}PREFIX/bin/gpgv" --keyring "${'$'}KEYRING" --output "${'$'}release" "${'$'}inrelease" >"${'$'}verify_log" 2>&1; then
+              cat "${'$'}verify_log" >&2 2>/dev/null || true
+              rm -f "${'$'}inrelease" "${'$'}release"
+              error "CodeC InRelease signature verification failed for ${'$'}_family; no package was installed"
+            fi
+            grep -qx 'Origin: CodeC' "${'$'}release" || error "signed repository Origin is not CodeC"
+            grep -qx "Suite: ${'$'}SUITE" "${'$'}release" || error "signed repository suite is not ${'$'}SUITE"
+            mv "${'$'}inrelease" "${'$'}STATE/InRelease.${'$'}_family"
+            mv "${'$'}release" "${'$'}STATE/Release.${'$'}_family"
+            if [ "${'$'}_first" -eq 1 ]; then
+              # `pkg status` reads one cached index; the first family is the one
+              # the app shows, and on a default device that is core.
+              cp "${'$'}STATE/Release.${'$'}_family" "${'$'}STATE/Release" 2>/dev/null || true
+              _first=0
+            fi
+          done
+          [ -s "${'$'}STATE/Release" ] || error "no CodeC repository was verified; check the network and try again"
         }
 
         friendly_apt() {
@@ -774,7 +930,11 @@ object ShellEnvironment {
         show_status() {
           printf 'CodeC Package Repository & Trust Status:\n'
           printf '  Channel:             %s/%s (Development)\n' "${'$'}SUITE" "${'$'}COMPONENT"
-          printf '  Repository URL:      %s\n' "${'$'}REPOSITORY"
+          printf '  Channel Layout:      %s\n' "${'$'}(layout)"
+          printf '  Enabled Families:    %s\n' "${'$'}(enabled_families)"
+          for _url in ${'$'}(repository_urls); do
+            printf '  Repository URL:      %s\n' "${'$'}_url"
+          done
           printf '  Keyring File:        %s\n' "${'$'}KEYRING"
           if [ -s "${'$'}KEYRING" ]; then
             _kbytes="${'$'}(wc -c < "${'$'}KEYRING" 2>/dev/null || echo 0)"
@@ -846,6 +1006,9 @@ CodeC packages (CodeC repository only)
   pkg upgrade [-y]           upgrade installed CodeC packages
   pkg uninstall [-y] <name>  remove packages from this userland
   pkg status                 show repository channel and trust info
+  pkg family [list]          list the channel's families and which are enabled
+  pkg family add <name>...   install from another family (e.g. net, tools)
+  pkg family remove <name>   stop installing from a family
   pkg repair                 recover an interrupted transaction
   pkg heal                   quarantine corrupted alternatives admin files
 
@@ -856,6 +1019,10 @@ Flags:
 
 The Phase 3 development channel requires a CodeC apt/dpkg bootstrap. It never
 uses official com.termux packages or repositories.
+
+The channel is split into families. `core` carries every dependency and is always
+enabled; `tools`, `net`, `langs`, `text`, `gui`, `media` and `docs` carry roots
+and are added with `pkg family add <name>` (then run: pkg update).
 HELP
           exit 0
         fi
@@ -883,6 +1050,72 @@ HELP
             ;;
           status|trust|channel)
             show_status
+            ;;
+          family|families)
+            _sub="${'$'}{1:-list}"
+            case "${'$'}_sub" in
+              list|'')
+                printf 'Channel families (%s):\n' "${'$'}(layout)"
+                for _known in ${'$'}ALL_FAMILIES; do
+                  case " ${'$'}(enabled_families) " in
+                    *" ${'$'}_known "*) printf '  [x] %s\n' "${'$'}_known" ;;
+                    *) printf '  [ ] %s\n' "${'$'}_known" ;;
+                  esac
+                done
+                printf 'Add one with: pkg family add <name>   (then: pkg update)\n'
+                ;;
+              add|enable)
+                shift
+                [ "${'$'}#" -gt 0 ] || error "usage: pkg family add <name> [name ...]"
+                acquire_lock
+                _current="${'$'}(enabled_families)"
+                for _name in "${'$'}@"; do
+                  _known_name=0
+                  for _known in ${'$'}ALL_FAMILIES; do
+                    [ "${'$'}_name" = "${'$'}_known" ] && _known_name=1
+                  done
+                  [ "${'$'}_known_name" -eq 1 ] || error "unknown family '${'$'}_name' (known: ${'$'}ALL_FAMILIES)"
+                  case " ${'$'}_current " in
+                    *" ${'$'}_name "*) ;;
+                    *) _current="${'$'}{_current}${'$'}{_current:+ }${'$'}_name" ;;
+                  esac
+                done
+                printf '%s\n' "${'$'}_current" > "${'$'}FAMILIES_FILE" || error "cannot write ${'$'}FAMILIES_FILE"
+                set_layout families
+                write_sources
+                printf 'pkg: enabled families:%s\n' "${'$'}_current"
+                # Fetch the new family's index now: otherwise apt answers the very
+                # next install with "Unable to locate package" although the family
+                # is enabled, which looks like a broken channel.
+                if verify_release_signature && friendly_apt apt_get update; then
+                  printf 'pkg: index refreshed\n'
+                else
+                  printf 'pkg: index not refreshed (offline?); run "pkg update" when the network is back\n' >&2
+                fi
+                ;;
+              remove|disable)
+                shift
+                [ "${'$'}#" -gt 0 ] || error "usage: pkg family remove <name> [name ...]"
+                acquire_lock
+                _current="${'$'}(enabled_families)"
+                for _name in "${'$'}@"; do
+                  if [ "${'$'}_name" = core ]; then
+                    error "core carries every dependency and cannot be disabled"
+                  fi
+                  _next=""
+                  for _have in ${'$'}_current; do
+                    [ "${'$'}_have" = "${'$'}_name" ] || _next="${'$'}{_next}${'$'}{_next:+ }${'$'}_have"
+                  done
+                  _current="${'$'}{_next:-core}"
+                done
+                printf '%s\n' "${'$'}_current" > "${'$'}FAMILIES_FILE" || error "cannot write ${'$'}FAMILIES_FILE"
+                write_sources
+                printf 'pkg: enabled families:%s\n' "${'$'}_current"
+                ;;
+              *)
+                error "unknown family command '${'$'}_sub' (try: pkg family list)"
+                ;;
+            esac
             ;;
           heal)
             acquire_lock

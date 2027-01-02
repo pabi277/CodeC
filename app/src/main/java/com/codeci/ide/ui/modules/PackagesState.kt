@@ -15,34 +15,86 @@ data class KnownManifest(
 /**
  * Phase 106.1: the published manifest, and the last one that was readable.
  *
- * @param download the text of `repository.json`, or null when it cannot be had.
+ * Phase 109: the channel is split into family repositories, so a refresh asks
+ * every family for its own `repository.json` and the parts are merged into the one
+ * list the screen shows. Each answer is cached under its own name, so a family
+ * that is offline does not erase what the others already said.
+ *
+ * @param download every family's name and the text of its `repository.json`;
+ *   families that could not be reached are simply absent.
  */
 class RepositoryManifestStore(
     private val saved: File,
     private val bundled: () -> RepositoryManifest,
-    private val download: () -> String?,
+    private val download: () -> List<Pair<String, String>>,
 ) {
+    /** The legacy single-tree cache plus one file per family. */
+    private fun cachedTexts(): List<String> {
+        val directory = saved.parentFile ?: return emptyList()
+        val legacy = saved.takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+        val family = directory.listFiles()
+            ?.filter { it.isFile && it.name.startsWith(FAMILY_PREFIX) && it.name.endsWith(".json") }
+            ?.sortedBy { it.name }
+            ?.mapNotNull { runCatching { it.readText() }.getOrNull() }
+            .orEmpty()
+        return family + listOfNotNull(legacy)
+    }
+
+    private fun familyCache(name: String): File =
+        File(saved.parentFile, "$FAMILY_PREFIX$name.json")
+
     fun lastKnown(): KnownManifest {
-        val manifest = runCatching { saved.takeIf { it.isFile }?.readText() }.getOrNull()
-            ?.let(RepositoryManifestParser::parse)
-        return if (manifest != null) {
-            KnownManifest(manifest, ListSource.SAVED, saved.lastModified())
+        val manifests = cachedTexts().mapNotNull(RepositoryManifestParser::parse)
+        val merged = RepositoryManifestParser.merge(manifests)
+        return if (merged != null) {
+            KnownManifest(merged, ListSource.SAVED, savedAt())
         } else {
             KnownManifest(bundled(), ListSource.BUNDLED)
         }
     }
 
-    /** Null when the repository gave no usable manifest; the saved copy then stays as it was. */
+    /** Null when no repository gave a usable manifest; the saved copy then stays as it was. */
     fun refresh(): KnownManifest? {
-        val text = download() ?: return null
-        val manifest = RepositoryManifestParser.parse(text) ?: return null
+        val answers = download()
+        val manifests = answers.mapNotNull { (_, text) -> RepositoryManifestParser.parse(text) }
+        val merged = RepositoryManifestParser.merge(manifests) ?: return null
         runCatching {
             saved.parentFile?.mkdirs()
-            val partial = File(saved.parentFile, saved.name + ".partial")
-            partial.writeText(text)
-            if (!partial.renameTo(saved)) partial.delete()
+            val written = mutableSetOf<File>()
+            for ((name, text) in answers) {
+                val target = familyCache(name)
+                val partial = File(target.parentFile, target.name + ".partial")
+                partial.writeText(text)
+                if (!partial.renameTo(target)) partial.delete()
+                written += target
+            }
+            // A family that stopped answering must not keep its old packages on
+            // the screen: drop the caches that this refresh did not rewrite.
+            saved.parentFile?.listFiles()
+                ?.filter { it.isFile && it.name.startsWith(FAMILY_PREFIX) && it.name.endsWith(".json") && it !in written }
+                ?.forEach { it.delete() }
+            // The single-tree cache belongs to a channel that no longer exists once
+            // the families answer: keeping it would put retired packages back on
+            // the screen at the next start.
+            if (written.isNotEmpty()) saved.delete()
         }
-        return KnownManifest(manifest, ListSource.LIVE, saved.lastModified())
+        return KnownManifest(merged, ListSource.LIVE, savedAt())
+    }
+
+    /** When the newest cached answer was written; null when nothing is cached. */
+    private fun savedAt(): Long? {
+        val directory = saved.parentFile ?: return saved.takeIf { it.isFile }?.lastModified()
+        val times = directory.listFiles()
+            ?.filter { it.isFile && it.name.startsWith(FAMILY_PREFIX) && it.name.endsWith(".json") }
+            ?.map { it.lastModified() }
+            .orEmpty() + listOfNotNull(saved.takeIf { it.isFile }?.lastModified())
+        return times.maxOrNull()
+    }
+
+    private companion object {
+        // Deliberately not a prefix of the legacy `repository.json`: that file is
+        // the pre-split cache and must not be mistaken for a family's.
+        const val FAMILY_PREFIX = "repository.family-"
     }
 }
 
