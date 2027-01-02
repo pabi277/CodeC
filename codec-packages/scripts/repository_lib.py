@@ -274,10 +274,22 @@ def inspect_package(
 ) -> Dict:
     if not path.is_file() or path.suffix != ".deb":
         raise PackageError(f"not a .deb file: {path}")
-    blob = path.read_bytes()
-    for forbidden in FORBIDDEN_BYTES:
-        if forbidden in blob:
-            raise PackageError(f"{path.name}: contains forbidden Termux identity")
+    # Streamed, not read: a pool can hold a dependency deb of several hundred
+    # megabytes, and loading them one by one is a memory spike in a step that has
+    # already spent its budget on the build. The window carries over so a marker
+    # split across a chunk boundary is still seen.
+    longest = max(len(marker) for marker in FORBIDDEN_BYTES)
+    with path.open("rb") as stream:
+        carry = b""
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            window = carry + chunk
+            for forbidden in FORBIDDEN_BYTES:
+                if forbidden in window:
+                    raise PackageError(f"{path.name}: contains forbidden Termux identity")
+            carry = window[-(longest - 1):] if longest > 1 else b""
     fields = control(path)
     required = ("Package", "Version", "Architecture")
     missing = [key for key in required if not fields.get(key)]

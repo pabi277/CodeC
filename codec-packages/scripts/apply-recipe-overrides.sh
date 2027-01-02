@@ -273,6 +273,77 @@ else
   echo "recipe-overrides: ffmpeg recipe not found; skipping" >&2
 fi
 
+# Lynx and poppler are the two roots k15 keeps dying on, and both die in the
+# download with exit 1 after the full patience budget: invisible-mirror.net and
+# poppler.freedesktop.org answer nothing from these runners in bursts (runs
+# 53164419799, 53197911635). Mirror mode makes the first endpoint that verifies
+# against the pinned SHA-256 win, so the same release is fetched from a host that
+# is not currently silent — the version and the hash never move.
+LYNX_RECIPE="$TREE/packages/lynx/build.sh"
+if [[ -f "$LYNX_RECIPE" ]] && grep -q 'distfiles\.gentoo\.org' "$LYNX_RECIPE"; then
+  echo "recipe-overrides: lynx already carries its mirrors"
+elif [[ -f "$LYNX_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL=https://invisible-mirror\.net/archives/lynx/tarballs/lynx\${TERMUX_PKG_VERSION}\.tar\.bz2$' "$LYNX_RECIPE"; then
+    echo "recipe-overrides: lynx SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  if ! grep -q '^TERMUX_PKG_SHA256=7374b89936d991669e101f4e97f2c9592036e1e8cdaa7bafc259a77ab6fb07ce$' "$LYNX_RECIPE"; then
+    echo "recipe-overrides: lynx hash changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$LYNX_RECIPE" <<'LYNX_MIRRORS'
+
+# CodeC: invisible-mirror.net went silent on both arches twice, after every other
+# root in the leg had built (runs 53164419799, 53197911635). Gentoo's distfiles
+# mirror keeps upstream release tarballs verbatim, so the pinned hash still
+# decides whether a host served the right bytes.
+TERMUX_PKG_SRCURL=(
+	https://invisible-mirror.net/archives/lynx/tarballs/lynx${TERMUX_PKG_VERSION}.tar.bz2
+	https://distfiles.gentoo.org/distfiles/lynx${TERMUX_PKG_VERSION}.tar.bz2
+)
+TERMUX_PKG_SHA256=(
+	7374b89936d991669e101f4e97f2c9592036e1e8cdaa7bafc259a77ab6fb07ce
+	7374b89936d991669e101f4e97f2c9592036e1e8cdaa7bafc259a77ab6fb07ce
+)
+CODEC_SRCURL_MIRRORS=true
+LYNX_MIRRORS
+  echo "recipe-overrides: lynx has the Gentoo mirror behind its pinned hash"
+else
+  echo "recipe-overrides: lynx recipe not found; skipping" >&2
+fi
+
+POPPLER_RECIPE="$TREE/packages/poppler/build.sh"
+if [[ -f "$POPPLER_RECIPE" ]] && grep -q 'distfiles\.gentoo\.org' "$POPPLER_RECIPE"; then
+  echo "recipe-overrides: poppler already carries its mirrors"
+elif [[ -f "$POPPLER_RECIPE" ]]; then
+  if ! grep -q '^TERMUX_PKG_SRCURL="https://poppler\.freedesktop\.org/poppler-\${TERMUX_PKG_VERSION}\.tar\.xz"$' "$POPPLER_RECIPE"; then
+    echo "recipe-overrides: poppler SRCURL changed upstream; not guessing" >&2
+    exit 1
+  fi
+  if ! grep -q '^TERMUX_PKG_SHA256=dded8621f7b2f695c91063aab1558691c8418374cd583501e89ed39487e7ab77$' "$POPPLER_RECIPE"; then
+    echo "recipe-overrides: poppler hash changed upstream; not guessing" >&2
+    exit 1
+  fi
+  cat >> "$POPPLER_RECIPE" <<'POPPLER_MIRRORS'
+
+# CodeC: poppler.freedesktop.org timed out twice for the same release (runs
+# 53100578658, 53112560869). Gentoo mirrors the release tarball verbatim while it
+# is current, and the pinned hash still decides.
+TERMUX_PKG_SRCURL=(
+	https://poppler.freedesktop.org/poppler-${TERMUX_PKG_VERSION}.tar.xz
+	https://distfiles.gentoo.org/distfiles/poppler-${TERMUX_PKG_VERSION}.tar.xz
+)
+TERMUX_PKG_SHA256=(
+	dded8621f7b2f695c91063aab1558691c8418374cd583501e89ed39487e7ab77
+	dded8621f7b2f695c91063aab1558691c8418374cd583501e89ed39487e7ab77
+)
+CODEC_SRCURL_MIRRORS=true
+POPPLER_MIRRORS
+  echo "recipe-overrides: poppler has the Gentoo mirror behind its pinned hash"
+else
+  echo "recipe-overrides: poppler recipe not found; skipping" >&2
+fi
+
 # Small upstream hosts time out on GitHub runners: archive.hadrons.org answered
 # nothing for six consecutive attempts while K3's aarch64 leg and K4's aarch64 leg
 # were building (runs 52880434874, 52896364312 — curl (28) after 30 s each time,

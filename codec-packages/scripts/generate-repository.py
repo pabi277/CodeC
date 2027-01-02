@@ -77,6 +77,10 @@ def build(args: argparse.Namespace) -> None:
     records = []
     seen = set()
     for deb in debs:
+        # Named before it is read: a leg that dies here must say which deb it was
+        # on, because the leg's own last lines are the post-mortem listing (k14,
+        # run 53197911635).
+        print(f"generate-repository: inspecting {deb.name}", flush=True)
         record = inspect_package(deb, SUPPORTED_ARCHES, allow_empty=True)
         if record["empty"]:
             if record["name"] in roots:
